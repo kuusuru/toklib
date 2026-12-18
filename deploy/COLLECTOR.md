@@ -694,3 +694,32 @@ Changes beyond section 15 (watch player only; Telegram tier and edge cache untou
   (`/tmp/opencode/ff-visual.js`): padding 0, video rect = viewport, rail SVGs white, play circle
   hidden while playing, pause flash shows then fades, play triangle visible when paused. The
   section 13-15 live suite still passes 14/14.
+## 17. Player polish: tooltip redesign, collapsible rail, hide-all fullscreen, rate carry (18 Dec 2026)
+
+Final artifacts for the player-polish build (supersedes the section 16 hashes; requested by
+Mikaeel via Soren on the live d5af4245 build):
+
+- `bin/toklib-linux-arm64` sha256 `ef5cbfc2297340e06a82bd6ab868a374bd30bf0835ae92b845bbd816d07596be`
+- `bin/toklib-linux-amd64` sha256 `a70068f1f807554eea3186b39bb7e814b5d99ed64e4f2435548cfb00512e0cfb`
+- `src/collector/collect.js` sha256 `d877e6e06b3dc454daf24455d1dad3ed31065d41b8ed030dbdca414e2f7771bf` (unchanged)
+- shell/cache version `toklib-shell-v4-565ec24bc616`
+
+Changes beyond section 16 (watch player only):
+- **Episode tooltip redesign:** one line (`white-space: nowrap`), tighter padding, rail-style
+  pill and monochrome tokens, positioned at `bottom: calc(7rem + safe-area)` clear of the scrub
+  bar and time row, fades out like the pause flash (`.fade` opacity transition then hidden),
+  Replay is a compact inline SVG icon + label button.
+- **Collapsible control rail:** chevron `.railhandle` on the rail edge; tap or iOS-style edge
+  drag collapses the rail off-screen (`.watchrail.collapsed`) leaving the `#watchRailTab` edge
+  arrow to bring it back; collapsed state persists for the session (`toklib:railcollapsed`).
+  Drag only counts after pointerdown (a hover move must not toggle).
+- **Hide-all-buttons + fullscreen:** `#watchFullscreen` in the bottom row hides the rail and
+  bottom bar (`.watchroot.uihidden`) and enters fullscreen on the watch root; tap or hover
+  reveals again; the rail edge tab stays as the bring-back affordance; exiting fullscreen reveals.
+- **Playback-rate carry:** `applySpeed()` re-applies the user's rate and label after every
+  swap; a `ratechange` guard re-applies on any drift, so 2x survives swap and auto-advance.
+- Tests: full Go suite PASS incl. extended `src/watch_firefox_test.go` and
+  `src/watch_autoadv_node_test.js` (fade class + dismiss). Firefox 157.0 live proof 20/20 at
+  1280x800 and 390x844 (`/tmp/opencode/ff-polish.js`): tooltip one line + clear of scrub + fade,
+  rail collapse/persist/bring-back, fullscreen hide/reveal, 2x carry across swap. Regression:
+  18/18 visual (section 16) and 14/14 gesture/swap (sections 13-15) still pass.

@@ -1658,10 +1658,19 @@
       const dur = currentDur();
       if (dur > 0) { video.currentTime = (Number(scrub.value) / 1000) * dur; updateTime(); }
     });
+    // Playback rate carries across episode swaps and auto-advance (Mikaeel 18 Dec via
+    // Soren): the element rate and the button label are re-applied whenever the rate
+    // drifts from the user's choice, so a src change can never silently reset it to 1x.
+    function applySpeed() {
+      video.playbackRate = speeds[speedIdx];
+      if (speedBtn) speedBtn.textContent = speeds[speedIdx] === 1 ? '1x' : speeds[speedIdx] + 'x';
+    }
+    video.addEventListener('ratechange', () => {
+      if (video.playbackRate !== speeds[speedIdx]) applySpeed();
+    });
     if (speedBtn) speedBtn.addEventListener('click', () => {
       speedIdx = (speedIdx + 1) % speeds.length;
-      video.playbackRate = speeds[speedIdx];
-      speedBtn.textContent = speeds[speedIdx] === 1 ? '1x' : speeds[speedIdx] + 'x';
+      applySpeed();
     });
     if (muteBtn) muteBtn.addEventListener('click', () => {
       muted = !muted;
@@ -1715,6 +1724,7 @@
         watchAutoAdv.reset();
         watchAutoAdv.pendingTip();
         if (epNote && sheet && !sheet.hidden) epNote.textContent = episode > 0 ? ('Episode ' + episode + ' · ' + sheet.querySelectorAll('#episodeList .epbtn').length + ' episodes') : '';
+        applySpeed();
         if (info.wasPlaying) {
           const p = video.play();
           if (p && p.catch) p.catch(() => { setPlayIcon(false); });
@@ -1741,11 +1751,14 @@
     try { if (sessionStorage.getItem(RAIL_KEY) === '1') setRailCollapsed(true); } catch (e) {}
     function dragEdge(el, dir, action) {
       if (!el) return;
-      let sx = 0, moved = false;
-      el.addEventListener('pointerdown', (e) => { sx = e.clientX; moved = false; });
+      // Drag only counts after pointerdown: a plain hover move must not toggle the rail
+      // (sx starts at 0, so an unguarded pointermove sees a huge dx on first move).
+      let sx = 0, moved = false, active = false;
+      el.addEventListener('pointerdown', (e) => { sx = e.clientX; moved = false; active = true; });
       el.addEventListener('pointermove', (e) => {
-        if (!moved && dir * (e.clientX - sx) > 28) { moved = true; action(); }
+        if (active && !moved && dir * (e.clientX - sx) > 28) { moved = true; action(); }
       });
+      el.addEventListener('pointerup', () => { active = false; });
       el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); moved = false; } }, true);
     }
     dragEdge(railEl && railEl.querySelector('.railhandle'), 1, () => setRailCollapsed(true));
