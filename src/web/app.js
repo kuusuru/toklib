@@ -239,7 +239,7 @@
   function initFeed(feed, slides) {
     const body = document.body;
     const startMs = Number(body.dataset.startMs) || 0;
-    const speeds = [1, 1.25, 1.5, 2];
+    const speeds = [1, 1.25, 1.5, 2, 3];
     let speedIdx = 0;
     let active = 0;
     let unlocked = false;
@@ -1538,7 +1538,7 @@
     const backdrop = document.getElementById('episodeBackdrop');
     const closeSheetBtn = document.getElementById('closeEpisodes');
     const epNote = document.getElementById('episodeSheetNote');
-    const speeds = [1, 1.25, 1.5, 2];
+    const speeds = [1, 1.25, 1.5, 2, 3];
     let speedIdx = 0, muted = false, saveTimer = 0, unlocked = false;
     let startMs = Number(root.dataset.startMs) || 0;
     let episode = Number(root.dataset.episode) || 0;

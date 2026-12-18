@@ -82,3 +82,13 @@ func TestWatchPlayerFirefoxPiPToggleIsolation(t *testing.T) {
 		t.Fatal("watch rail Next is not the inline SVG skip-forward icon")
 	}
 }
+
+// Mikaeel 18 Dec: the speed ladder must reach 3x at the top while keeping the existing
+// steps; the home feed and the watch page share the ladder and the rate-carry logic.
+func TestWatchSpeedLadderReaches3x(t *testing.T) {
+	env := newStage2TestEnv(t, "active")
+	_, js := env.get(t, "/static/app.js")
+	if n := strings.Count(js, "const speeds = [1, 1.25, 1.5, 2, 3];"); n != 2 {
+		t.Fatalf("app.js has %d speed ladders; want 2 (feed + watch), each ending at 3x", n)
+	}
+}

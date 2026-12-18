@@ -745,3 +745,17 @@ Firefox regression 20/20 polish, 18/18 visual, 14/14 live; full Go suite PASS.
 Standing rule from Mikaeel (18 Dec, via Soren): every build goes to QA & Release Verifier
 (agent-d86910c1-4efd-4152-b88b-245242ec65e9) for a read-only PASS/FAIL before the gate report
 goes to Tariq. This build follows the rule.
+## 19. Speed ladder to 3x (18 Dec 2026)
+
+Mikaeel via Soren: the speed multiplier must go beyond 2x. The ladder in both the home feed
+and the watch page is now `[1, 1.25, 1.5, 2, 3]`; the label shows 3x and the rate carry
+(applySpeed + ratechange guard) keeps 3x across swap and auto-advance. Pinned by
+`TestWatchSpeedLadderReaches3x` in `src/watch_firefox_test.go`.
+
+Artifacts: `bin/toklib-linux-arm64` sha256 `f7bf02ffa67b1ad3eb6c7cd8cff447015c304aaefa7254a6a1009ee58f44bcdf`,
+`bin/toklib-linux-amd64` sha256 `7422e4b205b713b580cd804d4f734992ee4f30efa6bad7eb0726123c7ecc5042`,
+shell/cache version `toklib-shell-v4-8c4314931b53`. collect.js unchanged.
+
+Proof: `/tmp/opencode/ff-speed.js` 6/6 (3x reachable + labelled, carries across swap, wraps
+back to 1x, at 1280x800 and 390x844); Firefox regression 20/20 polish, 18/18 visual, 14/14
+live; full Go suite PASS.
