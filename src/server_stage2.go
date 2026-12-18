@@ -498,6 +498,13 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "watch", v, http.StatusOK)
 		return
 	}
+	// Resume: a direct /watch/{id} open with no ?t= picks up the saved position for this
+	// episode, so closing the app and coming back does not restart the episode.
+	if v.StartMs == 0 {
+		if p, ok, perr := s.st.ProgressGet(id); perr == nil && ok {
+			v.StartMs = resumePositionMs(p, video.Duration)
+		}
+	}
 	if video.DramaID != "" {
 		v.DramaID = video.DramaID
 		v.DramaTitle = video.DramaTitle
@@ -615,6 +622,21 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.render(w, "watch", v, http.StatusOK)
+}
+
+// resumePositionMs is the saved position to jump back to, or 0 when it is too early to
+// matter or so close to the end that resuming would skip the episode.
+func resumePositionMs(p Progress, durationSec int) int64 {
+	if p.PositionMs < 3000 {
+		return 0
+	}
+	if durationSec > 0 {
+		end := int64(durationSec) * 1000
+		if p.PositionMs >= end-2000 || p.PositionMs > end*95/100 {
+			return 0
+		}
+	}
+	return p.PositionMs
 }
 
 func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {

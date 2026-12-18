@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"testing"
 	"time"
@@ -77,7 +79,7 @@ func waitColdPrefetch(t *testing.T, p *dramaColdPrefetch, want int, timeout time
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		st := p.Stats()
-		if st.Enqueued >= int64(want) && st.Uploaded+st.Skipped+st.Failed == st.Enqueued {
+		if st.Enqueued >= int64(want) && st.Uploaded+st.Skipped+st.Failed+st.Locked == st.Enqueued {
 			return st
 		}
 		time.Sleep(25 * time.Millisecond)
@@ -114,8 +116,8 @@ func TestDramaColdPrefetchWholeDrama(t *testing.T) {
 	if st.Dropped != 0 {
 		t.Fatalf("drops with the default queue: %+v", st)
 	}
-	if st.Failed != 1 {
-		t.Fatalf("want exactly the 1 paid episode failed, got %+v", st)
+	if st.Locked != 1 || st.Failed != 0 {
+		t.Fatalf("want exactly the 1 paid episode locked and no failures, got %+v", st)
 	}
 	if got := fakeObjectCount(fake); got != want-1 {
 		t.Fatalf("bucket object count=%d, want %d (all episodes but the paid one)", got, want-1)
@@ -187,6 +189,42 @@ func TestDramaColdPrefetchSkipsExisting(t *testing.T) {
 	fake.mu.Unlock()
 	if string(obj.data) != "already-there" {
 		t.Fatal("pre-existing bucket object was overwritten")
+	}
+}
+
+// TestBookmarkDramaPreWarmsColdTier proves watch-later: saving a drama, without watching
+// anything, enqueues the whole drama through the same enqueue-on-start path.
+func TestBookmarkDramaPreWarmsColdTier(t *testing.T) {
+	env, _ := coldTestEnv(t, nil)
+	if env.svc.coldPre == nil {
+		t.Fatal("cold prefetcher not wired despite an enabled cold tier")
+	}
+	out := env.postJSON(t, "/api/bookmark", map[string]string{"kind": "drama", "key": "7715233405928641556", "label": "Saved drama"})
+	if added, _ := out["added"].(bool); !added {
+		t.Fatalf("bookmark was not added: %v", out)
+	}
+	series, err := env.svc.DramaSeriesByID(context.Background(), "7715233405928641556", &Drama{ID: "7715233405928641556"}, false)
+	if err != nil || series == nil {
+		t.Fatalf("series: %v %v", series, err)
+	}
+	st := waitColdPrefetch(t, env.svc.coldPre, len(series.Parts), 90*time.Second)
+	if st.Uploaded == 0 {
+		t.Fatalf("saved drama uploaded nothing: %+v", st)
+	}
+	if st.Dropped != 0 {
+		t.Fatalf("saved drama dropped episodes: %+v", st)
+	}
+}
+
+// TestRedactURLs proves a signed media URL in a transport error never reaches the log.
+func TestRedactURLs(t *testing.T) {
+	err := fmt.Errorf("Get \"https://cdn.tiktok.com/video?sig=supersecret\": dial tcp: timeout")
+	got := redactURLs(err)
+	if strings.Contains(got, "supersecret") || strings.Contains(got, "cdn.tiktok.com") {
+		t.Fatalf("URL survived redaction: %q", got)
+	}
+	if !strings.Contains(got, "<url>") || !strings.Contains(got, "timeout") {
+		t.Fatalf("redaction lost the useful part: %q", got)
 	}
 }
 

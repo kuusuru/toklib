@@ -1137,6 +1137,81 @@
   }
   // WATCH_GESTURE_END
 
+  // WATCH_SHORTCUTS_BEGIN
+  // Keyboard and gesture shortcuts for the watch player (Mikaeel 18 Dec, via Soren):
+  // Space toggles play, Left/Right (and Down/Up) seek, and a double tap likes. On touch a
+  // single tap's play toggle is deferred by the double-tap window so a double tap likes
+  // without pausing; on desktop clicks toggle immediately and a double click likes.
+  // Swipe-to-next lives in the gesture factory above. Timers are injectable for tests.
+  function createWatchShortcuts(opts) {
+    const schedule = opts.schedule || ((fn, ms) => setTimeout(fn, ms));
+    const cancel = opts.cancel || ((id) => clearTimeout(id));
+    const now = opts.now || (() => Date.now());
+    const togglePlay = opts.togglePlay || (() => {});
+    const seekBy = opts.seekBy || (() => {});
+    const like = opts.like || (() => {});
+    const isBlocked = opts.isBlocked || (() => false);
+    const DOUBLE_TAP_MS = opts.doubleTapMs || 260;
+    const SEEK_STEP_S = opts.seekStepS || 5;
+    let pending = 0;
+    let lastTapAt = -Infinity;
+
+    function typingTarget(target) {
+      if (!target || typeof target.closest !== 'function') return false;
+      return !!target.closest('input, textarea, select, [contenteditable="true"]');
+    }
+
+    function keydown(ev) {
+      if (!ev || typingTarget(ev.target) || isBlocked()) return false;
+      const key = ev.key;
+      if (key === ' ' || key === 'Spacebar' || ev.code === 'Space') {
+        if (ev.preventDefault) ev.preventDefault();
+        togglePlay();
+        return true;
+      }
+      if (key === 'ArrowRight' || key === 'ArrowUp') {
+        if (ev.preventDefault) ev.preventDefault();
+        seekBy(SEEK_STEP_S);
+        return true;
+      }
+      if (key === 'ArrowLeft' || key === 'ArrowDown') {
+        if (ev.preventDefault) ev.preventDefault();
+        seekBy(-SEEK_STEP_S);
+        return true;
+      }
+      return false;
+    }
+
+    // tap returns true when it consumed the event (touch always does, so the caller never
+    // also toggles play on top of the deferred single tap).
+    function tap(ev, isTouch) {
+      if (isBlocked()) return false;
+      if (isTouch) {
+        const at = now();
+        if (at - lastTapAt < DOUBLE_TAP_MS) {
+          lastTapAt = -Infinity;
+          if (pending) { cancel(pending); pending = 0; }
+          like();
+          return true;
+        }
+        lastTapAt = at;
+        if (pending) cancel(pending);
+        pending = schedule(() => { pending = 0; lastTapAt = -Infinity; togglePlay(); }, DOUBLE_TAP_MS);
+        return true;
+      }
+      togglePlay();
+      return false;
+    }
+
+    function cancelPending() {
+      if (pending) { cancel(pending); pending = 0; }
+      lastTapAt = -Infinity;
+    }
+
+    return { keydown, tap, cancelPending, constants: { DOUBLE_TAP_MS, SEEK_STEP_S } };
+  }
+  // WATCH_SHORTCUTS_END
+
   // WATCH_AUTOADV_BEGIN
   // Auto-advance to the next episode on natural playback end (Mikaeel 18 Dec, via
   // Tariq). Rule implemented: advance only when the video was actually playing and
@@ -1649,11 +1724,49 @@
       }
     }
     if (playBtn) playBtn.addEventListener('click', togglePlay);
+    // Shortcuts: Space toggles, arrows seek, a double tap likes. A heart burst confirms
+    // the like and the liked episodes persist locally (liking is on-device, not a TikTok
+    // write, so it never needs a network call).
+    const LIKE_KEY = 'toklib:liked';
+    let liked = {};
+    try { liked = JSON.parse(localStorage.getItem(LIKE_KEY) || '{}') || {}; } catch (e) {}
+    const likeEl = document.createElement('div');
+    likeEl.className = 'likeburst';
+    likeEl.setAttribute('aria-hidden', 'true');
+    likeEl.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.2C.4 8.6 2.2 5 5.7 5c2 0 3.3 1.1 4.3 2.5C11 6.1 12.3 5 14.3 5 17.8 5 19.6 8.6 22 11.8 19.5 16.4 12 21 12 21z"/></svg>';
+    (stage || root).appendChild(likeEl);
+    let likeTimer = 0;
+    function doLike() {
+      const id = root.dataset.id || '';
+      const on = !liked[id];
+      if (on) liked[id] = true; else delete liked[id];
+      try { localStorage.setItem(LIKE_KEY, JSON.stringify(liked)); } catch (e) {}
+      likeEl.classList.remove('show');
+      void likeEl.offsetWidth;
+      likeEl.classList.add('show');
+      clearTimeout(likeTimer);
+      likeTimer = setTimeout(() => likeEl.classList.remove('show'), 650);
+      flash(on ? 'Liked' : 'Removed from liked');
+    }
+    function seekBy(sec) {
+      if (!isFinite(video.duration) || video.duration <= 0) return;
+      video.currentTime = Math.min(Math.max(0, video.currentTime + sec), Math.max(0, video.duration - 0.2));
+      updateTime();
+      flash(sec > 0 ? 'Forward ' + sec + 's' : 'Back ' + Math.abs(sec) + 's');
+    }
+    const watchShortcuts = createWatchShortcuts({
+      togglePlay,
+      seekBy,
+      like: doLike,
+      isBlocked: () => !!(watchSwap.isBusy() || (sheet && !sheet.hidden) || (endCard && !endCard.hidden)),
+    });
+    const coarsePointer = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     if (stage) stage.addEventListener('click', (ev) => {
       if (ev.target.closest('.watchrail') || ev.target.closest('a') || ev.target.closest('button')) return;
       if (root.classList.contains('uihidden')) { revealUi(); return; }
-      togglePlay();
+      if (watchShortcuts.tap(ev, coarsePointer())) return;
     });
+    document.addEventListener('keydown', (ev) => { watchShortcuts.keydown(ev); });
     if (scrub) scrub.addEventListener('input', () => {
       const dur = currentDur();
       if (dur > 0) { video.currentTime = (Number(scrub.value) / 1000) * dur; updateTime(); }

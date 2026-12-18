@@ -694,5 +694,10 @@ func (s *Server) handlePostBookmark(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not update bookmark"})
 		return
 	}
+	// Watch later: saving a drama pre-warms its storage with the same enqueue-on-start
+	// path the player uses, so the first episode it opens is already cold-tier backed.
+	if added && b.Kind == "drama" {
+		s.svc.StartDramaColdPrefetch(b.Key)
+	}
 	writeJSON(w, http.StatusOK, map[string]bool{"added": added})
 }

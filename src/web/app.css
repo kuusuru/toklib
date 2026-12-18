@@ -306,6 +306,10 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .playcircle svg { width: 1.3rem; height: 1.3rem; display: block; }
 .pauseflash { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 13; width: 4.4rem; height: 4.4rem; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; backdrop-filter: blur(8px); box-shadow: 0 4px 20px rgba(0,0,0,.4); pointer-events: none; opacity: 0; transition: opacity .22s ease; }
 .pauseflash.show { opacity: 1; transition: opacity .05s ease; }
+.likeburst { position: absolute; left: 50%; top: 50%; z-index: 14; width: 5rem; height: 5rem; margin: -2.5rem 0 0 -2.5rem; color: #ff3b6b; pointer-events: none; opacity: 0; filter: drop-shadow(0 4px 18px rgba(0,0,0,.5)); }
+.likeburst svg { width: 100%; height: 100%; display: block; }
+.likeburst.show { animation: likeburst .62s ease-out; }
+@keyframes likeburst { 0% { opacity: 0; transform: scale(.4); } 18% { opacity: 1; transform: scale(1.15); } 45% { transform: scale(1); } 100% { opacity: 0; transform: scale(1.3) translateY(-.6rem); } }
 .pauseflash svg { width: 1.7rem; height: 1.7rem; display: block; }
 .watchrail { position: absolute; right: .6rem; top: 50%; transform: translateY(-50%); z-index: 24; isolation: isolate; display: flex; flex-direction: column; align-items: center; gap: .78rem; pointer-events: none; transition: transform .22s ease; }
 .watchrail.collapsed { transform: translateY(-50%) translateX(calc(100% + 1.4rem)); }
@@ -343,7 +347,7 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .railbtn .railico, .wctl, .pillbtn, .bigplay { transition: transform .15s ease; }
 .railbtn:active .railico, .wctl:active, .pillbtn:active, .bigplay:active { transform: scale(.94); }
 @media (prefers-reduced-motion: reduce) {
-  .episodesheet, .episodesheet.closing, .sheetbackdrop, .watchadvance, .watchvideo, .watchswapspin, .pauseflash { animation: none; transition: none; }
+  .episodesheet, .episodesheet.closing, .sheetbackdrop, .watchadvance, .watchvideo, .watchswapspin, .pauseflash, .likeburst { animation: none; transition: none; }
   .railbtn .railico, .wctl, .pillbtn, .bigplay, .watchrail, .railtab, .railhandle, .watchbottom { transition: none; }
 }
 .watchbottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 18; display: grid; gap: .3rem; padding: .6rem 1rem calc(env(safe-area-inset-bottom) + .7rem); background: linear-gradient(transparent, rgba(0,0,0,.86) 30%); }

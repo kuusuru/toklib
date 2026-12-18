@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,6 +28,7 @@ type ColdPrefetchStats struct {
 	Skipped  int64
 	Dropped  int64
 	Failed   int64
+	Locked   int64
 	Bytes    int64
 }
 
@@ -57,6 +59,7 @@ type dramaColdPrefetch struct {
 	skipped  atomic.Int64
 	dropped  atomic.Int64
 	failed   atomic.Int64
+	locked   atomic.Int64
 	bytes    atomic.Int64
 }
 
@@ -94,6 +97,7 @@ func (p *dramaColdPrefetch) Stats() ColdPrefetchStats {
 		Skipped:  p.skipped.Load(),
 		Dropped:  p.dropped.Load(),
 		Failed:   p.failed.Load(),
+		Locked:   p.locked.Load(),
 		Bytes:    p.bytes.Load(),
 	}
 }
@@ -167,16 +171,51 @@ func (p *dramaColdPrefetch) worker() {
 	}
 }
 
+var urlPattern = regexp.MustCompile(`https?://\S+`)
+
+// redactURLs strips any URL from a logged error: transport errors can embed the signed
+// CDN media URL, which is a credential and must never reach the log.
+func redactURLs(err error) string {
+	if err == nil {
+		return ""
+	}
+	return urlPattern.ReplaceAllString(err.Error(), "<url>")
+}
+
 // process uploads one episode unless the bucket already has it.
 func (p *dramaColdPrefetch) process(id string) {
 	key := "v:" + id
-	if _, ok, err := p.cold.Stat(key); err == nil && ok {
+	_, exists, statErr := p.cold.Stat(key)
+	if statErr == nil && exists {
 		p.skipped.Add(1)
+		return
+	}
+	if statErr != nil {
+		// A transient HEAD error must not silently double-PUT: retry once, then upload
+		// anyway, because the bytes are identical so an overwrite is harmless while a
+		// skipped upload would stay cold for the rest of the session.
+		select {
+		case <-p.ctx.Done():
+			return
+		case <-time.After(200 * time.Millisecond):
+		}
+		if _, ok, err2 := p.cold.Stat(key); err2 == nil && ok {
+			p.skipped.Add(1)
+			return
+		}
+		log.Printf("cold prefetch %s: bucket HEAD failed (%s), uploading anyway", key, redactURLs(statErr))
+	}
+	// Explicit paid/locked guard: the serve path already refuses them first, and they have
+	// no fetchable media, so never upload one even if a media row somehow exists.
+	var v Video
+	if _, _, ok, err := p.svc.st.CacheGet("video:"+id, &v); err == nil && ok && v.Paid {
+		p.locked.Add(1)
+		log.Printf("cold prefetch %s: paid episode, not uploaded", key)
 		return
 	}
 	if err := p.upload(id, key); err != nil {
 		p.failed.Add(1)
-		log.Printf("cold prefetch upload %s failed: %v", key, err)
+		log.Printf("cold prefetch upload %s failed: %s", key, redactURLs(err))
 		return
 	}
 	p.uploaded.Add(1)

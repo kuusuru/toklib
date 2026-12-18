@@ -21,6 +21,42 @@ function LoginPanel({ login }) {
   );
 }
 
+function fmtPosition(ms) {
+  const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+// Resume: the most recent saved positions, newest first, each linking straight back into
+// the episode at the saved second. This is what makes opening the hub jump back into the
+// last drama you were watching.
+function ContinueRow({ items }) {
+  if (!items || !items.length) return null;
+  return (
+    <section aria-labelledby="continue-heading">
+      <SectionHead title="Continue watching" subtitle="Pick up where you left off" href="/mylist" icon="▷" />
+      <ScrollRow label="Continue watching">
+        {items.map((p) => {
+          const href = '/watch/' + p.video_id + (p.position_ms > 0 ? '?t=' + p.position_ms : '');
+          return (
+            <a key={p.video_id} href={href} className="group w-[15rem] flex-none overflow-hidden rounded-xl border border-white/10 bg-card no-underline">
+              <span className="relative block aspect-video bg-black/40">
+                {p.cover ? <img src={p.cover} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}
+                <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[.62rem] font-bold tabular-nums text-white">{fmtPosition(p.position_ms)}</span>
+              </span>
+              <span className="block px-2.5 py-2">
+                <strong className="block truncate text-xs font-black">{p.handle ? '@' + p.handle : 'Episode'}{p.part ? ' · Ep ' + p.part : ''}</strong>
+                <small className="block truncate text-[.66rem] text-muted-foreground">{p.caption || 'Resume episode'}</small>
+              </span>
+            </a>
+          );
+        })}
+      </ScrollRow>
+    </section>
+  );
+}
+
 function CatalogStats({ catalog }) {
   if (!catalog) return null;
   const parts = [
@@ -57,6 +93,7 @@ function CatalogStats({ catalog }) {
 
 export function Home() {
   const [data, setData] = useState(null);
+  const [cont, setCont] = useState([]);
   const [error, setError] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -65,6 +102,10 @@ export function Home() {
     apiJSON('/api/home')
       .then((d) => { if (alive) setData(d); })
       .catch(() => { if (alive) setError('The drama hub could not load. Check your connection and retry.'); });
+    // Resume data is best-effort: a failure never blocks the hub.
+    apiJSON('/api/library')
+      .then((d) => { if (alive) setCont((d && d.continue) || []); })
+      .catch(() => {});
     return () => { alive = false; };
   }, []);
 
@@ -103,6 +144,7 @@ export function Home() {
           <>
             {data.notice ? <p role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/[.06] px-3 py-2 text-xs text-amber-100/90">{data.notice}</p> : null}
             {hero.length ? <HeroCarousel items={hero} /> : null}
+            <ContinueRow items={cont} />
             <LoginPanel login={login} />
             {hot.length ? (
               <section aria-labelledby="hot-heading">

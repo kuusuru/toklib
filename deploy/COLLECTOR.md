@@ -797,3 +797,39 @@ without overwrite, and a blocked worker with a 1-slot queue reports drops. Full 
 Live tg-s3 note: the real bucket (`tgs3.kuu.co.za` behind Cloudflare Access) needs the
 root-only S3 key files that live on pulse, so the real-bucket run of the same test is done
 on pulse by Tariq/D&CM; the logic proof above uses the same S3 protocol against the fake.
+
+## 21. Resume, watch-later pre-warm, player shortcuts, cold-upload hardening (18 Dec 2026, Kael)
+
+Built as one candidate on top of `880466f`.
+
+- **Resume (per episode + last drama).** `Store.ProgressPut` already saved a position per
+  episode; a direct `/watch/{id}` open with no `?t=` now fills `StartMs` from that row
+  (`Store.ProgressGet`), via `resumePositionMs`: resumes only past 3 s and not within 2 s /
+  the last 5% of the episode, so a finished episode restarts. The hub home (`ui/`, rebuilt)
+  adds a **Continue watching** row fed by `/api/library`, newest first, each card linking to
+  `/watch/{id}?t=<ms>`; the drama page's existing "Continue · Episode N" is unchanged.
+- **Watch later pre-warm.** Saving a drama (`POST /api/bookmark`, `kind=drama`) calls
+  `Service.StartDramaColdPrefetch` - the same enqueue-on-start path the player uses - so the
+  saved drama's episodes go to the cold tier without being watched. Once per drama per
+  process, no serve-path change.
+- **Shortcuts.** Watch player `createWatchShortcuts`: Space toggles play, Left/Right (and
+  Down/Up) seek 5 s, double tap likes (heart burst; liked ids persist on-device in
+  `localStorage.toklib:liked`, no TikTok write). On touch a single tap's play toggle is
+  deferred by the 260 ms double-tap window so a double tap likes without pausing; desktop
+  clicks toggle immediately. Swipe-to-next is the existing gesture factory, unchanged.
+- **Cold-upload hardening (the three Low notes in
+  `Shared/qa/toklib-880466f-20261218/SECURITY.md`).** Upload errors are logged through
+  `redactURLs` (a signed CDN URL is a credential); `process` checks `Video.Paid` explicitly
+  and counts it as `Locked`; a transient bucket HEAD error is retried once and then uploads
+  anyway instead of silently skipping, because an overwrite is harmless while a skip stays
+  cold for the session.
+
+Proof: full Go suite PASS (`go test ./...`, 26 s) incl. `TestResumePositionMs`,
+`TestProgressGetRoundTrip`, `TestBookmarkDramaPreWarmsColdTier`, `TestRedactURLs`,
+`TestDramaColdPrefetch*`; `node watch_shortcuts_node_test.js` 8/8; `node
+watch_gesture_node_test.js` 10/10; `gofmt`/`go vet` clean; hub rebuilt (`node build.mjs`,
+manifest js `62f1a27566dd`, css `8ca85b1b5bfc`).
+
+Artifacts: `bin/toklib-linux-arm64` sha256 `db790be92121c69d38e833529b158be0905a298265dd374074b84abac3f80e3c`,
+`bin/toklib-linux-amd64` sha256 `223970834120f2044924a0fa6ef01c0a1ced9a7edc7b37bc8c5d228abe0ee595`,
+shell/cache version `toklib-shell-v4-eb0bb3e3de49`. collect.js unchanged.

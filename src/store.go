@@ -110,6 +110,17 @@ func (s *Store) ProgressPut(p Progress) error {
 	return err
 }
 
+// ProgressGet returns the saved playback position for one episode, if any.
+func (s *Store) ProgressGet(videoID string) (Progress, bool, error) {
+	var p Progress
+	err := s.db.QueryRow(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress WHERE video_id=?`, videoID).
+		Scan(&p.VideoID, &p.Handle, &p.Caption, &p.Cover, &p.SeriesID, &p.Part, &p.PositionMs, &p.DurationMs, &p.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, false, nil
+	}
+	return p, err == nil, err
+}
+
 func (s *Store) ProgressList(limit int) ([]Progress, error) {
 	if limit <= 0 {
 		limit = 20
