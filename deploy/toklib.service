@@ -1,0 +1,23 @@
+[Unit]
+Description=TokLib self-hosted TikTok PWA proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=toklib
+Group=toklib
+EnvironmentFile=/etc/toklib/toklib.env
+WorkingDirectory=/opt/toklib
+ExecStart=/usr/local/bin/toklib
+Restart=on-failure
+RestartSec=3
+StateDirectory=toklib
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/toklib
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-16",
+  "host": "sentinel (aarch64, 4 cores)",
+  "binary": {
+    "final_bytes": 14155938,
+    "v1_bytes": 14221474,
+    "delta_bytes": -65536,
+    "final_sha256": "0b9dceb89c8f7545aa4b8584a4c2f56a7aa793eb7152f13a832cd03d739e1bd5"
+  },
+  "loc_non_comment_prod_go": {
+    "before": 3121,
+    "after": 2164,
+    "removed": 957,
+    "percent_removed": 30.7
+  },
+  "startup_to_first_200_ms": 38.0,
+  "live_resolve_ms": 1330.0,
+  "cached_api_ttfb_ms": 1.0,
+  "steady_state_rss_mb": 20.0,
+  "shell_gzip_bytes": {
+    "total": 7674,
+    "index": 1093,
+    "app_css": 1934,
+    "app_js": 3779,
+    "manifest": 265,
+    "sw": 603
+  },
+  "live_tiktok_mobile_video_html_bytes": 320453,
+  "dependencies": {
+    "direct_before": 4,
+    "direct_after": 4,
+    "indirect_before": 12,
+    "indirect_after": 12,
+    "note": "rapid is test-only; runtime deps: utls, x/net (SOCKS5 dialer), modernc.org/sqlite"
+  },
+  "tests": {
+    "pass": 16,
+    "fail": 0,
+    "skip": 0
+  },
+  "startup_range_ms": [
+    38.0,
+    53.1
+  ],
+  "live_resolve_range_ms": [
+    914.3,
+    1330.0
+  ]
+}

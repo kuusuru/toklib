@@ -1,0 +1,23 @@
+PASS  boot warm-up completed  home feed warm logged
+PASS  warm home load < 500ms with feed slides  status=200 ttfb=69.8ms slides=13
+PASS  home is feed template with infinite scroll  data-more=1
+PASS  prefetched next feed batch returns instantly  items=10 ttfb=1.3ms buffer_ready=True overlap=0
+PASS  cold video Range 0-1023 TTFB < 1s (206 MP4)  status=206 bytes=1024 range=bytes 0-1023/1191624 ttfb=58.6ms
+PASS  warm video follow-up < 100ms  status=206 ttfb=12.6ms
+PASS  video suffix range returns 416  status=416 range=bytes */1191624
+PASS  prefetched swipe hits RAM in < 100ms  prefetch_fill=22.5ms cached=582936B swipe_ttfb=1.81ms
+PASS  feed cover returns 200 image  status=200 type=image/jpeg bytes=1466852
+PASS  creator profile loads via collector  status=200 slides=64 time=26.3s
+PASS  creator slides expose Watch Full Drama links  links=56 series=8
+PASS  live drama queue starts at Part 1, ordered  series=s_97a60b3887 labels=['Part 1', 'Part 2', 'Part 3'] of 8 queues
+PASS  mid-series queues offer bounded Load earlier parts  queues_with_backfill=6
+PASS  Part 1 episode streams 206 MP4  status=206 bytes=1024 range=bytes 0-1023/5069782 ttfb=17.0ms
+PASS  login page renders behind the tunnel  status=200 bytes=1495
+PASS  live QR PNG from TikTok login page  status=200 type=image/png bytes=7567 time=7.0s
+PASS  login status reports awaiting scan  state=awaiting label=Waiting for scan
+PASS  PWA assets and login page carry zero third-party URLs  bad=[]
+PASS  served feed HTML carries zero third-party URLs  clean
+PASS  server logged feed batches  batches=[('13', '0'), ('13', '0'), ('14', '0')]
+INFO  live batches with dropped ads seen this run: 0 of 3
+
+21/21 checks passed

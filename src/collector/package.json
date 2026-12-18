@@ -1,0 +1,10 @@
+{
+  "name": "toklib-collector",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Headless Chromium feed/profile collector for TokLib",
+  "main": "collect.js",
+  "dependencies": {
+    "playwright-core": "^1.65.0"
+  }
+}

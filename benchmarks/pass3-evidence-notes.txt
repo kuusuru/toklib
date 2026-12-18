@@ -1,0 +1,8 @@
+Pass 3 live evidence (16 Dec 2026, sentinel + phone Every Proxy 100.119.252.106:59338)
+- feed-verify-run.log / feed-verify.json: final harness 21/21 PASS on arm64 binary sha256 f84c499b...
+- verify-live-pass3.log: prior 26-check audit 26/26 PASS on same binary.
+- pass3-series-deep-backfill.html: /series/s_0b75bd0672?earlier=1 live output, Parts 2..30 (27 parts, gap Part 21 & missing Part 1, Load earlier parts still shown); shallow queue had Parts 12..30 (18 parts).
+- pass3-login-qr.png: live QR PNG from https://www.tiktok.com/login via worker (7,637 B at 10:55 UTC; final harness got 7,561 B in 6.8 s).
+- pwa-feed-browser.log: Playwright run on warm server (next batch prefetched): 14 -> 23 unique slides, no Loading more note, 0 JS errors.
+- pass3-rss.txt: Go server 18.8 MB; collector tree 819.7 MB summed RSS.
+- Stale-session live check (08:56 UTC): login-state.json forced active without session cookies -> "personal feed failed (login session expired); trying clean session reset" -> anonymous feed 14 slides -> badge "Session expired — re-scan QR", state file expired.

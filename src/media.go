@@ -1,0 +1,216 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// mediaIsPaid reports whether cached video metadata marks this id paid/locked. It is checked
+// before the media cache and before any upstream fetch.
+func (s *Server) mediaIsPaid(id string) bool {
+	var v Video
+	if _, _, ok, err := s.st.CacheGet("video:"+id, &v); err == nil && ok && v.Paid {
+		return true
+	}
+	return false
+}
+
+// mediaNotFound is used for missing and paid/locked media: never cacheable anywhere.
+func mediaNotFound(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	http.Error(w, "media not found", http.StatusNotFound)
+}
+
+// videoCacheControl only lets a complete 200 representation be cached by the CDN. A 206 is a
+// partial object and stays private so an edge can never mistake it for the full file.
+func videoCacheControl(status int) string {
+	switch status {
+	case http.StatusOK:
+		return "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400"
+	case http.StatusPartialContent:
+		return "private, max-age=300"
+	default:
+		return "private, no-store"
+	}
+}
+
+const imageCacheControl = "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400"
+
+func etagMatches(inm, etag string) bool {
+	for _, raw := range strings.Split(inm, ",") {
+		tag := strings.TrimPrefix(strings.TrimSpace(raw), "W/")
+		if tag == etag || tag == "*" {
+			return true
+		}
+	}
+	return false
+}
+
+// serveImageCached buffers one small image so it can carry a strong content ETag and a public
+// CDN policy. Images are not session-dependent: the same id always proxies the same cover/avatar.
+func serveImageCached(w http.ResponseWriter, r *http.Request, resp *http.Response, ct string, maxBytes int64) bool {
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	if maxBytes <= 0 {
+		maxBytes = 8 << 20
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		http.Error(w, "upstream media unavailable", http.StatusBadGateway)
+		return true
+	}
+	h := w.Header()
+	h.Set("Content-Type", ct)
+	h.Set("Cache-Control", imageCacheControl)
+	if int64(len(b)) <= maxBytes {
+		sum := sha256.Sum256(b)
+		etag := `"` + hex.EncodeToString(sum[:]) + `"`
+		h.Set("ETag", etag)
+		h.Set("Content-Length", strconv.Itoa(len(b)))
+		if etagMatches(r.Header.Get("If-None-Match"), etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return true
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(b)
+		return true
+	}
+	// Too large for an ETag buffer: stream what was read plus the rest, without a content length.
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(b)
+	_, _ = io.Copy(w, resp.Body)
+	return true
+}
+
+func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
+	kind, id, ok := r.PathValue("kind"), r.PathValue("id"), false
+	switch kind {
+	case "v", "c", "d":
+		id, ok = CanonicalVideoID(id)
+	case "a":
+		id, ok = ValidHandle(id)
+	}
+	if !ok {
+		mediaNotFound(w)
+		return
+	}
+	// Paid/locked videos are rejected before any cache lookup or upstream fetch. A media row
+	// should never exist for them, but the cached video metadata is authoritative if one does.
+	if kind == "v" && s.mediaIsPaid(id) {
+		mediaNotFound(w)
+		return
+	}
+	key := kind + ":" + id
+	row, found, err := s.st.MediaGet(key)
+	if err == nil && !found {
+		ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second)
+		if kind == "a" {
+			_, _ = s.svc.ResolveCreator(ctx, id, false)
+		} else if kind == "d" {
+			_, _ = s.svc.DramaByID(ctx, id, true)
+		} else {
+			_, _ = s.svc.ResolveVideo(ctx, id, false)
+		}
+		cancel()
+		row, found, err = s.st.MediaGet(key)
+	}
+	if err != nil || !found {
+		mediaNotFound(w)
+		return
+	}
+	if kind == "v" && s.mediaIsPaid(id) {
+		mediaNotFound(w)
+		return
+	}
+	rangeHdr := r.Header.Get("Range")
+	if kind == "v" && s.svc.pre != nil {
+		if e, hit := s.svc.pre.Get(id); hit {
+			if status, hdr, body, ok := prebufRange(e, rangeHdr); ok {
+				for k, vv := range hdr {
+					for _, x := range vv {
+						w.Header().Add(k, x)
+					}
+				}
+				w.WriteHeader(status)
+				if r.Method != http.MethodHead && len(body) > 0 {
+					_, _ = w.Write(body)
+				}
+				return
+			}
+		}
+	}
+	// Disk hot cache: a committed file serves every range locally; a miss streams upstream
+	// once into the cache while serving this request from the growing file.
+	if kind == "v" && s.svc.mediaCache != nil {
+		fetch := func(ctx context.Context) (*http.Response, error) {
+			return s.up.OpenMediaCookie(ctx, row.URL, http.MethodGet, "", row.Cookie)
+		}
+		if s.svc.mediaCache.Serve(w, r, id, fetch) {
+			return
+		}
+	}
+	dec := DecideRange(r.Header.Get("Range"))
+	mediaURL := row.URL
+	resp, err := s.up.OpenMediaCookie(r.Context(), mediaURL, r.Method, dec.Forward, row.Cookie)
+	if err != nil {
+		http.Error(w, "upstream media unavailable", http.StatusBadGateway)
+		return
+	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusGone {
+		resp.Body.Close()
+		log.Printf("media %s denied upstream (%d); refreshing in background", key, resp.StatusCode)
+		s.svc.RefreshMediaKeyAsync(key)
+		w.Header().Set("Cache-Control", "no-store")
+		http.Error(w, "this video is unavailable from TikTok right now", http.StatusNotFound)
+		return
+	}
+	defer resp.Body.Close()
+
+	cr := resp.Header.Get("Content-Range")
+	if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && cr == "" {
+		// RFC 9110 416 must carry "Content-Range: bytes */<total>"; probe one byte to learn the total.
+		if probe, perr := s.up.OpenMediaCookie(r.Context(), mediaURL, http.MethodGet, "bytes=0-0", row.Cookie); perr == nil {
+			pcr := probe.Header.Get("Content-Range")
+			probe.Body.Close()
+			if i := strings.LastIndexByte(pcr, '/'); i > 0 {
+				cr = "bytes */" + pcr[i+1:]
+			}
+		}
+	}
+
+	h := w.Header()
+	ct := resp.Header.Get("Content-Type")
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		okCT, defaultCT := strings.HasPrefix(strings.ToLower(ct), "image/"), "image/jpeg"
+		if kind == "v" {
+			okCT, defaultCT = strings.HasPrefix(strings.ToLower(ct), "video/"), "video/mp4"
+		}
+		if !okCT {
+			ct = defaultCT
+		}
+	}
+	if kind != "v" && serveImageCached(w, r, resp, ct, s.svc.cfg.MaxBodyBytes) {
+		return
+	}
+	cacheControl := videoCacheControl(resp.StatusCode)
+	for k, v := range map[string]string{"Content-Type": ct, "Content-Length": resp.Header.Get("Content-Length"), "Content-Range": cr, "Accept-Ranges": resp.Header.Get("Accept-Ranges"), "Cache-Control": cacheControl} {
+		if v != "" {
+			h.Set(k, v)
+		}
+	}
+	if h.Get("Accept-Ranges") == "" && (resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusPartialContent) {
+		h.Set("Accept-Ranges", "bytes")
+	}
+	w.WriteHeader(resp.StatusCode)
+	if r.Method != http.MethodHead {
+		_, _ = io.Copy(w, resp.Body)
+	}
+}

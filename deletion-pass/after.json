@@ -1,0 +1,98 @@
+{
+  "root": "/var/lib/openbot/OpenBot/Shared/projects/toklib/src",
+  "prod_go": {
+    "config.go": {
+      "code": 62,
+      "comment": 0,
+      "blank": 7
+    },
+    "drama.go": {
+      "code": 273,
+      "comment": 3,
+      "blank": 16
+    },
+    "extract.go": {
+      "code": 343,
+      "comment": 5,
+      "blank": 24
+    },
+    "main.go": {
+      "code": 46,
+      "comment": 0,
+      "blank": 2
+    },
+    "media.go": {
+      "code": 91,
+      "comment": 1,
+      "blank": 4
+    },
+    "model.go": {
+      "code": 140,
+      "comment": 4,
+      "blank": 20
+    },
+    "range.go": {
+      "code": 92,
+      "comment": 4,
+      "blank": 6
+    },
+    "server.go": {
+      "code": 305,
+      "comment": 0,
+      "blank": 24
+    },
+    "service.go": {
+      "code": 242,
+      "comment": 6,
+      "blank": 16
+    },
+    "softblock.go": {
+      "code": 43,
+      "comment": 1,
+      "blank": 5
+    },
+    "store.go": {
+      "code": 125,
+      "comment": 1,
+      "blank": 14
+    },
+    "upstream.go": {
+      "code": 370,
+      "comment": 6,
+      "blank": 25
+    },
+    "web.go": {
+      "code": 32,
+      "comment": 1,
+      "blank": 5
+    }
+  },
+  "tests_go": {
+    "e2e_test.go": {
+      "code": 609,
+      "comment": 17,
+      "blank": 29
+    },
+    "property_test.go": {
+      "code": 482,
+      "comment": 4,
+      "blank": 17
+    }
+  },
+  "web": {
+    "app.css": {
+      "bytes": 5977
+    },
+    "app.js": {
+      "bytes": 12205
+    },
+    "manifest.webmanifest": {
+      "bytes": 576
+    },
+    "sw.js": {
+      "bytes": 1283
+    }
+  },
+  "prod_code_total": 2164,
+  "test_code_total": 1091
+}

@@ -1,0 +1,111 @@
+{
+ "when_utc": "2026-12-16T09:27:15Z",
+ "binary": "/usr/local/bin/toklib",
+ "results": [
+  {
+   "check": "boot warm-up completed",
+   "ok": true,
+   "detail": "home feed warm logged"
+  },
+  {
+   "check": "warm home load < 500ms with feed slides",
+   "ok": true,
+   "detail": "status=200 ttfb=26.8ms slides=5"
+  },
+  {
+   "check": "home is feed template with infinite scroll",
+   "ok": true,
+   "detail": "data-more=1"
+  },
+  {
+   "check": "prefetched next feed batch returns instantly",
+   "ok": true,
+   "detail": "items=5 ttfb=1.0ms buffer_ready=True overlap=0"
+  },
+  {
+   "check": "cold video Range 0-1023 TTFB < 1s (206 MP4)",
+   "ok": true,
+   "detail": "status=206 bytes=1024 range=bytes 0-1023/1191624 ttfb=118.6ms"
+  },
+  {
+   "check": "warm video follow-up < 100ms",
+   "ok": true,
+   "detail": "status=206 ttfb=3.9ms"
+  },
+  {
+   "check": "video suffix range returns 416",
+   "ok": true,
+   "detail": "status=416 range=bytes */1191624"
+  },
+  {
+   "check": "prefetched swipe hits RAM in < 100ms",
+   "ok": true,
+   "detail": "prefetch_fill=970.1ms cached=582936B swipe_ttfb=1.17ms"
+  },
+  {
+   "check": "feed cover returns 200 image",
+   "ok": true,
+   "detail": "status=200 type=image/jpeg bytes=1466852"
+  },
+  {
+   "check": "creator profile loads via collector",
+   "ok": true,
+   "detail": "status=200 slides=16 time=55.1s"
+  },
+  {
+   "check": "creator slides expose Watch Full Drama links",
+   "ok": true,
+   "detail": "links=12 series=2"
+  },
+  {
+   "check": "live drama queue starts at Part 1, ordered",
+   "ok": true,
+   "detail": "series=s_97a60b3887 labels=['Part 1', 'Part 2', 'Part 3'] of 2 queues"
+  },
+  {
+   "check": "mid-series queues offer bounded Load earlier parts",
+   "ok": true,
+   "detail": "queues_with_backfill=1"
+  },
+  {
+   "check": "Part 1 episode streams 206 MP4",
+   "ok": true,
+   "detail": "status=206 bytes=1024 range=bytes 0-1023/5069782 ttfb=469.7ms"
+  },
+  {
+   "check": "login page renders behind the tunnel",
+   "ok": true,
+   "detail": "status=200 bytes=1495"
+  },
+  {
+   "check": "live QR PNG from TikTok login page",
+   "ok": true,
+   "detail": "status=200 type=image/png bytes=7428 time=23.0s"
+  },
+  {
+   "check": "login status reports awaiting scan",
+   "ok": true,
+   "detail": "state=awaiting label=Waiting for scan"
+  },
+  {
+   "check": "PWA assets and login page carry zero third-party URLs",
+   "ok": true,
+   "detail": "bad=[]"
+  },
+  {
+   "check": "served feed HTML carries zero third-party URLs",
+   "ok": true,
+   "detail": "clean"
+  },
+  {
+   "check": "server logged feed batches",
+   "ok": true,
+   "detail": "batches=[('5', '0'), ('5', '0'), ('5', '0')]"
+  },
+  {
+   "check": "info_ad_drop_batches",
+   "ok": true,
+   "detail": "dropped_batches=[] total=[('5', '0'), ('5', '0'), ('5', '0')]"
+  }
+ ]
+}

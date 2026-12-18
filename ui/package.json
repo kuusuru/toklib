@@ -1,0 +1,20 @@
+{
+  "name": "toklib-ui",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "TokLib drama hub UI adapted from the archived SnapReels React/Tailwind/Radix patterns. Compiles once to content-hashed static assets embedded by the Go server.",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node --check src/app.js && node --check src/lib.js"
+  },
+  "dependencies": {
+    "react": "^19.2.1",
+    "react-dom": "^19.2.1"
+  },
+  "devDependencies": {
+    "@radix-ui/react-dialog": "^1.1.6",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^3.4.1"
+  }
+}

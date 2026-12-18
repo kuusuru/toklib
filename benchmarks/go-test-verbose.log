@@ -1,0 +1,50 @@
+=== RUN   TestLiveLikeFlowWithMockUpstream
+    e2e_test.go:387: shell app.js     raw= 12205 gzip= 3797
+    e2e_test.go:387: shell manifest   raw=   576 gzip=  275
+    e2e_test.go:387: shell sw.js      raw=  1283 gzip=  609
+    e2e_test.go:387: shell index.html raw=  2720 gzip= 1091
+    e2e_test.go:387: shell app.css    raw=  5977 gzip= 1943
+--- PASS: TestLiveLikeFlowWithMockUpstream (0.14s)
+=== RUN   TestSoftBlockNeverCachedOrOverwrites
+--- PASS: TestSoftBlockNeverCachedOrOverwrites (0.20s)
+=== RUN   TestParseYtDlpFixture
+--- PASS: TestParseYtDlpFixture (0.00s)
+=== RUN   TestPlaylistFixtureSeries
+--- PASS: TestPlaylistFixtureSeries (0.01s)
+=== RUN   TestUpstreamProxyRoutingTLS
+2026/12/16 00:11:18 http: TLS handshake error from 127.0.0.1:34430: read tcp 127.0.0.1:6569->127.0.0.1:34430: use of closed network connection
+2026/12/16 00:11:18 http: TLS handshake error from 127.0.0.1:6352: read tcp 127.0.0.1:6569->127.0.0.1:6352: use of closed network connection
+--- PASS: TestUpstreamProxyRoutingTLS (17.30s)
+=== RUN   TestParsePartInfoTable
+--- PASS: TestParsePartInfoTable (0.00s)
+=== RUN   TestPartParserAdversarialGenerator
+    property_test.go:84: [rapid] OK, passed 100 tests (1.653374ms)
+--- PASS: TestPartParserAdversarialGenerator (0.00s)
+=== RUN   TestSortPartsIdempotentAndOrdered
+    property_test.go:110: [rapid] OK, passed 100 tests (2.190139ms)
+--- PASS: TestSortPartsIdempotentAndOrdered (0.00s)
+=== RUN   TestGroupDramasDeterministicAndOrderPreserving
+    property_test.go:154: [rapid] OK, passed 100 tests (23.900002ms)
+--- PASS: TestGroupDramasDeterministicAndOrderPreserving (0.02s)
+=== RUN   TestRangeProperties
+    property_test.go:222: [rapid] OK, passed 100 tests (722.686µs)
+--- PASS: TestRangeProperties (0.00s)
+=== RUN   TestMalformedRangesIgnored
+--- PASS: TestMalformedRangesIgnored (0.00s)
+=== RUN   TestStripURLsProperty
+    property_test.go:304: [rapid] OK, passed 100 tests (1.458492ms)
+--- PASS: TestStripURLsProperty (0.00s)
+=== RUN   TestExtractionMutationNeverPanicsAndAllowlists
+    property_test.go:377: [rapid] OK, passed 100 tests (88.485668ms)
+--- PASS: TestExtractionMutationNeverPanicsAndAllowlists (0.09s)
+=== RUN   TestSoftBlockProperty
+    property_test.go:421: [rapid] OK, passed 100 tests (449.924µs)
+--- PASS: TestSoftBlockProperty (0.00s)
+=== RUN   TestAdAndShopStrippingProperty
+    property_test.go:439: [rapid] OK, passed 100 tests (11.387256ms)
+--- PASS: TestAdAndShopStrippingProperty (0.01s)
+=== RUN   TestDedupeVideosProperty
+    property_test.go:474: [rapid] OK, passed 100 tests (2.286499ms)
+--- PASS: TestDedupeVideosProperty (0.00s)
+PASS
+ok  	toklib	17.791s

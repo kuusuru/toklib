@@ -1,0 +1,14 @@
+time_utc 2026-12-16T09:16:59Z
+server_pid 163903
+ 163903 rss_kb=  19272  ./bin/toklib-linux-arm64 
+ 163913 rss_kb= 182024  node /var/lib/openbot/OpenBot/Shared/projects/toklib/src/collector/collect.js serve 
+ 163927 rss_kb= 112360  /var/lib/openbot/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-l
+ 163929 rss_kb=  41724  /var/lib/openbot/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-l
+ 163952 rss_kb= 318880  /var/lib/openbot/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-l
+ 163930 rss_kb=  41852  /var/lib/openbot/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-l
+ 163956 rss_kb=  81976  /var/lib/openbot/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-l
+ 164166 rss_kb=  60520  /var/lib/openbot/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-l
+go_server_RSS_MB 18.8
+collector_tree_RSS_MB 819.7
+collector_node_RSS_MB 177.8
+collector_chromium_RSS_MB 641.9

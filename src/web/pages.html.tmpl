@@ -1,0 +1,418 @@
+{{define "head"}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TokLib">
+<meta name="description" content="TokLib, a clean private TikTok viewer">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="{{asset "app.css"}}">
+<title>{{.Title}} · TokLib</title>
+{{end}}
+
+{{define "drawer"}}
+<aside id="drawer" class="drawer" hidden aria-label="Library">
+  <div class="drawer-head"><strong>Library</strong><button id="closeDrawer" class="iconbtn" type="button" aria-label="Close">Close</button></div>
+  <form class="paste small" action="/resolve" method="get" autocomplete="off">
+    <input name="url" type="text" placeholder="Paste link or @handle" required aria-label="TikTok link or handle">
+    <button type="submit">Go</button>
+  </form>
+  <nav class="drawernav" aria-label="Discover">
+    <a class="modeswitch" href="/discover">Discover dramas</a>
+    <a class="modeswitch" href="/mylist">My List</a>
+  </nav>
+  <h2>Continue watching</h2>
+  <ul id="continueList" class="rows"><li class="muted">Loading</li></ul>
+  <h2>Saved</h2>
+  <ul id="bookmarkList" class="rows"><li class="muted">Loading</li></ul>
+</aside>
+{{end}}
+
+{{define "index"}}<!doctype html>
+<html lang="en" class="dark">
+<head>{{template "head" .}}<link rel="stylesheet" href="{{hubasset "hub.css"}}"></head>
+<body class="home">
+  {{if .Error}}<p class="error" role="alert" style="padding:1rem">{{.Error}}</p>{{end}}
+  <div id="toklib-root"></div>
+  <noscript><p style="padding:1rem">TokLib's drama hub needs JavaScript. Open <a href="/discover">Discover</a> for the server-rendered drama list.</p></noscript>
+  <script type="module" src="{{hubasset "hub.js"}}"></script>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "feed"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="feedpage" data-kind="{{.Kind}}" data-series-id="{{if .Series}}{{.Series.ID}}{{end}}" data-start-ms="{{.StartMs}}">
+  <header class="topbar overlay">
+    <button id="menuBtn" class="iconbtn" type="button" aria-label="Library">☰</button>
+    <span class="brand">TokLib</span>
+    <a class="modeswitch" href="/discover">Discover</a>
+    <span class="spacer"></span>
+    {{if .LoginBadge}}<a class="modeswitch {{.LoginClass}}" href="/login">{{.LoginBadge}}</a>{{end}}
+    {{if .Series}}<a class="modeswitch" href="/resolve?url=%40{{.Series.Handle}}">Creator feed</a>{{end}}
+    {{if .Series}}{{if .Series.NeedsEarlier}}<a class="modeswitch" href="/series/{{.Series.ID}}?earlier=1">Load earlier parts</a>{{end}}{{end}}
+    {{if .SwitchHref}}<a class="modeswitch" href="{{.SwitchHref}}">{{.SwitchLabel}}</a>{{end}}
+  </header>
+  <main id="feed" class="feed" data-count="{{len .Items}}" data-more="{{.More}}">
+    {{range .Items}}
+    {{if .Video.Paid}}
+    <article class="slide paidslide" data-paid="1" data-id="{{.Video.ID}}" data-index="{{.Index}}" data-label="{{.PartLabel}}" data-handle="{{.Video.Creator.Handle}}" data-series="{{.SeriesID}}" data-part="{{.PartNumber}}" data-drama="{{.Video.DramaID}}" data-drama-title="{{.Video.DramaTitle}}" data-episode="{{.Video.EpisodeNumber}}" data-episode-total="{{.Video.EpisodeTotal}}">
+      <div class="meta">
+        <div class="byline"><strong>@{{.Video.Creator.Handle}}</strong>{{if .PartLabel}} <span class="pill">{{.PartLabel}}</span>{{end}}</div>
+        <p class="caption">Paid episode — skipped</p>
+        {{if and .Video.DramaID (gt .Video.EpisodeTotal 1)}}<button class="ctl episodesbtn" data-act="episodes" type="button">Episodes</button><button class="ctl nextbtn" data-act="next" type="button">Next</button>{{end}}
+      </div>
+    </article>
+    {{else}}
+    <article class="slide" data-id="{{.Video.ID}}" data-index="{{.Index}}" data-play="{{.Video.Play}}" data-cover="{{.Video.Cover}}" data-handle="{{.Video.Creator.Handle}}" data-nick="{{.Video.Creator.Nickname}}" data-caption="{{.Video.Caption}}" data-series="{{.SeriesID}}" data-part="{{.PartNumber}}" data-label="{{.PartLabel}}" data-drama="{{.Video.DramaID}}" data-drama-title="{{.Video.DramaTitle}}" data-episode="{{.Video.EpisodeNumber}}" data-episode-total="{{.Video.EpisodeTotal}}">
+      <img class="poster" src="{{.Video.Cover}}" alt="" loading="{{if eq .Index 0}}eager{{else}}lazy{{end}}">
+      <div class="stage"></div>
+      <div class="meta">
+        <div class="byline"><strong>@{{.Video.Creator.Handle}}</strong>{{if .PartLabel}} <span class="pill">{{.PartLabel}}</span>{{end}}</div>
+        {{if .DramaHref}}<a class="dramalink" href="{{.DramaHref}}">{{.DramaLabel}}</a>{{end}}
+        <p class="caption">{{.Video.Caption}}</p>
+      </div>
+      <div class="controls">
+        <input class="scrub" type="range" min="0" max="1000" value="0" aria-label="Seek">
+        <div class="btns">
+          {{if and .Video.DramaID (gt .Video.EpisodeTotal 1)}}<button class="ctl episodesbtn" data-act="episodes" type="button">Episodes</button><button class="ctl nextbtn" data-act="next" type="button">Next</button>{{end}}
+          <button class="ctl" data-act="speed" type="button">1x</button>
+          <button class="ctl" data-act="mute" type="button">Mute</button>
+          <button class="ctl" data-act="creator" type="button">Creator</button>
+          <button class="ctl" data-act="bookmark" type="button">Save</button>
+        </div>
+      </div>
+      {{if eq .Index 0}}<div class="tapstart">Tap to play</div>{{end}}
+    </article>
+    {{end}}
+    {{end}}
+    {{if .Error}}<section class="empty"><p role="alert">{{.Error}}</p><a href="/">Back home</a></section>{{end}}
+    {{if .Note}}<p class="note">{{.Note}}</p>{{end}}
+  </main>
+  <div id="episodeBackdrop" class="sheetbackdrop" hidden></div>
+  <section id="episodeSheet" class="episodesheet" hidden role="dialog" aria-modal="true" aria-labelledby="episodeSheetTitle">
+    <div class="sheethead">
+      <strong id="episodeSheetTitle">Episodes</strong>
+      <button id="closeEpisodes" class="iconbtn" type="button" aria-label="Close episodes">Close</button>
+    </div>
+    <p id="episodeSheetNote" class="sub smallnote" role="status"></p>
+    <div id="episodeList" class="episodelist"></div>
+  </section>
+  <p id="feedMore" class="note feedmore" hidden></p>
+  {{template "drawer" .}}
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "login"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="loginpage">
+  <header class="topbar">
+    <a class="brand" href="/">TokLib</a>
+    <span class="spacer"></span>
+    {{if .LoginBadge}}<a class="modeswitch" href="/login">{{.LoginBadge}}</a>{{end}}
+  </header>
+  <main class="loginwrap">
+    <h1>Sign in to TikTok</h1>
+    {{if not .Enabled}}
+    <p class="error" role="alert">Sign-in is not enabled on this server (no persistent profile directory configured).</p>
+    <a class="modeswitch" href="/">Back to feed</a>
+    {{else if .Active}}
+    <p class="sub">Signed in. Your personal For You feed is active on this server.</p>
+    <a class="modeswitch" href="/">Open your feed</a>
+    {{else}}
+    <p class="sub">Scan this QR code with your TikTok app. The session stays in the server's private browser profile; cookies are never sent to this page.</p>
+    <div id="loginBadge" class="pill">{{.StateLabel}}</div>
+    <div id="qrBox"><img id="qrImg" class="qr" src="/login/qr.png" alt="TikTok login QR code" width="220" height="220"></div>
+    <p id="loginMsg" class="sub">Waiting for scan…</p>
+    <div class="pwauth">
+      {{if .PasswordSaved}}
+      <button id="pwLogin" class="modeswitch" type="button">Sign in with saved account</button>
+      {{else}}
+      <details class="pwdetails">
+        <summary class="modeswitch">Sign in with password instead</summary>
+        <form id="pwForm" class="pwform" autocomplete="on">
+          <input id="pwUser" name="username" type="text" placeholder="Email or username" autocomplete="username" required aria-label="TikTok email or username">
+          <input id="pwPass" name="password" type="password" placeholder="Password" autocomplete="current-password" required aria-label="TikTok password">
+          <button id="pwLogin" type="submit">Sign in</button>
+        </form>
+        <p class="sub smallnote">The password is used once for this sign-in inside the server's private browser and is not stored by TokLib.</p>
+      </details>
+      {{end}}
+      <button id="pwReset" class="modeswitch" type="button">Reset password with email code</button>
+      <p id="pwMsg" class="sub" role="status"></p>
+      <form id="pwCodeForm" class="pwform" hidden>
+        <input id="pwCode" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Email verification code" aria-label="TikTok verification code" required>
+        <button type="submit">Submit code</button>
+      </form>
+    </div>
+    <a class="modeswitch" href="/">Back to feed</a>
+    {{end}}
+  </main>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "discover"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="discoverpage">
+  <header class="dischead">
+    <div class="discheadrow">
+      <a class="brand discbrand" href="/discover"><span class="brandmark" aria-hidden="true">▶</span>TokLib</a>
+      <span class="spacer"></span>
+      {{if .LoginBadge}}<a class="modeswitch {{.LoginClass}}" href="/login">{{.LoginBadge}}</a>{{end}}
+    </div>
+    <form class="dsearch" action="/discover" method="get" autocomplete="off">
+      <span class="dsearchicon" aria-hidden="true">⌕</span>
+      <input id="dishSearch" name="q" type="search" value="{{.Query}}" placeholder="Search dramas..." aria-label="Search dramas">
+      <button type="submit">Search</button>
+    </form>
+  </header>
+  <main class="discwrap">
+    {{if .SearchMode}}
+      <div class="discheadline"><a class="backchip" href="/discover">← Discover</a><h1>Results for “{{.Query}}”</h1></div>
+    {{else}}
+      <nav class="disctabs" aria-label="Discover">
+        <a class="{{if eq .Tab "popular"}}active{{end}}" href="/discover?tab=popular">Popular</a>
+        <a class="{{if eq .Tab "new"}}active{{end}}" href="/discover?tab=new">New</a>
+        <a class="{{if eq .Tab "ranking"}}active{{end}}" href="/discover?tab=ranking">Ranking</a>
+        <a class="{{if eq .Tab "categories"}}active{{end}}" href="/discover?tab=categories">Categories</a>
+      </nav>
+    {{end}}
+    {{if .UpdatedLabel}}<p class="discupdated">{{.UpdatedLabel}}</p>{{end}}
+    {{if .Error}}<div class="discnotice error" role="alert"><p>{{.Error}}</p>{{if .LoginBadge}}<a class="pillbtn" href="/login">Open sign-in</a>{{end}}</div>{{end}}
+    {{if .Notice}}<p class="discnotice">{{.Notice}}</p>{{end}}
+    {{if and .SearchMode (not .Error) (eq (len .Items) 0)}}<p class="discnotice">No dramas came back for that search. Try another title.</p>{{end}}
+    {{if and (eq .Tab "categories") (not .SearchMode)}}
+      {{if .Categories}}
+      <section class="catsec" aria-label="Categories">
+        <h2>Categories</h2>
+        <div class="catgrid">
+          {{range .Categories}}<a class="catchip {{if eq .ID $.CategoryID}}active{{end}}" href="/discover?tab=categories&cat={{.ID}}">{{.Name}}</a>{{end}}
+        </div>
+      </section>
+      {{end}}
+      {{if .SelectedCategoryName}}<h2 class="sechead">{{.SelectedCategoryName}}</h2>{{end}}
+    {{end}}
+    {{if .Items}}
+    <ol class="dramalist {{if and (eq .Tab "ranking") (not .SearchMode)}}isrank{{end}}">
+      {{range .Items}}
+      <li class="dramarow">
+        {{if .Rank}}<span class="ranknum {{if le .Rank 3}}top{{end}}" aria-label="Rank {{.Rank}}">{{.Rank}}</span>{{end}}
+        <a class="dramacard" href="{{.Href}}">
+          <span class="dramaposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span>
+          <span class="dramainfo">
+            <span class="badgerow">{{if .LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}</span>
+            <strong class="dramatitle">{{.Title}}</strong>
+            <span class="dramameta">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}</span>
+            {{if .Themes}}<span class="minitags">{{range .Themes}}<span>{{.Name}}</span>{{end}}</span>{{end}}
+          </span>
+        </a>
+      </li>
+      {{end}}
+    </ol>
+    {{else if and .CategoryID (not .Error) (eq .Tab "categories")}}<p class="discnotice">No dramas came back for that category right now.</p>{{end}}
+    {{if and (not .SearchMode) .HasMore}}<p class="discnotice">More results are available from TikTok; refresh for the latest list.</p>{{end}}
+  </main>
+  <nav class="bottomnav" aria-label="Main">
+    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
+    <a class="active" href="/discover" aria-current="page"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a>
+    <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
+  </nav>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "drama"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="dramapage">
+  <header class="dramatop">
+    <a class="roundback" href="/discover" aria-label="Back to Discover">‹</a>
+    <span class="spacer"></span>
+    {{if .LoginBadge}}<a class="modeswitch {{.LoginClass}}" href="/login">{{.LoginBadge}}</a>{{end}}
+  </header>
+  {{if .Error}}
+  <main class="dramaerr"><p class="error" role="alert">{{.Error}}</p><a class="pillbtn" href="/discover">Back to Discover</a></main>
+  {{else}}
+  <main class="dramawrap">
+    <section class="dramahero">
+      {{if .Drama.Cover}}<img class="heroimg" src="{{.Drama.Cover}}" alt=""><div class="heroshade"></div>{{end}}
+      <div class="herocontent">
+        <div class="badgerow">
+          {{if .Drama.LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .Drama.LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .Drama.IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}
+        </div>
+        <h1>{{.Drama.Title}}</h1>
+        <p class="herometa">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}{{if .Drama.Author.Handle}}<span class="dotsep">·</span><a class="creatorlink" href="/resolve?url=%40{{.Drama.Author.Handle}}">@{{.Drama.Author.Handle}}</a>{{end}}</p>
+      </div>
+    </section>
+    <div class="dramabody">
+      {{if .CanPlay}}<a class="bigplay" href="{{.PlayHref}}"><span class="playglyph" aria-hidden="true">▶</span><span>{{.PlayLabel}}</span></a>{{else}}<span class="bigplay disabled" aria-disabled="true">No free episode to play</span>{{end}}
+      <div class="dramaactions">
+        <button class="actbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-kind="drama" data-key="{{.Drama.ID}}" data-label="{{.Drama.Title}}" data-subtitle="{{.EPLabel}}" aria-pressed="{{.Saved}}"><span class="actico" aria-hidden="true">♡</span><span class="actlabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>
+        <button class="actbtn js-share" type="button" data-title="{{.Drama.Title}}"><span class="actico" aria-hidden="true">↗</span><span class="actlabel">Share</span></button>
+        {{if .Drama.Author.Handle}}<a class="actbtn" href="/resolve?url=%40{{.Drama.Author.Handle}}"><span class="actico" aria-hidden="true">@</span><span class="actlabel">Creator</span></a>{{end}}
+      </div>
+      {{if .Drama.Description}}
+      <div class="descbox">
+        <p id="dramaDesc" class="dramadesc {{if .ShowMore}}clamped{{end}}">{{.Drama.Description}}</p>
+        {{if .ShowMore}}<button id="descToggle" class="showmore js-desc-toggle" type="button" aria-expanded="false">Show more</button>{{end}}
+      </div>
+      {{end}}
+      {{if .Drama.Themes}}<div class="taglist">{{range .Drama.Themes}}<span class="tag">{{.Name}}</span>{{end}}</div>{{end}}
+      {{if .Note}}<p class="dramanote" role="status">{{.Note}}{{if .RefreshURL}} <a href="{{.RefreshURL}}">Retry</a>{{end}}</p>{{end}}
+      <section class="dramaeps" aria-labelledby="epsHeading">
+        <div class="secheadrow"><h2 id="epsHeading">Episodes</h2>{{if .EpisodeCount}}<span class="sub">{{.EpisodeCount}} episodes</span>{{end}}</div>
+        {{if .Episodes}}
+        <div class="epgrid">
+          {{range .Episodes}}
+          {{if .Paid}}
+          <span class="epcard locked" aria-disabled="true" aria-label="Episode {{.Number}}, paid episode, skipped" data-episode="{{.Number}}"><span class="epnum">{{.Number}}</span><svg class="lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><small>Paid</small></span>
+          {{else}}
+          <a class="epcard {{if .Current}}current{{end}}" href="{{.Href}}" data-episode="{{.Number}}" {{if .Current}}aria-current="true"{{end}} aria-label="Episode {{.Number}}{{if .Current}}, continue{{end}}"><span class="epnum">{{.Number}}</span></a>
+          {{end}}
+          {{end}}
+        </div>
+        {{else}}<p class="sub smallnote">The episode list is not available right now.</p>{{end}}
+      </section>
+      <section class="moresec" aria-labelledby="moreHeading">
+        <div class="secheadrow"><h2 id="moreHeading">More like this</h2>{{if .RecNote}}<span class="sub smallnote">{{.RecNote}}</span>{{end}}</div>
+        {{if .Recommendations}}
+        <div class="moregrid">
+          {{range .Recommendations}}
+          <a class="morecard" href="{{.Href}}">
+            <span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span>
+            <strong>{{.Title}}</strong>
+            <span class="dramameta">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}</span>
+          </a>
+          {{end}}
+        </div>
+        {{else if not .RecNote}}<p class="sub smallnote">No recommendations came back from TikTok for this drama.</p>{{end}}
+      </section>
+    </div>
+  </main>
+  {{end}}
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "watch"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="watchpage">
+  {{if .Error}}
+  <header class="dramatop"><a class="roundback" href="/discover" aria-label="Discover">‹</a><span class="spacer"></span></header>
+  <main class="dramaerr"><p class="error" role="alert">{{.Error}}</p><a class="pillbtn" href="/discover">Discover</a></main>
+  {{else if .Paid}}
+  <header class="dramatop"><a class="roundback" href="{{.BackHref}}" aria-label="Back">‹</a><div class="watchtoptext"><strong>{{if .DramaTitle}}{{.DramaTitle}}{{else}}Paid episode{{end}}</strong><small>Paid episode</small></div><span class="spacer"></span></header>
+  <main class="dramaerr lockedpage"><div class="lockedbadge">Paid</div><p class="error" role="alert">{{.LockedMsg}}</p><p class="sub">Paid or locked episodes are skipped in TokLib and never streamed.</p><a class="pillbtn" href="{{.BackHref}}">Back to {{.BackLabel}}</a></main>
+  {{else}}
+  <main id="watchRoot" class="watchroot" data-id="{{.Video.ID}}" data-drama="{{.DramaID}}" data-series="{{.SeriesID}}" data-episode="{{.Episode}}" data-total="{{.EpisodeTotal}}" data-prev-href="{{.PrevHref}}" data-handle="{{.Handle}}" data-title="{{.DramaTitle}}" data-caption="{{.Video.Caption}}" data-duration="{{.Video.Duration}}" data-start-ms="{{.StartMs}}" data-saved="{{.Saved}}" data-bookmark-kind="{{.BookmarkKind}}" data-bookmark-key="{{.BookmarkKey}}" data-bookmark-label="{{.BookmarkLabel}}" data-bookmark-subtitle="{{.BookmarkSubtitle}}">
+    <header class="watchtop overlay">
+      <a class="roundback" href="{{.BackHref}}" aria-label="Back to {{.BackLabel}}">‹</a>
+      <div class="watchtoptext"><strong>{{.TopTitle}}</strong><small>{{if .EpisodeLabel}}{{.EpisodeLabel}}{{else}}{{.BackLabel}}{{end}}</small></div>
+      <span class="spacer"></span>
+    </header>
+    <section id="watchStage" class="watchstage">
+      <video id="watchVideo" class="watchvideo" src="{{.Video.Play}}" poster="{{.Video.Cover}}" playsinline webkit-playsinline preload="metadata" controlslist="nopictureinpicture"></video>
+      <button id="watchPlayBtn" class="playcircle" type="button" aria-label="Play"><span id="watchPlayIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg></span></button>
+      <div id="watchPauseFlash" class="pauseflash" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.4" height="16" rx="1.2"/><rect x="14.1" y="4" width="4.4" height="16" rx="1.2"/></svg></div>
+      <div class="watchrail" aria-label="Video actions">
+        <button class="railhandle" type="button" data-act="railtoggle" aria-label="Hide controls" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></button>
+        {{if .Handle}}<a class="railbtn" href="/resolve?url=%40{{.Handle}}" aria-label="Creator @{{.Handle}}"><span class="railico" aria-hidden="true">@</span><span>Creator</span></a>{{end}}
+        {{if .Episodes}}<button class="railbtn" type="button" data-act="episodes" aria-label="Episodes"><span class="railico" aria-hidden="true">☰</span><span>Episodes</span></button>{{end}}
+        <button class="railbtn js-share" type="button" data-act="share" data-title="{{.Title}}" aria-label="Share"><span class="railico" aria-hidden="true">↗</span><span>Share</span></button>
+        {{if .BookmarkKey}}<button class="railbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-act="mylist" data-kind="{{.BookmarkKind}}" data-key="{{.BookmarkKey}}" data-label="{{.BookmarkLabel}}" data-subtitle="{{.BookmarkSubtitle}}" aria-pressed="{{.Saved}}" aria-label="My List"><span class="railico" aria-hidden="true">♡</span><span class="raillabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>{{end}}
+        {{if .PrevHref}}<a class="railbtn" href="{{.PrevHref}}" data-act="prev" aria-label="Previous episode"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="18.6 4.6 9 12 18.6 19.4"/><rect x="5.4" y="4.6" width="2.4" height="14.8" rx="1"/></svg></span><span>Prev</span></a>{{end}}
+        {{if .NextHref}}<a class="railbtn" href="{{.NextHref}}" data-act="next" aria-label="Next episode"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5.4 4.6 15 12 5.4 19.4"/><rect x="16.2" y="4.6" width="2.4" height="14.8" rx="1"/></svg></span><span>Next</span></a>{{else if .NextLocked}}<button class="railbtn" type="button" data-act="next" data-locked-next="{{.NextLocked}}" aria-label="Next episode locked"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5.4 4.6 15 12 5.4 19.4"/><rect x="16.2" y="4.6" width="2.4" height="14.8" rx="1"/></svg></span><span>Next</span></button>{{end}}
+      </div>
+      <button id="watchRailTab" class="railtab" type="button" data-act="railtoggle" aria-label="Show controls" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 6 9 12 15 18"/></svg></button>
+    </section>
+    <div class="watchbottom">
+      <input id="watchScrub" class="watchscrub" type="range" min="0" max="1000" value="0" aria-label="Seek">
+      <div class="watchtime"><span id="watchTimeCur">00:00</span><span id="watchTimeTotal">{{if .DurationLabel}}{{.DurationLabel}}{{else}}00:00{{end}}</span></div>
+      <div class="watchctlrow">
+        <button id="watchSpeed" class="wctl" type="button" data-act="speed" aria-label="Playback speed">1x</button>
+        <button id="watchMute" class="wctl" type="button" data-act="mute" aria-label="Mute">Mute</button>
+        <button id="watchFullscreen" class="wctl" type="button" data-act="fullscreen" aria-label="Fullscreen, hide controls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+        <a class="wctl" href="{{.BackHref}}">{{if .BackLabel}}{{.BackLabel}}{{else}}Back{{end}}</a>
+        <span class="spacer"></span>
+        <span class="watchnote">{{if .Episode}}Episode {{.Episode}}{{if .EpisodeTotal}} / {{.EpisodeTotal}}{{end}}{{else}}TokLib{{end}}</span>
+      </div>
+    </div>
+    <section id="endCard" class="endcard" hidden aria-label="Up next">
+      <div class="endcardbox">
+        <h2>{{if .NextHref}}Up next{{else}}You finished this episode{{end}}</h2>
+        {{if .NextHref}}<a class="bigplay" href="{{.NextHref}}"><span class="playglyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg></span><span>Next episode</span></a>{{else if .NextLocked}}<p class="sub">Episode {{.NextLocked}} is paid/locked and skipped.</p>{{end}}
+        {{if .Suggestions}}
+        <h3>More dramas</h3>
+        <div class="endmore">
+          {{range .Suggestions}}<a class="endcarddrama" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{end}}</span><strong>{{.Title}}</strong><small>{{.EPLabel}}</small></a>{{end}}
+        </div>
+        {{end}}
+        <div class="endactions">
+          <button id="endReplay" class="pillbtn" type="button">Replay</button>
+          <a class="pillbtn ghost" href="{{.BackHref}}">Back to {{.BackLabel}}</a>
+        </div>
+      </div>
+    </section>
+  </main>
+  {{if .Episodes}}
+  <div id="episodeBackdrop" class="sheetbackdrop" hidden></div>
+  <section id="episodeSheet" class="episodesheet watchsheet" hidden role="dialog" aria-modal="true" aria-labelledby="episodeSheetTitle">
+    <div class="sheethandle" aria-hidden="true"></div>
+    <div class="sheethead"><strong id="episodeSheetTitle">{{if .DramaTitle}}{{.DramaTitle}}{{else}}Episodes{{end}}</strong><button id="closeEpisodes" class="iconbtn" type="button" aria-label="Close episodes">Close</button></div>
+    <p id="episodeSheetNote" class="sub smallnote" role="status" style="margin:0">Episode {{.Episode}} · {{len .Episodes}} episodes</p>
+    <div id="episodeList" class="episodelist watchgrid">
+      {{range .Episodes}}
+      {{if .Paid}}<span class="epbtn paid" aria-disabled="true" aria-label="Episode {{.Number}}, paid episode, skipped"><span class="epnum">{{.Number}}</span><small class="eppaid">Paid</small></span>
+      {{else}}<a class="epbtn {{if .Current}}current{{end}}" href="{{.Href}}" data-episode="{{.Number}}" {{if .Current}}aria-current="true"{{end}}><span class="epnum">{{.Number}}</span></a>{{end}}
+      {{end}}
+    </div>
+    {{if .Suggestions}}
+    <section id="sheetMore" class="sheetmore" aria-labelledby="sheetMoreTitle">
+      <h3 id="sheetMoreTitle">More dramas</h3>
+      <div class="sheetmorelist">
+        {{range .Suggestions}}<a class="sheetdrama" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span><strong>{{.Title}}</strong>{{if .EPLabel}}<small>{{.EPLabel}}</small>{{end}}</a>{{end}}
+      </div>
+    </section>
+    {{end}}
+  </section>
+  {{end}}
+  <p id="watchStatus" class="watchtoast" role="status" aria-live="polite" hidden></p>
+  {{end}}
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "mylist"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="mylistpage">
+  <header class="dramatop simple"><a class="brand" href="/discover">TokLib</a><span class="spacer"></span>{{if .LoginBadge}}<a class="modeswitch {{.LoginClass}}" href="/login">{{.LoginBadge}}</a>{{end}}</header>
+  <main class="listwrap">
+    <div class="listhead"><h1>My List</h1><a class="pillbtn ghost" href="/discover">Discover</a></div>
+    {{if .Empty}}<div class="listempty"><p class="sub">Nothing saved yet. Open a drama and tap My List, or start watching to keep your place here.</p><a class="pillbtn" href="/discover">Discover dramas</a></div>{{end}}
+    {{if .Continue}}
+    <section><div class="secheadrow"><h2>Continue watching</h2></div><div class="contlist">
+      {{range .Continue}}<a class="controw" href="{{.Href}}"><span class="contposter"><img src="{{.Cover}}" alt="" loading="lazy"></span><span class="continfo"><strong>{{if .Handle}}@{{.Handle}}{{else}}Video{{end}}{{if .Part}} · Episode {{.Part}}{{end}}</strong><small>{{.Caption}}</small><small class="pos">Resume at {{.PositionLabel}}</small></span></a>{{end}}
+    </div></section>{{end}}
+    {{if .Saved}}
+    <section><div class="secheadrow"><h2>Saved dramas</h2><span class="sub smallnote">{{len .Saved}} saved</span></div><div class="moregrid savedgrid">
+      {{range .Saved}}<a class="morecard" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span><strong>{{.Title}}</strong><span class="dramameta">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}</span></a>{{end}}
+    </div></section>{{end}}
+    {{if .Other}}
+    <section><div class="secheadrow"><h2>Saved creators &amp; queues</h2></div><ul class="otherlist">
+      {{range .Other}}<li><a href="{{.Href}}"><strong>{{.Label}}</strong><small>{{if .Subtitle}}{{.Subtitle}}{{else}}{{.Kind}}{{end}}</small></a></li>{{end}}
+    </ul></section>{{end}}
+  </main>
+  <nav class="bottomnav" aria-label="Main"><a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a><a href="/discover"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a><a class="active" href="/mylist" aria-current="page"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a></nav>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}

@@ -1,0 +1,140 @@
+{
+  "binary": "bin/toklib-linux-arm64",
+  "binary_bytes": 14287010,
+  "startup_ms": 52.5,
+  "shell_gzip_bytes": 9591,
+  "resolve_ms": 937.2,
+  "rss_mb": 20.3,
+  "results": [
+    {
+      "check": "cold start to first 200",
+      "ok": true,
+      "detail": "53 ms"
+    },
+    {
+      "check": "home 200 + exact CSP",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "check": "home has no external URL",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "app shell < 40 KB gzipped",
+      "ok": true,
+      "detail": "9591 bytes {'/': 1146, '/static/app.css': 2224, '/static/app.js': 5353, '/manifest.webmanifest': 265, '/sw.js': 603}"
+    },
+    {
+      "check": "manifest standalone/portrait",
+      "ok": true,
+      "detail": "icons=3"
+    },
+    {
+      "check": "icon /icons/icon-192.png",
+      "ok": true,
+      "detail": "984 bytes"
+    },
+    {
+      "check": "icon /icons/icon-512.png",
+      "ok": true,
+      "detail": "5136 bytes"
+    },
+    {
+      "check": "icon /icons/icon-maskable-512.png",
+      "ok": true,
+      "detail": "4625 bytes"
+    },
+    {
+      "check": "service worker bypasses /s/ and /api/",
+      "ok": true,
+      "detail": "shell cache only"
+    },
+    {
+      "check": "CSS scroll-snap/dvh/safe-area",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "JS pool/prefetch/playsinline",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "live TikTok video resolves via mobile SSR",
+      "ok": true,
+      "detail": "937 ms, status=200"
+    },
+    {
+      "check": "API JSON uses only local routes",
+      "ok": true,
+      "detail": "handle=@tiktok"
+    },
+    {
+      "check": "cached API TTFB < 50 ms",
+      "ok": true,
+      "detail": "0.9 ms"
+    },
+    {
+      "check": "server-rendered feed page has slide + CSP",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "feed HTML leaks no external URL",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "live media Range bytes=0-1 -> 206",
+      "ok": true,
+      "detail": "status=206 cr=bytes 0-1/3288875 ct=video/mp4 len=2"
+    },
+    {
+      "check": "live media Range bytes=0-99999 -> 206",
+      "ok": true,
+      "detail": "len=100000 cr=bytes 0-99999/3288875"
+    },
+    {
+      "check": "live media suffix range bytes=-500 -> 206",
+      "ok": true,
+      "detail": "cr=bytes 3288375-3288874/3288875"
+    },
+    {
+      "check": "live media out-of-bounds -> 416",
+      "ok": true,
+      "detail": "status=416 cr=bytes */3288875"
+    },
+    {
+      "check": "live multi-range ignored -> full 200",
+      "ok": true,
+      "detail": "status=200 len=3288875 total=3288875"
+    },
+    {
+      "check": "live cover image proxied",
+      "ok": true,
+      "detail": "74394 bytes image/jpeg"
+    },
+    {
+      "check": "progress saved + caption URL stripped",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "check": "desktop www.tiktok.com witness (challenge or SSR, never crash)",
+      "ok": true,
+      "detail": "status=200 bytes=1462 kind=HTTP 200 WAF challenge"
+    },
+    {
+      "check": "live creator @tiktok resolves profile header",
+      "ok": true,
+      "detail": "2933 ms; signed item feed unavailable note=False"
+    },
+    {
+      "check": "steady-state RSS < 50 MB",
+      "ok": true,
+      "detail": "VmRSS=20.3 MB VmHWM=20.4 MB"
+    }
+  ]
+}

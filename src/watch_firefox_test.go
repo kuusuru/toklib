@@ -1,0 +1,80 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+// Firefox's controls-less UA widget paints a native PiP toggle at the video's right edge. The
+// player keeps PiP available (disablepictureinpicture would remove it entirely, proven with
+// requestPictureInPicture -> InvalidStateError in Firefox 157), so it isolates the rail above
+// any native chrome instead. The rail floats over the video (Mikaeel 18 Dec: the old
+// padding-right rail lane pushed the video off-centre with a black bar), so the video fills
+// and centres the full stage.
+func TestWatchPlayerFirefoxPiPToggleIsolation(t *testing.T) {
+	env := newStage2TestEnv(t, "active")
+	status, html := env.get(t, "/watch/"+fakeEpisodeID(1))
+	if status != 200 {
+		t.Fatalf("/watch status=%d", status)
+	}
+	if !strings.Contains(html, `controlslist="nopictureinpicture"`) {
+		t.Fatal("watch video is missing controlslist=nopictureinpicture")
+	}
+	if strings.Contains(html, "disablepictureinpicture") {
+		t.Fatal("watch video disables PiP entirely; the context-menu PiP must stay available")
+	}
+
+	_, css := env.get(t, "/static/app.css")
+	for _, want := range []string{
+		".watchstage { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; background: #000; }",
+		".watchrail { position: absolute; right: .6rem; top: 50%; transform: translateY(-50%); z-index: 24; isolation: isolate;",
+		"pointer-events: none; }",
+		".watchrail .railbtn, .watchrail button, .watchrail a { pointer-events: auto; }",
+		".watchstage.playing .playcircle { opacity: 0; pointer-events: none; }",
+		".pauseflash {",
+		".railico svg {",
+		".watchadvance {",
+		"white-space: nowrap;",
+		"bottom: calc(7rem + env(safe-area-inset-bottom, 0px))",
+		".watchadvance.fade { opacity: 0; }",
+		".railhandle {",
+		".railtab {",
+		".watchrail.collapsed { transform: translateY(-50%) translateX(calc(100% + 1.4rem)); }",
+		".watchroot.uihidden .watchrail, .watchroot.uihidden .watchbottom { opacity: 0; pointer-events: none; }",
+	} {
+		if !strings.Contains(css, want) {
+			t.Fatalf("watch CSS missing %q", want)
+		}
+	}
+	if strings.Contains(css, "padding-right: 4.35rem") {
+		t.Fatal("watch stage still reserves the rail lane; the video must fill and centre the full stage")
+	}
+	if !strings.Contains(css, ".watchvideo { width: 100%; height: 100%; object-fit: contain; background: #000; transition: opacity .18s ease; }") {
+		t.Fatal("watch video box rule changed unexpectedly")
+	}
+	// Monochrome inline SVG everywhere the old emoji glyphs used to paint blue in Firefox.
+	for _, want := range []string{
+		`id="watchPauseFlash" class="pauseflash"`,
+		`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>`,
+		`class="railhandle" type="button" data-act="railtoggle"`,
+		`id="watchRailTab" class="railtab"`,
+		`id="watchFullscreen" class="wctl"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("watch HTML missing %q", want)
+		}
+	}
+	for _, emoji := range []string{"⏮", "⏭", "⏸"} {
+		if strings.Contains(html, emoji) {
+			t.Fatalf("watch HTML still carries emoji glyph %q; rail and play controls must be inline SVG", emoji)
+		}
+	}
+	// ep1 has no Prev anchor and its Next is the locked paid ep2 (no end-card bigplay):
+	// play circle, pause flash and the rail Next glyph.
+	if n := strings.Count(html, `<svg viewBox="0 0 24 24" fill="currentColor"`); n < 3 {
+		t.Fatalf("watch HTML has %d inline SVG icons; want play circle, pause flash and rail next glyphs", n)
+	}
+	if !strings.Contains(html, `<polygon points="5.4 4.6 15 12 5.4 19.4"/>`) {
+		t.Fatal("watch rail Next is not the inline SVG skip-forward icon")
+	}
+}

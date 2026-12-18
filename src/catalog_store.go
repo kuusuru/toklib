@@ -1,0 +1,322 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"sort"
+	"strings"
+	"time"
+)
+
+// CatalogRow is one deduped TikTok drama in SQLite. Drama is the allowlisted metadata returned
+// by the signed-in collector; Sources lists every listing/search source that exposed it.
+type CatalogRow struct {
+	Drama
+	Sources   []string `json:"-"`
+	Rank      int      `json:"-"`
+	FirstSeen int64    `json:"-"`
+	LastSeen  int64    `json:"-"`
+	UpdatedAt int64    `json:"-"`
+}
+
+func splitSourceList(s string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" || len(p) > 120 || seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func mergeSourceLists(a, b []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, list := range [][]string{a, b} {
+		for _, p := range list {
+			p = strings.TrimSpace(p)
+			if p == "" || len(p) > 120 || seen[p] {
+				continue
+			}
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func containsString(list []string, want string) bool {
+	for _, s := range list {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeDramaMetadata keeps the richest real metadata when the same dramaID is seen again from
+// another listing/search. It never invents a field; missing values only come from an earlier
+// real response for that same drama.
+func mergeDramaMetadata(old, next Drama) Drama {
+	out := next
+	if out.Title == "" {
+		out.Title = old.Title
+	}
+	if out.Description == "" {
+		out.Description = old.Description
+	}
+	if out.Cover == "" {
+		out.Cover = old.Cover
+	}
+	if out.AuthorUID == "" {
+		out.AuthorUID = old.AuthorUID
+	}
+	if out.Author.UID == "" {
+		out.Author.UID = old.Author.UID
+	}
+	if out.Author.Handle == "" {
+		out.Author.Handle = old.Author.Handle
+	}
+	if out.Author.Nickname == "" {
+		out.Author.Nickname = old.Author.Nickname
+	}
+	if out.Author.Avatar == "" {
+		out.Author.Avatar = old.Author.Avatar
+	}
+	if out.NumVideos == 0 {
+		out.NumVideos = old.NumVideos
+	}
+	if out.Views == 0 {
+		out.Views = old.Views
+	}
+	if out.TotalDuration == 0 {
+		out.TotalDuration = old.TotalDuration
+	}
+	if out.FirstEpisodeID == "" {
+		out.FirstEpisodeID = old.FirstEpisodeID
+	}
+	out.IsLimitedFree = out.IsLimitedFree || old.IsLimitedFree
+	out.LabelHot = out.LabelHot || old.LabelHot
+	out.LabelNew = out.LabelNew || old.LabelNew
+	out.Paid = out.Paid || old.Paid
+	if len(out.Themes) == 0 {
+		out.Themes = append([]DramaTag(nil), old.Themes...)
+	} else if len(old.Themes) > 0 {
+		seen := map[string]bool{}
+		merged := make([]DramaTag, 0, len(out.Themes)+len(old.Themes))
+		for _, list := range [][]DramaTag{out.Themes, old.Themes} {
+			for _, t := range list {
+				key := strings.ToLower(strings.TrimSpace(t.Name)) + "|" + t.ID
+				if t.Name == "" || seen[key] {
+					continue
+				}
+				seen[key] = true
+				merged = append(merged, t)
+			}
+		}
+		out.Themes = merged
+	}
+	return out
+}
+
+// CatalogPut upserts one real drama keyed by dramaID, merging metadata, sources and ranking.
+// Returns inserted=true only when the dramaID was not already in the catalog.
+func (s *Store) CatalogPut(d Drama, source string, rank int) (bool, error) {
+	id, ok := CanonicalVideoID(d.ID)
+	if !ok || d.Title == "" || d.Paid {
+		return false, nil
+	}
+	d.ID = id
+	now := time.Now().Unix()
+	var oldData, oldSources string
+	var oldRank int
+	err := s.db.QueryRow(`SELECT data,sources,rank FROM drama_catalog WHERE id=?`, id).Scan(&oldData, &oldSources, &oldRank)
+	inserted := false
+	if errors.Is(err, sql.ErrNoRows) {
+		inserted = true
+	} else if err != nil {
+		return false, err
+	} else {
+		var old Drama
+		if jerr := json.Unmarshal([]byte(oldData), &old); jerr == nil {
+			d = mergeDramaMetadata(old, d)
+		}
+		if rank <= 0 {
+			rank = oldRank
+		}
+	}
+	sources := splitSourceList(oldSources)
+	if strings.TrimSpace(source) != "" {
+		sources = mergeSourceLists(sources, splitSourceList(source))
+	}
+	blob, err := json.Marshal(d)
+	if err != nil {
+		return false, err
+	}
+	hot, newFlag, free := 0, 0, 0
+	if d.LabelHot {
+		hot = 1
+	}
+	if d.LabelNew {
+		newFlag = 1
+	}
+	if d.IsLimitedFree {
+		free = 1
+	}
+	if inserted {
+		_, err = s.db.Exec(`INSERT INTO drama_catalog(id,title,data,sources,rank,views,limited_free,label_hot,label_new,first_seen,last_seen,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+			id, d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, now, now, now)
+		return true, err
+	}
+	_, err = s.db.Exec(`UPDATE drama_catalog SET title=?, data=?, sources=?, rank=?, views=?, limited_free=?, label_hot=?, label_new=?, last_seen=?, updated_at=? WHERE id=?`,
+		d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, now, now, id)
+	return false, err
+}
+
+func scanCatalogRow(scanner interface{ Scan(dest ...any) error }) (CatalogRow, error) {
+	var row CatalogRow
+	var data, sources string
+	err := scanner.Scan(&data, &sources, &row.Rank, &row.FirstSeen, &row.LastSeen, &row.UpdatedAt)
+	if err != nil {
+		return row, err
+	}
+	if err := json.Unmarshal([]byte(data), &row.Drama); err != nil {
+		return row, err
+	}
+	row.Sources = splitSourceList(sources)
+	return row, nil
+}
+
+func (s *Store) CatalogGet(id string) (CatalogRow, bool, error) {
+	canonical, ok := CanonicalVideoID(id)
+	if !ok {
+		return CatalogRow{}, false, nil
+	}
+	row, err := scanCatalogRow(s.db.QueryRow(`SELECT data,sources,rank,first_seen,last_seen,updated_at FROM drama_catalog WHERE id=?`, canonical))
+	if errors.Is(err, sql.ErrNoRows) {
+		return CatalogRow{}, false, nil
+	}
+	return row, err == nil, err
+}
+
+func (s *Store) catalogRowsQuery(query string, args ...any) ([]CatalogRow, error) {
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []CatalogRow
+	for rows.Next() {
+		row, err := scanCatalogRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+// CatalogSample returns a high-signal subset for the home hub shelves: real ranked dramas first,
+// then the most-viewed real dramas. Every row is real TikTok metadata stored by CatalogPut.
+func (s *Store) CatalogSample(limit int) ([]CatalogRow, error) {
+	if limit <= 0 || limit > 1000 {
+		limit = 400
+	}
+	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,last_seen,updated_at FROM drama_catalog
+		ORDER BY CASE WHEN rank>0 THEN 0 ELSE 1 END, rank ASC, views DESC, id ASC LIMIT ?`, limit)
+}
+
+func (s *Store) CatalogRanked(limit int) ([]CatalogRow, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 12
+	}
+	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,last_seen,updated_at FROM drama_catalog
+		WHERE rank>0 ORDER BY rank ASC, id ASC LIMIT ?`, limit)
+}
+
+func (s *Store) CatalogNew(limit int) ([]CatalogRow, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 12
+	}
+	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,last_seen,updated_at FROM drama_catalog
+		WHERE label_new=1 OR sources LIKE '%theme:9%' ORDER BY views DESC, id ASC LIMIT ?`, limit)
+}
+
+func (s *Store) CatalogPage(offset, limit int) ([]CatalogRow, error) {
+	if offset < 0 {
+		offset = 0
+	}
+	if limit <= 0 {
+		limit = 24
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,last_seen,updated_at FROM drama_catalog
+		ORDER BY views DESC, id ASC LIMIT ? OFFSET ?`, limit, offset)
+}
+
+func escapeLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
+}
+
+func (s *Store) CatalogSearch(q string, offset, limit int) ([]CatalogRow, int, error) {
+	q = strings.TrimSpace(strings.ToLower(CleanText(q, 80)))
+	if offset < 0 {
+		offset = 0
+	}
+	if limit <= 0 {
+		limit = 12
+	}
+	if limit > 60 {
+		limit = 60
+	}
+	if q == "" {
+		return []CatalogRow{}, 0, nil
+	}
+	pat := "%" + escapeLike(q) + "%"
+	var total int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM drama_catalog WHERE lower(title) LIKE ? ESCAPE '\' OR lower(data) LIKE ? ESCAPE '\'`, pat, pat).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,last_seen,updated_at FROM drama_catalog
+		WHERE lower(title) LIKE ? ESCAPE '\' OR lower(data) LIKE ? ESCAPE '\'
+		ORDER BY views DESC, id ASC LIMIT ? OFFSET ?`, pat, pat, limit, offset)
+	return rows, total, err
+}
+
+type CatalogCounts struct {
+	Total       int `json:"total"`
+	LimitedFree int `json:"limited_free"`
+	Hot         int `json:"hot"`
+	New         int `json:"new"`
+	Ranked      int `json:"ranked"`
+}
+
+func (s *Store) CatalogCounts() (CatalogCounts, error) {
+	var c CatalogCounts
+	err := s.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(limited_free),0), COALESCE(SUM(label_hot),0), COALESCE(SUM(label_new),0),
+		COALESCE(SUM(CASE WHEN rank>0 THEN 1 ELSE 0 END),0) FROM drama_catalog`).Scan(&c.Total, &c.LimitedFree, &c.Hot, &c.New, &c.Ranked)
+	return c, err
+}
+
+func (s *Store) CatalogLastSeen(id string) (int64, bool, error) {
+	canonical, ok := CanonicalVideoID(id)
+	if !ok {
+		return 0, false, nil
+	}
+	var ts int64
+	err := s.db.QueryRow(`SELECT last_seen FROM drama_catalog WHERE id=?`, canonical).Scan(&ts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return ts, err == nil, err
+}

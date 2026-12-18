@@ -1,0 +1,81 @@
+{
+ "when_utc": "2026-12-16T08:32:53Z",
+ "binary": "/usr/local/bin/toklib",
+ "results": [
+  {
+   "check": "home feed renders 200 with slides",
+   "ok": true,
+   "detail": "status=200 slides=5 time=32.4s"
+  },
+  {
+   "check": "home feed has infinite-scroll marker",
+   "ok": true,
+   "detail": "data-more=1"
+  },
+  {
+   "check": "home feed is not the paste fallback",
+   "ok": true,
+   "detail": "feedpage template"
+  },
+  {
+   "check": "home feed slides carry local media routes",
+   "ok": true,
+   "detail": "first ids=['7660918307221949703', '7677303875673640200', '7716642719115906324']"
+  },
+  {
+   "check": "feed video Range 0-1023 returns 206 MP4",
+   "ok": true,
+   "detail": "status=206 bytes=1024 range=bytes 0-1023/989672 type=video/mp4 time=17.3s"
+  },
+  {
+   "check": "warm follow-up video request is fast",
+   "ok": true,
+   "detail": "status=206 time=0.43s"
+  },
+  {
+   "check": "feed video suffix range returns 416",
+   "ok": true,
+   "detail": "status=416 range=bytes */989672"
+  },
+  {
+   "check": "feed cover returns 200 image",
+   "ok": true,
+   "detail": "status=200 type=image/jpeg bytes=308315"
+  },
+  {
+   "check": "next feed batch excludes seen ids",
+   "ok": true,
+   "detail": "items=3 overlap=0 time=32.9s"
+  },
+  {
+   "check": "creator profile loads items via browser collector",
+   "ok": true,
+   "detail": "status=200 slides=16 time=18.5s"
+  },
+  {
+   "check": "drama queue detected on creator feed",
+   "ok": true,
+   "detail": "queue=s_97a60b3887 parts=3"
+  },
+  {
+   "check": "drama queue renders ordered parts",
+   "ok": true,
+   "detail": "status=200 parts=['Part 1', 'Part 2', 'Part 3'] time=0.0s"
+  },
+  {
+   "check": "first episode streams 206 MP4",
+   "ok": true,
+   "detail": "status=206 bytes=1024 range=bytes 0-1023/5069782 time=18.7s"
+  },
+  {
+   "check": "server logged feed batches",
+   "ok": true,
+   "detail": "batches=[('5', '0'), ('5', '0')]"
+  },
+  {
+   "check": "info_ad_drop_batches",
+   "ok": true,
+   "detail": "dropped_batches=[] total=[('5', '0'), ('5', '0')]"
+  }
+ ]
+}

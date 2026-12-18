@@ -1,0 +1,28 @@
+PASS  cold start to first 200  53 ms
+PASS  home 200 + exact CSP  status=200
+PASS  home has no external URL  
+PASS  app shell < 40 KB gzipped  9591 bytes {'/': 1146, '/static/app.css': 2224, '/static/app.js': 5353, '/manifest.webmanifest': 265, '/sw.js': 603}
+PASS  manifest standalone/portrait  icons=3
+PASS  icon /icons/icon-192.png  984 bytes
+PASS  icon /icons/icon-512.png  5136 bytes
+PASS  icon /icons/icon-maskable-512.png  4625 bytes
+PASS  service worker bypasses /s/ and /api/  shell cache only
+PASS  CSS scroll-snap/dvh/safe-area  
+PASS  JS pool/prefetch/playsinline  
+PASS  live TikTok video resolves via mobile SSR  937 ms, status=200
+PASS  API JSON uses only local routes  handle=@tiktok
+PASS  cached API TTFB < 50 ms  0.9 ms
+PASS  server-rendered feed page has slide + CSP  
+PASS  feed HTML leaks no external URL  
+PASS  live media Range bytes=0-1 -> 206  status=206 cr=bytes 0-1/3288875 ct=video/mp4 len=2
+PASS  live media Range bytes=0-99999 -> 206  len=100000 cr=bytes 0-99999/3288875
+PASS  live media suffix range bytes=-500 -> 206  cr=bytes 3288375-3288874/3288875
+PASS  live media out-of-bounds -> 416  status=416 cr=bytes */3288875
+PASS  live multi-range ignored -> full 200  status=200 len=3288875 total=3288875
+PASS  live cover image proxied  74394 bytes image/jpeg
+PASS  progress saved + caption URL stripped  status=200
+PASS  desktop www.tiktok.com witness (challenge or SSR, never crash)  status=200 bytes=1462 kind=HTTP 200 WAF challenge
+PASS  live creator @tiktok resolves profile header  2933 ms; signed item feed unavailable note=False
+PASS  steady-state RSS < 50 MB  VmRSS=20.3 MB VmHWM=20.4 MB
+
+26/26 passed, 0 failed

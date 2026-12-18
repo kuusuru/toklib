@@ -1,0 +1,1878 @@
+(() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+      .then((reg) => { reg.update().catch(() => {}); })
+      .catch(() => {});
+  }
+
+  $$('form.paste').forEach((form) => {
+    form.addEventListener('submit', () => {
+      const btn = form.querySelector('button[type="submit"]');
+      if (!btn || btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = 'Opening…';
+      form.setAttribute('aria-busy', 'true');
+    });
+  });
+
+  const drawer = $('#drawer');
+  const openDrawer = (open) => {
+    if (!drawer) return;
+    drawer.hidden = !open;
+    if (open) loadLibrary();
+  };
+  const menuBtn = $('#menuBtn');
+  if (menuBtn) menuBtn.addEventListener('click', () => openDrawer(!!(drawer && drawer.hidden)));
+  const closeBtn = $('#closeDrawer');
+  if (closeBtn) closeBtn.addEventListener('click', () => openDrawer(false));
+
+  async function api(path, opts) {
+    const r = await fetch(path, opts);
+    if (!r.ok) throw new Error('request failed');
+    return r.json();
+  }
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  function fmtTime(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  async function loadLibrary() {
+    const cont = $('#continueList');
+    const marks = $('#bookmarkList');
+    if (!cont || !marks) return;
+    let data;
+    try { data = await api('/api/library'); } catch { return; }
+    cont.textContent = '';
+    const rows = data.continue || [];
+    if (!rows.length) cont.append(el('li', 'muted', 'Nothing yet. Tap play on a video and it shows here.'));
+    for (const r of rows) {
+      if (!/^[0-9]{5,25}$/.test(r.video_id || '')) continue;
+      const li = el('li');
+      const a = el('a');
+      a.href = `/resolve?url=${encodeURIComponent(r.video_id)}&t=${Number(r.position_ms) || 0}`;
+      const img = el('img');
+      img.src = `/s/c/${r.video_id}`;
+      img.alt = '';
+      img.loading = 'lazy';
+      const box = el('span', 't');
+      const part = r.part ? ` · Part ${Number(r.part)}` : '';
+      box.append(
+        el('strong', '', (r.handle ? '@' + r.handle : 'Video') + part),
+        el('small', '', `${fmtTime(Number(r.position_ms) || 0)}${r.caption ? ' · ' + r.caption : ''}`)
+      );
+      a.append(img, box);
+      li.append(a);
+      cont.append(li);
+    }
+    marks.textContent = '';
+    const bms = data.bookmarks || [];
+    if (!bms.length) marks.append(el('li', 'muted', 'No saved creators or dramas yet.'));
+    for (const b of bms) {
+      const li = el('li');
+      const a = el('a');
+      if (b.kind === 'series' && /^s_[a-f0-9]{10}$/.test(b.key || '')) {
+        a.href = `/series/${b.key}`;
+      } else if (b.kind === 'drama' && /^[0-9]{5,25}$/.test(b.key || '')) {
+        a.href = `/drama/${b.key}`;
+      } else if (b.kind === 'creator' && /^[A-Za-z0-9_.]{1,64}$/.test(b.key || '')) {
+        a.href = `/resolve?url=${encodeURIComponent('@' + b.key)}`;
+      } else {
+        continue;
+      }
+      const box = el('span', 't');
+      box.append(
+        el('strong', '', String(b.label || b.key)),
+        el('small', '', b.kind === 'drama' ? (b.subtitle || 'Saved drama') : b.kind === 'series' ? 'Drama queue' : '@' + b.key)
+      );
+      a.append(box);
+      li.append(a);
+      marks.append(li);
+    }
+  }
+
+  const qrImg = $('#qrImg');
+  if (qrImg) {
+    let ticks = 0;
+    let qrFails = 0;
+    let qrNext = 8;
+    qrImg.addEventListener('error', () => {
+      qrFails++;
+      qrNext = Math.min(120, 8 * qrFails);
+      const msg = $('#loginMsg');
+      if (msg) msg.textContent = 'Could not refresh the QR code, retrying in ' + qrNext + 's…';
+    });
+    qrImg.addEventListener('load', () => {
+      qrFails = 0;
+      qrNext = 8;
+      const msg = $('#loginMsg');
+      if (msg) msg.textContent = 'Waiting for scan…';
+    });
+    const pollLogin = async () => {
+      try {
+        const j = await api('/api/login/status');
+        if (j.state === 'active') {
+          const box = $('#qrBox');
+          if (box) box.hidden = true;
+          const msg = $('#loginMsg');
+          if (msg) msg.textContent = 'Signed in. Opening your feed…';
+          setTimeout(() => { location.href = '/'; }, 900);
+          return;
+        }
+        const badge = $('#loginBadge');
+        if (badge && j.label) badge.textContent = j.label;
+        const msg = $('#loginMsg');
+        if (msg && j.notice === 'scanned') {
+          msg.textContent = 'QR code scanned — confirm in your TikTok app…';
+        } else if (msg && j.notice === 'stale') {
+          msg.textContent = 'That approval did not complete. Getting a fresh QR code…';
+          qrImg.src = '/login/qr.png?t=' + Date.now();
+        }
+      } catch {}
+      ticks++;
+      if (ticks >= qrNext) {
+        ticks = 0;
+        if (!qrImg.complete || qrImg.naturalWidth === 0) qrImg.src = '/login/qr.png?t=' + Date.now();
+      }
+      if (ticks > 0 && ticks % 50 === 0) qrImg.src = '/login/qr.png?t=' + Date.now();
+      setTimeout(pollLogin, 2000);
+    };
+    setTimeout(pollLogin, 1500);
+  }
+
+  const pwLogin = $('#pwLogin');
+  if (pwLogin) {
+    const pwMsg = $('#pwMsg');
+    const pwCodeForm = $('#pwCodeForm');
+    const pwCode = $('#pwCode');
+    const pwForm = $('#pwForm');
+    const pwReset = $('#pwReset');
+    let pwBusy = false;
+    let pwResetMode = false;
+    const setPwMsg = (t) => { if (pwMsg) pwMsg.textContent = t || ''; };
+    const postPw = async (body) => {
+      pwBusy = true;
+      pwLogin.disabled = true;
+      setPwMsg('Asking TikTok to sign in…');
+      try {
+        const res = await fetch('/api/login/password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (j.logged_in || j.state === 'active' || (j.ok && !j.step)) {
+          setPwMsg('Signed in. Opening your feed…');
+          const box = $('#qrBox');
+          if (box) box.hidden = true;
+          const msg = $('#loginMsg');
+          if (msg) msg.textContent = 'Signed in. Opening your feed…';
+          setTimeout(() => { location.href = '/'; }, 700);
+          return;
+        }
+        if (j.step === 'code' || j.step === 'code_sent') {
+          if (pwCodeForm) pwCodeForm.hidden = false;
+          setPwMsg(j.message || 'Enter the verification code TikTok sent you.');
+          if (pwCode) pwCode.focus();
+          return;
+        }
+        setPwMsg(j.message || j.error || 'TikTok did not complete the sign-in. Try again or use the QR code.');
+      } catch {
+        setPwMsg('Could not reach sign-in. Try again.');
+      } finally {
+        pwBusy = false;
+        pwLogin.disabled = false;
+      }
+    };
+    if (!pwForm) {
+      pwLogin.addEventListener('click', () => { if (!pwBusy) postPw({}); });
+    } else {
+      pwForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (pwBusy) return;
+        pwResetMode = false;
+        const u = $('#pwUser');
+        const p = $('#pwPass');
+        postPw({ username: u ? u.value.trim() : '', password: p ? p.value : '' });
+      });
+    }
+    if (pwReset) {
+      pwReset.addEventListener('click', () => {
+        if (pwBusy) return;
+        pwResetMode = true;
+        postPw({ reset: true });
+      });
+    }
+    if (pwCodeForm) {
+      pwCodeForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (pwBusy) return;
+        const body = { code: pwCode ? pwCode.value.trim() : '' };
+        if (pwResetMode) body.reset = true;
+        else {
+          const u = $('#pwUser');
+          const p = $('#pwPass');
+          body.username = u ? u.value.trim() : '';
+          body.password = p ? p.value : '';
+        }
+        postPw(body);
+      });
+    }
+  }
+
+  const feed = $('#feed');
+  const slides = feed ? $$('.slide', feed) : [];
+  if (feed && slides.length) initFeed(feed, slides);
+  else if ($('#pasteInput')) $('#pasteInput').focus({ preventScroll: true });
+
+  function initFeed(feed, slides) {
+    const body = document.body;
+    const startMs = Number(body.dataset.startMs) || 0;
+    const speeds = [1, 1.25, 1.5, 2];
+    let speedIdx = 0;
+    let active = 0;
+    let unlocked = false;
+    let muted = false;
+    let saveTimer = 0;
+    let resumed = false;
+
+    const data = slides.map((el) => ({
+      el,
+      id: el.dataset.id,
+      play: el.dataset.play,
+      cover: el.dataset.cover,
+      handle: el.dataset.handle,
+      caption: el.dataset.caption,
+      series: el.dataset.series || '',
+      part: Number(el.dataset.part) || 0,
+      paid: el.dataset.paid === '1',
+      stage: $('.stage', el),
+      scrub: $('.scrub', el),
+    }));
+    const feedMore = $('#feedMore');
+    let moreOff = feed.dataset.more !== '1';
+    let loadingMore = false;
+    let moreFails = 0;
+    let io = null;
+
+    function setMoreNote(text) {
+      if (!feedMore) return;
+      feedMore.textContent = text || '';
+      feedMore.hidden = !text;
+    }
+
+    function makeSlide(it) {
+      const a = el('article', 'slide');
+      a.dataset.id = it.id;
+      a.dataset.play = it.play;
+      a.dataset.cover = it.cover;
+      a.dataset.handle = it.handle || '';
+      a.dataset.nick = it.nick || '';
+      a.dataset.caption = it.caption || '';
+      a.dataset.series = '';
+      a.dataset.part = '0';
+      a.dataset.label = '';
+      const img = el('img', 'poster');
+      img.src = it.cover;
+      img.alt = '';
+      img.loading = 'lazy';
+      const stage = el('div', 'stage');
+      const meta = el('div', 'meta');
+      const by = el('div', 'byline');
+      by.append(el('strong', '', '@' + (it.handle || 'tiktok')));
+      meta.append(by, el('p', 'caption', it.caption || ''));
+      const controls = el('div', 'controls');
+      const scrub = el('input', 'scrub');
+      scrub.type = 'range';
+      scrub.min = '0';
+      scrub.max = '1000';
+      scrub.value = '0';
+      scrub.setAttribute('aria-label', 'Seek');
+      const btns = el('div', 'btns');
+      for (const pair of [['speed', '1x'], ['mute', 'Mute'], ['creator', 'Creator'], ['bookmark', 'Save']]) {
+        const b = el('button', 'ctl', pair[1]);
+        b.type = 'button';
+        b.dataset.act = pair[0];
+        btns.append(b);
+      }
+      controls.append(scrub, btns);
+      a.append(img, stage, meta, controls);
+      return a;
+    }
+
+    async function loadMore() {
+      if (loadingMore || moreOff) return;
+      loadingMore = true;
+      setMoreNote('Loading more');
+      try {
+        const ids = data.slice(-150).map((d) => d.id).join(',');
+        const r = await fetch('/api/feed?exclude=' + encodeURIComponent(ids));
+        if (!r.ok) throw new Error('request failed');
+        const j = await r.json();
+        const items = Array.isArray(j.items) ? j.items : [];
+        let added = 0;
+        for (const it of items) {
+          if (!/^[0-9]{5,25}$/.test(it.id || '') || data.some((d) => d.id === it.id)) continue;
+          if (!/^\/s\/v\/[0-9]{5,25}$/.test(it.play || '') || !/^\/s\/c\/[0-9]{5,25}$/.test(it.cover || '')) continue;
+          const article = makeSlide(it);
+          const idx = data.length;
+          article.dataset.index = String(idx);
+          feed.append(article);
+          slides.push(article);
+          data.push({
+            el: article,
+            id: it.id,
+            play: it.play,
+            cover: it.cover,
+            handle: it.handle || '',
+            caption: it.caption || '',
+            series: '',
+            part: 0,
+            paid: false,
+            stage: $('.stage', article),
+            scrub: $('.scrub', article),
+          });
+          bindSlide(article, idx);
+          io.observe(article);
+          added++;
+        }
+        if (added === 0) {
+          moreFails++;
+          if (moreFails >= 2) { moreOff = true; setMoreNote(''); }
+        } else {
+          moreFails = 0;
+          setMoreNote('');
+        }
+      } catch (e) {
+        moreFails++;
+        setMoreNote('');
+        if (moreFails >= 3) { moreOff = true; }
+      } finally {
+        loadingMore = false;
+      }
+    }
+
+    function maybeMore(idx) {
+      if (!moreOff && !loadingMore && idx >= data.length - 6) loadMore();
+    }
+
+    // Recycled 3-element video pool: prev, current, next only. Elements are moved, never recreated,
+    // so the unmuted audio unlock from the first tap survives every swipe.
+    const pool = [0, 1, 2].map(() => {
+      const v = document.createElement('video');
+      v.className = 'player';
+      v.playsInline = true;
+      v.setAttribute('playsinline', '');
+      v.setAttribute('webkit-playsinline', '');
+      v.preload = 'metadata';
+      v.muted = true;
+      return v;
+    });
+    const slotOf = new Map();
+
+    function videoFor(idx) {
+      for (const [p, s] of slotOf) if (s === idx) return pool[p];
+      return null;
+    }
+
+    function attach(idx, v) {
+      if (idx < 0 || idx >= data.length) return;
+      const d = data[idx];
+      if (d.paid) return;
+      if (v.dataset.src !== d.play) {
+        v.dataset.src = d.play;
+        v.src = d.play;
+        v.load();
+      }
+      if (v.parentNode !== d.stage) d.stage.appendChild(v);
+      v.playbackRate = speeds[speedIdx];
+      v.muted = !unlocked || muted;
+    }
+
+    function mountWindow(center) {
+      const want = [center - 1, center, center + 1].filter((i) => i >= 0 && i < data.length && !data[i].paid);
+      for (const [p, s] of Array.from(slotOf.entries())) {
+        if (!want.includes(s)) {
+          pool[p].pause();
+          slotOf.delete(p);
+        }
+      }
+      for (const idx of want) {
+        if (videoFor(idx)) continue;
+        let chosen = -1;
+        for (let p = 0; p < pool.length; p++) if (!slotOf.has(p)) { chosen = p; break; }
+        if (chosen < 0) {
+          let far = null;
+          let farDist = -1;
+          for (const [p, s] of slotOf) {
+            const dist = Math.abs(s - center);
+            if (dist > farDist) { farDist = dist; far = p; }
+          }
+          if (far === null) break;
+          pool[far].pause();
+          slotOf.delete(far);
+          chosen = far;
+        }
+        slotOf.set(chosen, idx);
+        attach(idx, pool[chosen]);
+      }
+      for (const idx of [center - 2, center + 2]) {
+        if (idx >= 0 && idx < data.length) {
+          const st = data[idx].stage;
+          if (st && st.firstChild) st.textContent = '';
+        }
+      }
+    }
+
+    function warm(idx) {
+      const d = data[idx];
+      if (!d) return;
+      // Warm the next two slides' first 1 MB in server RAM so swiping hits memory, not the network.
+      for (const j of [idx + 1, idx + 2]) {
+        const n = data[j];
+        if (n && !n.paid && /^[0-9]{5,25}$/.test(n.id)) {
+          fetch(`/api/prefetch/${encodeURIComponent(n.id)}`, { priority: 'low' }).catch(() => {});
+        }
+      }
+      const m2 = data[idx + 1];
+      if (m2 && !m2.paid) fetch(`/api/video/${encodeURIComponent(m2.id)}`, { priority: 'low' }).catch(() => {});
+    }
+
+    function saveProgress(idx) {
+      const d = data[idx];
+      const v = videoFor(idx);
+      if (!d || d.paid || !v || !v.duration || !isFinite(v.duration)) return;
+      const payload = {
+        video_id: d.id,
+        handle: d.handle,
+        caption: d.caption,
+        cover: d.cover,
+        series_id: d.series,
+        part: d.part,
+        position_ms: Math.round(v.currentTime * 1000),
+        duration_ms: Math.round(v.duration * 1000),
+      };
+      fetch('/api/progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true,
+      }).catch(() => {});
+    }
+
+    function setActive(idx, opts = {}) {
+      if (idx < 0 || idx >= data.length) return;
+      if (idx === active && !opts.force) return;
+      const prev = active;
+      active = idx;
+      const prevV = videoFor(prev);
+      if (prevV && prev !== idx) {
+        prevV.pause();
+        saveProgress(prev);
+      }
+      mountWindow(idx);
+      const v = videoFor(idx);
+      const d = data[idx];
+      if (d && d.paid) {
+        d.el.classList.add('playing');
+      } else if (unlocked && v) {
+        v.muted = muted;
+        v.playbackRate = speeds[speedIdx];
+        const p = v.play();
+        if (p && p.catch) p.catch(() => {});
+        d.el.classList.add('playing');
+      }
+      warm(idx + 1);
+      warm(idx + 2);
+      maybeMore(idx);
+      if (startMs > 0 && !resumed && v && idx === 0) {
+        v.addEventListener('loadedmetadata', () => {
+          if (!resumed && isFinite(v.duration)) {
+            v.currentTime = Math.min(startMs / 1000, Math.max(0, v.duration - 1));
+            resumed = true;
+          }
+        }, { once: true });
+      }
+    }
+
+    function unlockAndPlay() {
+      const d = data[active];
+      const v = videoFor(active);
+      if (!v || !d || d.paid) return;
+      unlocked = true;
+      d.el.classList.add('playing');
+      v.muted = muted;
+      v.playbackRate = speeds[speedIdx];
+      const p = v.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+
+    function bindSlide(sl, idx) {
+      sl.addEventListener('click', (ev) => {
+        if (ev.target.closest('.controls') || ev.target.closest('a')) return;
+        if (idx !== active) return;
+        if (data[idx].paid) return;
+        const v = videoFor(active);
+        if (!unlocked) { unlockAndPlay(); return; }
+        if (!v) return;
+        if (v.paused) {
+          v.play().catch(() => {});
+          sl.classList.add('playing');
+        } else {
+          v.pause();
+          sl.classList.remove('playing');
+        }
+      });
+      sl.addEventListener('input', (ev) => {
+        const scrub = ev.target.closest('.scrub');
+        if (!scrub || idx !== active) return;
+        const v = videoFor(active);
+        if (v && isFinite(v.duration)) v.currentTime = (Number(scrub.value) / 1000) * v.duration;
+      });
+      sl.addEventListener('click', async (ev) => {
+        const btn = ev.target.closest('.ctl');
+        if (!btn) return;
+        const d = data[idx];
+        const v = idx === active ? videoFor(active) : null;
+        const act = btn.dataset.act;
+        if (act === 'speed') {
+          speedIdx = (speedIdx + 1) % speeds.length;
+          const label = speeds[speedIdx] === 1 ? '1x' : speeds[speedIdx] + 'x';
+          $$('.ctl[data-act="speed"]').forEach((b) => { b.textContent = label; });
+          pool.forEach((p) => { p.playbackRate = speeds[speedIdx]; });
+        } else if (act === 'mute') {
+          muted = !muted;
+          $$('.ctl[data-act="mute"]').forEach((b) => { b.textContent = muted ? 'Unmute' : 'Mute'; });
+          if (v) v.muted = muted;
+        } else if (act === 'creator') {
+          if (/^[A-Za-z0-9_.]{1,64}$/.test(d.handle || '')) {
+            location.href = '/resolve?url=' + encodeURIComponent('@' + d.handle);
+          }
+        } else if (act === 'episodes') {
+          openEpisodeSheet();
+        } else if (act === 'next') {
+          goNextEpisode();
+        } else if (act === 'bookmark') {
+          const isSeries = !!d.series;
+          const payload = isSeries
+            ? { kind: 'series', key: d.series, label: d.caption || 'Saved drama' }
+            : { kind: 'creator', key: d.handle, label: '@' + d.handle, subtitle: d.caption };
+          try {
+            const res = await api('/api/bookmark', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            btn.textContent = res.added ? 'Saved' : 'Save';
+          } catch {}
+        }
+      });
+    }
+    const episodeSheet = $('#episodeSheet');
+    const episodeBackdrop = $('#episodeBackdrop');
+    const episodeList = $('#episodeList');
+    const episodeNote = $('#episodeSheetNote');
+    const episodeTitle = $('#episodeSheetTitle');
+    const closeEpisodesBtn = $('#closeEpisodes');
+    let episodeState = { key: '', items: [], title: '', total: 0, note: '', error: '', loading: false, loaded: false };
+    let episodeReq = 0;
+    let episodePromise = null;
+
+    function currentEpisodeMeta() {
+      const d = data[active];
+      if (!d) return { id: '', number: 0, title: '', total: 0, drama: '' };
+      const elx = d.el;
+      return {
+        id: d.id || '',
+        number: Number(elx.dataset.episode) || Number(elx.dataset.part) || 0,
+        title: elx.dataset.dramaTitle || '',
+        total: Number(elx.dataset.episodeTotal) || 0,
+        drama: elx.dataset.drama || '',
+      };
+    }
+
+    function localEpisodeItems() {
+      const items = [];
+      for (const d of data) {
+        const num = Number(d.el.dataset.part) || Number(d.el.dataset.episode) || 0;
+        if (!d.id || !num) continue;
+        items.push({ id: d.id, number: num, label: d.el.dataset.label || ('Episode ' + num), paid: !!d.paid });
+      }
+      items.sort((a, b) => a.number - b.number);
+      return items;
+    }
+
+    function expectedEpisodeTotal() {
+      let total = 0;
+      for (const d of data) total = Math.max(total, Number(d.el.dataset.episodeTotal) || 0, Number(d.el.dataset.part) || 0);
+      return total;
+    }
+
+    function closeEpisodeSheet() {
+      if (!episodeSheet) return;
+      episodeSheet.hidden = true;
+      if (episodeBackdrop) episodeBackdrop.hidden = true;
+    }
+
+    function chooseEpisode(ep) {
+      if (!ep || ep.paid) return;
+      const meta = currentEpisodeMeta();
+      if (ep.id === meta.id) { closeEpisodeSheet(); return; }
+      const idx = data.findIndex((d) => d.id === ep.id && !d.paid);
+      if (idx >= 0) {
+        closeEpisodeSheet();
+        data[idx].el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setActive(idx);
+      } else {
+        if (episodeNote) episodeNote.textContent = 'Opening episode ' + ep.number + '…';
+        location.href = '/resolve?url=' + encodeURIComponent(ep.id);
+      }
+    }
+
+    function retryButton() {
+      const b = el('button', 'ctl retrybtn', 'Retry');
+      b.type = 'button';
+      b.addEventListener('click', () => loadEpisodes(true));
+      return b;
+    }
+
+    function renderEpisodeSheet() {
+      if (!episodeSheet || !episodeList || !episodeNote) return;
+      const meta = currentEpisodeMeta();
+      if (episodeTitle) episodeTitle.textContent = episodeState.title || meta.title || 'Episodes';
+      episodeList.textContent = '';
+      episodeNote.textContent = '';
+      if (episodeState.loading) {
+        episodeNote.textContent = 'Loading episodes…';
+        return;
+      }
+      if (episodeState.error) {
+        episodeNote.textContent = episodeState.error;
+        episodeNote.append(retryButton());
+        return;
+      }
+      const items = Array.isArray(episodeState.items) ? episodeState.items : [];
+      if (!items.length) {
+        episodeNote.textContent = episodeState.note || 'No episodes found for this drama.';
+        if (episodeState.note) episodeNote.append(retryButton());
+        return;
+      }
+      if (episodeState.note) {
+        episodeNote.textContent = episodeState.note;
+        episodeNote.append(retryButton());
+      } else {
+        episodeNote.textContent = items.length + (items.length === 1 ? ' episode' : ' episodes');
+      }
+      for (const ep of items) {
+        const b = el('button', 'epbtn');
+        b.type = 'button';
+        b.dataset.episode = String(ep.number);
+        b.dataset.episodeId = ep.id;
+        const current = ep.id === meta.id || (meta.number > 0 && ep.number === meta.number);
+        if (current) {
+          b.classList.add('current');
+          b.setAttribute('aria-current', 'true');
+        }
+        b.append(el('span', 'epnum', String(ep.number)));
+        if (ep.paid) {
+          b.classList.add('paid');
+          b.disabled = true;
+          b.append(el('small', 'eppaid', 'Paid'));
+          b.setAttribute('aria-label', 'Episode ' + ep.number + ', paid episode, skipped');
+        } else {
+          b.setAttribute('aria-label', 'Episode ' + ep.number + (current ? ', current' : ''));
+          b.addEventListener('click', () => chooseEpisode(ep));
+        }
+        episodeList.append(b);
+      }
+      const cur = episodeList.querySelector('.current');
+      if (cur && !episodeState.scrolled) {
+        episodeState.scrolled = true;
+        setTimeout(() => { try { cur.scrollIntoView({ block: 'center' }); } catch {} }, 0);
+      }
+    }
+
+    async function loadEpisodes(force) {
+      const meta = currentEpisodeMeta();
+      if (!meta.id) return episodeState;
+      const key = meta.id;
+      if (!force && episodeState.key === key && episodePromise) return episodePromise;
+      const req = ++episodeReq;
+      episodeState = { key, items: [], title: episodeState.title || meta.title || 'Episodes', total: meta.total, note: '', error: '', loading: true, loaded: false };
+      if (episodeSheet && !episodeSheet.hidden) renderEpisodeSheet();
+      episodePromise = (async () => {
+        try {
+          const r = await fetch('/api/episodes/' + encodeURIComponent(key) + (force ? '?refresh=1' : ''));
+          const j = await r.json().catch(() => ({}));
+          if (req !== episodeReq || episodeState.key !== key) return episodeState;
+          if (!r.ok || !j.ok || !j.series) {
+            episodeState = { key, items: [], title: meta.title || 'Episodes', total: meta.total, note: '', error: (j && j.error) || 'Could not load the episode list. Try again.', loading: false, loaded: true };
+          } else {
+            const s = j.series || {};
+            const parts = Array.isArray(s.parts) ? s.parts : [];
+            const items = parts.map((p) => ({
+              id: p.video && p.video.id,
+              number: Number(p.number) || 0,
+              label: p.label || ('Episode ' + (Number(p.number) || 0)),
+              paid: !!(p.video && p.video.paid),
+            })).filter((x) => x.id && x.number > 0).sort((a, b) => a.number - b.number);
+            const total = Number(s.total) || items.reduce((m, x) => Math.max(m, x.number), 0);
+            let note = s.note || '';
+            if (!note && total > items.length) note = 'Showing ' + items.length + ' of ' + total + ' episodes — TikTok did not return the rest. Retry to load them.';
+            episodeState = { key, items, title: s.title || meta.title || 'Episodes', total, note, error: items.length ? '' : 'No episodes were returned for this drama.', loading: false, loaded: true };
+          }
+        } catch {
+          if (req !== episodeReq || episodeState.key !== key) return episodeState;
+          episodeState = { key, items: [], title: meta.title || 'Episodes', total: meta.total, note: '', error: 'Could not load the episode list right now. Check your connection and try again.', loading: false, loaded: true };
+        }
+        if (req === episodeReq) episodePromise = null;
+        if (episodeSheet && !episodeSheet.hidden) renderEpisodeSheet();
+        return episodeState;
+      })();
+      return episodePromise;
+    }
+
+    async function goNextEpisode() {
+      const meta = currentEpisodeMeta();
+      if (!meta.id || meta.total < 2) return;
+      let items = data.length > 1 ? localEpisodeItems() : (episodeState.key === meta.id && episodeState.loaded ? episodeState.items : []);
+      if (!items.length) {
+        setMoreNote('Loading episodes…');
+        if (episodeState.key === meta.id && episodeState.loading && episodePromise) await episodePromise;
+        else if (!(episodeState.key === meta.id && episodeState.loaded)) await loadEpisodes(false);
+        setMoreNote('');
+        items = episodeState.key === meta.id && episodeState.loaded ? episodeState.items : [];
+      }
+      if (!items.length) { openEpisodeSheet(); return; }
+      const next = items.find((x) => x.number > meta.number);
+      if (!next) { openEpisodeSheet(); return; }
+      if (next.paid) {
+        openEpisodeSheet();
+        if (episodeNote) episodeNote.textContent = 'Episode ' + next.number + ' is paid/locked and skipped.';
+        return;
+      }
+      chooseEpisode(next);
+    }
+
+    function openEpisodeSheet() {
+      if (!episodeSheet) return;
+      const meta = currentEpisodeMeta();
+      if (!meta.id) return;
+      episodeSheet.hidden = false;
+      if (episodeBackdrop) episodeBackdrop.hidden = false;
+      const local = localEpisodeItems();
+      const total = expectedEpisodeTotal() || local.length;
+      if (data.length > 1 && local.length > 0 && meta.drama) {
+        const complete = !total || local.length >= total;
+        const note = complete ? '' : 'Showing ' + local.length + ' of ' + total + ' episodes — TikTok did not return the rest. Retry to load them.';
+        episodeState = { key: meta.id, items: local, title: meta.title || 'Episodes', total, note, error: '', loading: false, loaded: true };
+        renderEpisodeSheet();
+        return;
+      }
+      if (episodeState.key === meta.id && (episodeState.loading || episodeState.loaded)) {
+        renderEpisodeSheet();
+        return;
+      }
+      loadEpisodes(false);
+    }
+
+    if (episodeBackdrop) episodeBackdrop.addEventListener('click', closeEpisodeSheet);
+    if (closeEpisodesBtn) closeEpisodesBtn.addEventListener('click', closeEpisodeSheet);
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && episodeSheet && !episodeSheet.hidden) closeEpisodeSheet();
+    });
+
+    slides.forEach((sl, idx) => bindSlide(sl, idx));
+
+    function markUnavailable(idx) {
+      const d = data[idx];
+      if (!d || d.unavailable) return;
+      d.unavailable = true;
+      d.el.classList.remove('playing');
+      const pill = el('span', 'pill unavailable', 'Unavailable on TikTok');
+      const by = $('.byline', d.el);
+      if (by) by.append(pill);
+    }
+
+    pool.forEach((v) => {
+      v.addEventListener('error', () => {
+        const idx = slotOf.get(pool.indexOf(v));
+        if (idx === undefined) return;
+        markUnavailable(idx);
+      });
+      v.addEventListener('timeupdate', () => {
+        const idx = slotOf.get(pool.indexOf(v));
+        if (idx !== active || !v.duration || !isFinite(v.duration)) return;
+        const d = data[idx];
+        if (d.scrub && document.activeElement !== d.scrub) {
+          d.scrub.value = String(Math.round((v.currentTime / v.duration) * 1000));
+        }
+        const now = Date.now();
+        if (now - saveTimer > 5000) {
+          saveTimer = now;
+          saveProgress(idx);
+        }
+      });
+      v.addEventListener('ended', () => {
+        const idx = slotOf.get(pool.indexOf(v));
+        if (idx !== active) return;
+        const next = data[idx + 1];
+        if (next) next.el.scrollIntoView({ behavior: 'smooth' });
+        else maybeMore(idx);
+      });
+    });
+
+    io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting && e.intersectionRatio >= 0.6) {
+          const idx = Number(e.target.dataset.index);
+          if (!Number.isNaN(idx)) setActive(idx);
+        }
+      }
+    }, { root: feed, threshold: [0.6] });
+    slides.forEach((el) => io.observe(el));
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        saveProgress(active);
+        const v = videoFor(active);
+        if (v) v.pause();
+      } else if (unlocked) {
+        const v = videoFor(active);
+        if (v) v.play().catch(() => {});
+      }
+    });
+    window.addEventListener('pagehide', () => saveProgress(active));
+
+    setActive(0, { force: true });
+
+    const meta0 = currentEpisodeMeta();
+    if (data.length === 1 && meta0.id && meta0.total > 1 && meta0.drama) {
+      setTimeout(() => {
+        if (!episodeState.loading && !episodeState.loaded) loadEpisodes(false);
+      }, 900);
+    }
+  }
+
+  function flash(msg) {
+    let t = document.getElementById('appToast');
+    if (!t) {
+      t = el('p', 'apptoast');
+      t.id = 'appToast';
+      t.setAttribute('role', 'status');
+      t.setAttribute('aria-live', 'polite');
+      document.body.append(t);
+    }
+    t.textContent = msg || '';
+    t.hidden = !msg;
+    clearTimeout(flash.timer);
+    if (msg) flash.timer = setTimeout(() => { t.hidden = true; }, 2600);
+  }
+
+  async function shareCurrent(title) {
+    const url = location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: title || document.title, url });
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+        flash('Link copied to clipboard');
+        return;
+      }
+    } catch {}
+    flash('Could not share right now.');
+  }
+
+  async function toggleBookmark(btn) {
+    const kind = btn.dataset.kind || '', key = btn.dataset.key || '';
+    if (!kind || !key) return;
+    try {
+      const res = await api('/api/bookmark', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, key, label: btn.dataset.label || '', subtitle: btn.dataset.subtitle || '' }),
+      });
+      const saved = !!res.added;
+      btn.classList.toggle('saved', saved);
+      btn.setAttribute('aria-pressed', saved ? 'true' : 'false');
+      const label = btn.querySelector('.actlabel,.raillabel');
+      if (label) label.textContent = saved ? 'Saved' : 'My List';
+      else btn.textContent = saved ? 'Saved' : 'My List';
+      flash(saved ? 'Added to My List' : 'Removed from My List');
+    } catch {
+      flash('Could not update My List right now.');
+    }
+  }
+
+  document.addEventListener('click', (ev) => {
+    const bm = ev.target.closest('.js-bookmark');
+    if (bm) { ev.preventDefault(); toggleBookmark(bm); return; }
+    const sh = ev.target.closest('.js-share');
+    if (sh) { ev.preventDefault(); shareCurrent(sh.dataset.title || ''); return; }
+    const dt = ev.target.closest('.js-desc-toggle');
+    if (dt) {
+      const p = document.getElementById('dramaDesc');
+      if (!p) return;
+      const expanded = p.classList.toggle('clamped') === false;
+      dt.textContent = expanded ? 'Show less' : 'Show more';
+      dt.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    }
+  });
+
+  // WATCH_GESTURE_BEGIN
+  // Swipe/scroll on the full-height watch player moves between episodes: swipe up or
+  // scroll down triggers the Next control, swipe down or scroll up triggers the
+  // Previous control (Mikaeel 18 Dec, via Tariq). Both directions share one
+  // consumed flag so a single gesture changes episodes at most once. No animations
+  // or pointer-hover requirements are used; reduced-motion contexts work as-is.
+  function createWatchNextGestures(opts) {
+    const ARM_DELAY_MS = 500;
+    const SWIPE_MIN_PX = 64;
+    const SWIPE_DOMINANCE = 1.5;
+    const SWIPE_CONSUME_PX = 12;
+    const WHEEL_THRESHOLD_PX = 80;
+    const WHEEL_GESTURE_GAP_MS = 220;
+    const LOCKED_COOLDOWN_MS = 450;
+    const EXCLUDE_SELECTOR = '#watchScrub, .watchbottom, .watchrail, .watchtop, #watchPlayBtn, .wctl, .railbtn, #episodeSheet, #episodeBackdrop, #sheetMore, #endCard, .endcard, button, a, input, select, textarea, [role="button"], [contenteditable="true"]';
+
+    const root = opts.root;
+    const clock = opts.clock || (() => Date.now());
+    const schedule = opts.schedule || ((fn, ms) => setTimeout(fn, ms));
+    const cancel = opts.cancel || ((id) => clearTimeout(id));
+    const getNextControl = opts.getNextControl || (() => null);
+    const getPrevControl = opts.getPrevControl || (() => null);
+    const isSheetOpen = opts.isSheetOpen || (() => false);
+    const isOverlayOpen = opts.isOverlayOpen || (() => false);
+    const armedAt = clock() + ARM_DELAY_MS;
+    const state = {
+      advancing: false,
+      touch: null,
+      wheelAccum: 0,
+      wheelLastAt: -Infinity,
+      consumed: false,
+      releaseTimer: 0,
+    };
+
+    function isExcludedTarget(target) {
+      if (!target || typeof target.closest !== 'function') return true;
+      return !!target.closest(EXCLUDE_SELECTOR);
+    }
+
+    function blocked() {
+      return !!state.advancing || !!isSheetOpen() || !!isOverlayOpen();
+    }
+
+    function trigger(dir) {
+      if (blocked() || clock() < armedAt || state.consumed) return false;
+      const control = dir === 'prev' ? getPrevControl() : getNextControl();
+      if (!control || typeof control.click !== 'function') return false;
+      if (control.tagName === 'A' && !control.getAttribute('href')) return false;
+      state.consumed = true;
+      state.advancing = true;
+      state.touch = null;
+      state.wheelAccum = 0;
+      try {
+        control.click();
+      } catch (err) {
+        state.advancing = false;
+        state.consumed = false;
+        return false;
+      }
+      if (control.tagName !== 'A') {
+        if (state.releaseTimer) cancel(state.releaseTimer);
+        state.releaseTimer = schedule(() => {
+          state.releaseTimer = 0;
+          state.advancing = false;
+          state.touch = null;
+          state.wheelAccum = 0;
+          state.consumed = false;
+        }, LOCKED_COOLDOWN_MS);
+      }
+      return true;
+    }
+
+    function touchStart(ev) {
+      if (blocked() || clock() < armedAt || !ev || !ev.touches || ev.touches.length !== 1) {
+        state.touch = null;
+        return;
+      }
+      if (isExcludedTarget(ev.target)) {
+        state.touch = null;
+        return;
+      }
+      const t = ev.touches[0];
+      state.consumed = false;
+      state.touch = {
+        id: t.identifier == null ? 0 : t.identifier,
+        startX: Number(t.clientX) || 0,
+        startY: Number(t.clientY) || 0,
+        lastX: Number(t.clientX) || 0,
+        lastY: Number(t.clientY) || 0,
+      };
+    }
+
+    function touchMove(ev) {
+      const tr = state.touch;
+      if (!tr) return;
+      if (blocked() || clock() < armedAt || !ev || !ev.touches || ev.touches.length !== 1) {
+        state.touch = null;
+        return;
+      }
+      const t = ev.touches[0];
+      if ((t.identifier == null ? 0 : t.identifier) !== tr.id) {
+        state.touch = null;
+        return;
+      }
+      tr.lastX = Number(t.clientX) || 0;
+      tr.lastY = Number(t.clientY) || 0;
+      const dy = tr.startY - tr.lastY;
+      const dx = Math.abs(tr.lastX - tr.startX);
+      if (Math.abs(dy) >= SWIPE_CONSUME_PX && Math.abs(dy) > dx * 1.2) {
+        if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
+      }
+    }
+
+    function touchEnd(ev) {
+      const tr = state.touch;
+      if (!tr) return;
+      state.touch = null;
+      if (blocked() || clock() < armedAt) return;
+      let endX = tr.lastX;
+      let endY = tr.lastY;
+      if (ev && ev.changedTouches && ev.changedTouches.length) {
+        for (let i = 0; i < ev.changedTouches.length; i++) {
+          const c = ev.changedTouches[i];
+          if ((c.identifier == null ? 0 : c.identifier) === tr.id) {
+            endX = Number(c.clientX) || 0;
+            endY = Number(c.clientY) || 0;
+            break;
+          }
+        }
+      }
+      const dy = tr.startY - endY;
+      const dx = Math.abs(endX - tr.startX);
+      if (Math.abs(dy) < SWIPE_MIN_PX || Math.abs(dy) <= dx * SWIPE_DOMINANCE) return;
+      trigger(dy > 0 ? 'next' : 'prev');
+    }
+
+    function touchCancel() {
+      state.touch = null;
+    }
+
+    function wheel(ev) {
+      if (!ev || ev.ctrlKey) return false;
+      const now = clock();
+      if (now - state.wheelLastAt > WHEEL_GESTURE_GAP_MS) {
+        state.wheelAccum = 0;
+        state.consumed = false;
+      }
+      state.wheelLastAt = now;
+      let dy = Number(ev.deltaY) || 0;
+      if (ev.deltaMode === 1) dy *= 16;
+      else if (ev.deltaMode === 2) dy *= (root && root.clientHeight) || 800;
+      if (dy === 0) return false;
+      if (blocked() || now < armedAt || isExcludedTarget(ev.target)) {
+        state.wheelAccum = 0;
+        return false;
+      }
+      if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
+      if (state.consumed) return false;
+      // Signed accumulator: scrolling down (dy > 0) goes to the next episode,
+      // scrolling up (dy < 0) goes to the previous one.
+      if (dy > 0 && state.wheelAccum < 0) state.wheelAccum = 0;
+      else if (dy < 0 && state.wheelAccum > 0) state.wheelAccum = 0;
+      state.wheelAccum += dy;
+      if (Math.abs(state.wheelAccum) < WHEEL_THRESHOLD_PX) return false;
+      const dir = state.wheelAccum > 0 ? 'next' : 'prev';
+      state.wheelAccum = 0;
+      return trigger(dir);
+    }
+
+    function bind() {
+      if (!root || typeof root.addEventListener !== 'function') return;
+      root.addEventListener('touchstart', touchStart, { passive: true });
+      root.addEventListener('touchmove', touchMove, { passive: false });
+      root.addEventListener('touchend', touchEnd, { passive: true });
+      root.addEventListener('touchcancel', touchCancel, { passive: true });
+      root.addEventListener('wheel', wheel, { passive: false });
+    }
+
+    return {
+      bind,
+      handleTouchStart: touchStart,
+      handleTouchMove: touchMove,
+      handleTouchEnd: touchEnd,
+      handleTouchCancel: touchCancel,
+      handleWheel: wheel,
+      isArmed: () => clock() >= armedAt,
+      isAdvancing: () => !!state.advancing,
+      constants: {
+        ARM_DELAY_MS,
+        SWIPE_MIN_PX,
+        SWIPE_DOMINANCE,
+        SWIPE_CONSUME_PX,
+        WHEEL_THRESHOLD_PX,
+        WHEEL_GESTURE_GAP_MS,
+        LOCKED_COOLDOWN_MS,
+        EXCLUDE_SELECTOR,
+      },
+    };
+  }
+  // WATCH_GESTURE_END
+
+  // WATCH_AUTOADV_BEGIN
+  // Auto-advance to the next episode on natural playback end (Mikaeel 18 Dec, via
+  // Tariq). Rule implemented: advance only when the video was actually playing and
+  // is not seeking at 'ended' time, so seeking to the end while paused (or dragging
+  // the scrubber) never advances. A per-load flag plus a sessionStorage marker stop
+  // a second advance for the same page and let the new page show the tooltip.
+  function createWatchAutoAdvance(opts) {
+    const TIP_MS = 2600;
+    const KEY = 'toklib:autoadv';
+    const root = opts.root;
+    const video = opts.video;
+    const episode = opts.episode || 0;
+    const getEpisode = opts.getEpisode || (() => episode);
+    const getNextHref = opts.getNextHref || (() => '');
+    const store = opts.store !== undefined ? opts.store : (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+    const nav = opts.nav || ((href) => { location.href = href; });
+    const now = opts.now || (() => Date.now());
+    const schedule = opts.schedule || ((fn, ms) => setTimeout(fn, ms));
+    const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+    let playing = false, lastPauseAt = -Infinity, lastSeekedAt = -Infinity, autoAdvanced = false, tip = null, timer = 0;
+    video.addEventListener('play', () => { playing = true; });
+    video.addEventListener('pause', () => { playing = false; lastPauseAt = now(); });
+    video.addEventListener('seeked', () => { lastSeekedAt = now(); });
+    function showTip(n) {
+      if (!tip) {
+        tip = doc.createElement('div');
+        tip.id = 'watchAdvance';
+        tip.className = 'watchadvance';
+        tip.setAttribute('role', 'status');
+        tip.setAttribute('aria-live', 'polite');
+        root.appendChild(tip);
+      }
+      tip.textContent = '';
+      tip.classList.remove('fade');
+      const msg = doc.createElement('span');
+      msg.textContent = 'Moved to episode ' + n;
+      const rp = doc.createElement('button');
+      rp.type = 'button';
+      rp.className = 'watchadvance-replay';
+      // Compact inline icon+label (Mikaeel 18 Dec via Soren): the old ↺ text glyph fell
+      // back to the system emoji font and the button wrapped into an oversized circle.
+      rp.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg><span>Replay</span>';
+      rp.addEventListener('click', () => {
+        video.currentTime = 0;
+        const p = video.play();
+        if (p && p.catch) p.catch(() => {});
+      });
+      tip.appendChild(msg);
+      tip.appendChild(rp);
+      tip.hidden = false;
+      clearTimeout(timer);
+      // Fades out like the pause flash: .fade transitions opacity, then hides.
+      timer = schedule(() => {
+        if (!tip) return;
+        tip.classList.add('fade');
+        schedule(() => { if (tip) tip.hidden = true; }, 260);
+      }, TIP_MS);
+    }
+    function pendingTip() {
+      try {
+        const pending = store && store.getItem(KEY);
+        if (pending !== null && getEpisode() === Number(pending)) {
+          store.removeItem(KEY);
+          showTip(getEpisode());
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+    function handleEnded() {
+      // Natural end means: not mid-seek, and either still playing at end or the
+      // pause that fired with the end was not preceded by a later seek (a user
+      // who paused and then dragged to the end seeks after the pause).
+      const natural = !video.seeking && (playing || lastPauseAt > lastSeekedAt) && !autoAdvanced;
+      const href = getNextHref();
+      if (natural && href && href.indexOf('/watch/') === 0) {
+        autoAdvanced = true;
+        try { store && store.setItem(KEY, String(getEpisode() + 1)); } catch (e) {}
+        schedule(() => nav(href), 250);
+        return true;
+      }
+      return false;
+    }
+    return {
+      handleEnded,
+      pendingTip,
+      showTip,
+      reset: () => { autoAdvanced = false; },
+      isAdvanced: () => autoAdvanced,
+      constants: { TIP_MS, KEY },
+    };
+  }
+  // WATCH_AUTOADV_END
+
+  // WATCH_SWAP_BEGIN
+  // In-place episode swap (Mikaeel 18 Dec, via Tariq): episode switching updates the
+  // existing player instead of loading a new page. One player DOM and one <video>:
+  // fetch the target watch page, mirror its video src/poster, titles, rail, end card
+  // and episode list into the live DOM, pushState the URL, and crossfade (opacity
+  // only, ~180 ms, skipped under prefers-reduced-motion). Back/forward restore via
+  // popstate. A spinner appears only if the swap is not ready within ~300 ms.
+  function createWatchSwap(opts) {
+    const SPINNER_MS = 300;
+    const FADE_MS = 180;
+    const root = opts.root;
+    const video = opts.video;
+    const stage = opts.stage;
+    const fetchPage = opts.fetchPage || ((u, i) => fetch(u, i));
+    const parse = opts.parse || ((html) => new DOMParser().parseFromString(html, 'text/html'));
+    const schedule = opts.schedule || ((fn, ms) => setTimeout(fn, ms));
+    const cancel = opts.cancel || ((id) => clearTimeout(id));
+    const reducedMotion = opts.reducedMotion || (() => false);
+    const onSwap = opts.onSwap || (() => {});
+    const onFail = opts.onFail || (() => {});
+    const push = opts.push || ((href) => { try { history.pushState({ toklibWatch: true }, '', href); } catch (e) {} });
+    const getSpinner = opts.getSpinner || (() => null);
+    const getLiveList = opts.getLiveList || (() => (typeof document !== 'undefined' ? document.getElementById('episodeList') : null));
+    let busy = false;
+    let spinTimer = 0;
+    let fadeTimer = 0;
+
+    function mirrorAttrs(live, fresh, names) {
+      for (const n of names) {
+        const v = fresh.getAttribute(n);
+        if (v == null) live.removeAttribute(n);
+        else live.setAttribute(n, v);
+      }
+    }
+
+    function apply(freshRoot, doc) {
+      const wasPlaying = !video.paused && !video.ended;
+      mirrorAttrs(root, freshRoot, ['data-id', 'data-drama', 'data-series', 'data-episode', 'data-total', 'data-prev-href', 'data-start-ms', 'data-duration', 'data-caption', 'data-handle']);
+      const freshVideo = freshRoot.querySelector('video');
+      if (freshVideo) mirrorAttrs(video, freshVideo, ['src', 'poster']);
+      const pairs = [
+        [doc.querySelector('.watchtoptext strong'), root.querySelector('.watchtoptext strong')],
+        [doc.querySelector('.watchtoptext small'), root.querySelector('.watchtoptext small')],
+        [doc.querySelector('.watchnote'), root.querySelector('.watchnote')],
+      ];
+      for (const [f, l] of pairs) if (f && l) l.textContent = f.textContent;
+      const freshRail = freshRoot.querySelector('.watchrail');
+      const liveRail = root.querySelector('.watchrail');
+      if (freshRail && liveRail) liveRail.innerHTML = freshRail.innerHTML;
+      const freshEnd = doc.getElementById('endCard');
+      const liveEnd = root.querySelector('#endCard');
+      if (freshEnd && liveEnd) liveEnd.innerHTML = freshEnd.innerHTML;
+      const freshList = doc.getElementById('episodeList');
+      const liveList = getLiveList();
+      if (freshList && liveList) liveList.innerHTML = freshList.innerHTML;
+      return wasPlaying;
+    }
+
+    function fade() {
+      if (reducedMotion()) return false;
+      video.classList.add('fading');
+      fadeTimer = schedule(() => { video.classList.remove('fading'); }, FADE_MS);
+      return true;
+    }
+
+    function swap(href, opt) {
+      opt = opt || {};
+      if (busy) return Promise.resolve(false);
+      const m = String(href || '').match(/^(?:https?:\/\/[^/]+)?(\/watch\/[0-9]{5,25})(?:[?#].*)?$/);
+      if (!m) return Promise.resolve(false);
+      const target = m[1];
+      const currentHref = '/watch/' + (root.getAttribute('data-id') || '');
+      if (target === currentHref && !opt.force) return Promise.resolve(false);
+      busy = true;
+      const spin = getSpinner();
+      spinTimer = schedule(() => { if (spin) spin.hidden = false; }, SPINNER_MS);
+      let p;
+      try {
+        p = Promise.resolve(fetchPage(target, { credentials: 'same-origin' }))
+          .then((r) => { if (!r || !r.ok) throw new Error('swap status'); return r.text(); })
+          .then((html) => {
+            const doc = parse(html);
+            const freshRoot = doc.getElementById('watchRoot');
+            if (!freshRoot) throw new Error('swap: no watch root');
+            const wasPlaying = apply(freshRoot, doc);
+            if (!opt.pop) push(target);
+            fade();
+            onSwap({ id: root.getAttribute('data-id'), episode: Number(root.getAttribute('data-episode')) || 0, wasPlaying: wasPlaying || !!opt.autoplay });
+            return true;
+          });
+      } catch (e) {
+        p = Promise.reject(e);
+      }
+      return p.catch(() => {
+        onFail(target);
+        try { location.href = target; } catch (e) {}
+        return false;
+      }).then((v) => {
+        cancel(spinTimer);
+        if (spin) spin.hidden = true;
+        busy = false;
+        return v;
+      });
+    }
+
+    return {
+      swap,
+      isBusy: () => busy,
+      constants: { SPINNER_MS, FADE_MS },
+    };
+  }
+  // WATCH_SWAP_END
+
+  // WATCH_PRELOAD_BEGIN
+  // One-episode-ahead warmup: when the current episode is ~15% watched, fire a 2-byte Range GET
+  // at the next free episode so M3's single-flight fill pulls the object in the background, and
+  // fetch the next watch page HTML. It only runs when the Next control is a real /watch/{id}
+  // anchor (never a locked/paid button, never the last episode) and exactly once per page.
+  function createWatchNextPreload(opts) {
+    const threshold = opts.threshold == null ? 0.15 : Number(opts.threshold);
+    const getNextHref = opts.getNextHref || (() => '');
+    const getCurrentId = opts.getCurrentId || (() => '');
+    const fetchMedia = opts.fetchMedia || ((u, i) => fetch(u, i));
+    const fetchPage = opts.fetchPage || ((u, i) => fetch(u, i));
+    const newController = opts.newController || (() => new AbortController());
+    const now = opts.now || (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+    const record = {};
+    let phase = 'idle';
+    let controller = null;
+    let nextId = '';
+    let nextHref = '';
+
+    function mark(name, value) { record[name] = value; }
+
+    function start() {
+      if (phase !== 'idle') return false;
+      const href = String(getNextHref() || '');
+      const m = href.match(/^\/watch\/([0-9]{5,25})(?:[?#].*)?$/);
+      if (!m) return false;
+      if (m[1] === String(getCurrentId() || '')) return false;
+      nextId = m[1];
+      nextHref = href;
+      phase = 'started';
+      try {
+        if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('toklib:preload', JSON.stringify({ id: nextId, at: Date.now() }));
+      } catch (e) {}
+      controller = newController();
+      const signal = controller ? controller.signal : undefined;
+      const mediaT0 = now();
+      mark('next_id', nextId);
+      mark('next_href', nextHref);
+      try {
+        Promise.resolve(fetchMedia('/s/v/' + nextId, { headers: { Range: 'bytes=0-1' }, priority: 'low', credentials: 'same-origin', signal }))
+          .then((res) => {
+            mark('media_status', res && res.status);
+            mark('media_first_byte_ms', now() - mediaT0);
+            try {
+              const entries = typeof performance !== 'undefined' && performance.getEntriesByName ? performance.getEntriesByName(location.origin + '/s/v/' + nextId) : [];
+              const e = entries[entries.length - 1];
+              if (e && e.responseStart >= e.requestStart) mark('media_resource_first_byte_ms', e.responseStart - e.requestStart);
+            } catch (e) {}
+            if (res && res.body && res.body.cancel) res.body.cancel().catch(() => {});
+          })
+          .catch((e) => mark('media_error', String((e && e.name) || e)));
+      } catch (e) {
+        mark('media_error', String((e && e.name) || e));
+      }
+      const pageT0 = now();
+      try {
+        Promise.resolve(fetchPage(nextHref, { priority: 'low', credentials: 'same-origin', signal }))
+          .then((res) => { mark('page_status', res && res.status); mark('page_ms', now() - pageT0); })
+          .catch((e) => mark('page_error', String((e && e.name) || e)));
+      } catch (e) {
+        mark('page_error', String((e && e.name) || e));
+      }
+      return true;
+    }
+
+    function maybeStart(progress) {
+      if (phase !== 'idle') return false;
+      const p = Number(progress);
+      if (!isFinite(p) || p < threshold) return false;
+      return start();
+    }
+
+    function abort(reason) {
+      if (phase === 'started' && controller) {
+        try { controller.abort(); } catch (e) {}
+        phase = 'aborted';
+        mark('aborted', reason || true);
+        return true;
+      }
+      if (phase === 'idle') phase = 'aborted';
+      return false;
+    }
+
+    function state() {
+      return { phase, next_id: nextId, next_href: nextHref, record: Object.assign({}, record) };
+    }
+    function reset() {
+      if (controller) { try { controller.abort(); } catch (e) {} }
+      phase = 'idle';
+      nextId = '';
+      nextHref = '';
+      return true;
+    }
+    return { maybeStart, start, abort, reset, state, threshold };
+  }
+  // WATCH_PRELOAD_END
+
+  // LINK_PREFETCH_BEGIN
+  // Instant-style page prefetch on hover/touch/focus for same-origin drama/episode/watch links.
+  // Deduped per URL for a TTL, capped in flight, skipped on save-data / 2g, and it never fetches
+  // /s/ media (only pages).
+  function createLinkPrefetch(opts) {
+    const ttlMs = opts.ttlMs == null ? 45000 : Number(opts.ttlMs);
+    const maxInFlight = opts.maxInFlight == null ? 3 : Number(opts.maxInFlight);
+    const now = opts.now || (() => Date.now());
+    const fetchPage = opts.fetchPage || ((u, i) => fetch(u, i));
+    const isSaveData = opts.isSaveData || (() => !!(navigator.connection && navigator.connection.saveData));
+    const effectiveType = opts.effectiveType || (() => String((navigator.connection && navigator.connection.effectiveType) || ''));
+    const origin = opts.origin || location.origin;
+    const newController = opts.newController || (() => new AbortController());
+    const seen = new Map();
+    const controllers = new Set();
+    let inFlight = 0;
+    let stopped = false;
+
+    function eligible(a) {
+      if (!a || !a.getAttribute || a.getAttribute('download') != null || a.getAttribute('target') === '_blank' || a.getAttribute('data-no-prefetch') != null) return '';
+      const raw = a.getAttribute('href') || '';
+      if (!raw || raw.startsWith('#') || /^(mailto|tel|javascript):/i.test(raw)) return '';
+      let u;
+      try { u = new URL(raw, opts.locationHref || location.href); } catch (e) { return ''; }
+      if (u.origin !== origin) return '';
+      const p = u.pathname;
+      if (p.startsWith('/s/') || p.startsWith('/api/') || p.startsWith('/static/') || p.startsWith('/icons/') || p === '/sw.js' || p === '/manifest.webmanifest') return '';
+      if (!/^\/(drama|watch|series|discover|mylist|for-you)(\/|$)/.test(p)) return '';
+      u.hash = '';
+      return u.toString();
+    }
+
+    function canPrefetch() {
+      if (stopped || isSaveData()) return false;
+      const et = effectiveType().toLowerCase();
+      return !(et === 'slow-2g' || et === '2g');
+    }
+
+    function prefetch(href) {
+      if (!href || !canPrefetch() || inFlight >= maxInFlight) return false;
+      const at = seen.get(href);
+      if (at && now() - at < ttlMs) return false;
+      seen.set(href, now());
+      for (const [k, ts] of seen) if (now() - ts >= ttlMs) seen.delete(k);
+      inFlight++;
+      const c = newController();
+      controllers.add(c);
+      const done = () => { inFlight--; controllers.delete(c); };
+      try {
+        Promise.resolve(fetchPage(href, { priority: 'low', credentials: 'same-origin', signal: c.signal })).then(done, done);
+      } catch (e) {
+        done();
+      }
+      return true;
+    }
+
+    function onEvent(ev) {
+      const target = ev && ev.target;
+      const a = target && target.closest ? target.closest('a[href]') : null;
+      const href = eligible(a);
+      if (href) prefetch(href);
+    }
+
+    function bind(root) {
+      const r = root || document;
+      if (!r || !r.addEventListener) return;
+      for (const type of ['pointerover', 'touchstart', 'focusin']) r.addEventListener(type, onEvent, { passive: true });
+    }
+
+    function stop() {
+      stopped = true;
+      for (const c of controllers) { try { c.abort(); } catch (e) {} }
+      controllers.clear();
+    }
+
+    function state() { return { in_flight: inFlight, seen: seen.size, stopped }; }
+    return { bind, prefetch, eligible, stop, state, onEvent };
+  }
+  // LINK_PREFETCH_END
+
+  function initWatch(root) {
+    const video = document.getElementById('watchVideo');
+    if (!video) return;
+    const stage = document.getElementById('watchStage');
+    const playBtn = document.getElementById('watchPlayBtn');
+    const playIcon = document.getElementById('watchPlayIcon');
+    const scrub = document.getElementById('watchScrub');
+    const curLabel = document.getElementById('watchTimeCur');
+    const totalLabel = document.getElementById('watchTimeTotal');
+    const speedBtn = document.getElementById('watchSpeed');
+    const muteBtn = document.getElementById('watchMute');
+    const endCard = document.getElementById('endCard');
+    const endReplay = document.getElementById('endReplay');
+    const sheet = document.getElementById('episodeSheet');
+    const backdrop = document.getElementById('episodeBackdrop');
+    const closeSheetBtn = document.getElementById('closeEpisodes');
+    const epNote = document.getElementById('episodeSheetNote');
+    const speeds = [1, 1.25, 1.5, 2];
+    let speedIdx = 0, muted = false, saveTimer = 0, unlocked = false;
+    let startMs = Number(root.dataset.startMs) || 0;
+    let episode = Number(root.dataset.episode) || 0;
+    let series = root.dataset.series || '';
+    let handle = root.dataset.handle || '';
+    let caption = root.dataset.caption || '';
+    let durationHint = Number(root.dataset.duration) || 0;
+    const fmt = (sec) => {
+      if (!isFinite(sec) || sec < 0) sec = 0;
+      const s = Math.floor(sec);
+      const m = Math.floor(s / 60), r = s % 60;
+      return m + ':' + String(r).padStart(2, '0');
+    };
+    // Monochrome inline-SVG glyphs: the old ▶/⏸ text characters fell back to the
+    // system emoji font in Firefox and painted as blue iOS-style icons.
+    const PLAY_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
+    const PAUSE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.4" height="16" rx="1.2"/><rect x="14.1" y="4" width="4.4" height="16" rx="1.2"/></svg>';
+    const pauseFlash = document.getElementById('watchPauseFlash');
+    let flashTimer = 0;
+    function flashPause() {
+      if (!pauseFlash) return;
+      pauseFlash.classList.add('show');
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => { pauseFlash.classList.remove('show'); }, 620);
+    }
+    function hidePauseFlash() {
+      clearTimeout(flashTimer);
+      if (pauseFlash) pauseFlash.classList.remove('show');
+    }
+    function setPlayIcon(playing) {
+      if (playIcon) playIcon.innerHTML = playing ? PAUSE_SVG : PLAY_SVG;
+      if (playBtn) playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+      if (stage) stage.classList.toggle('playing', playing);
+    }
+    function setDuration(sec) {
+      if (isFinite(sec) && sec > 0) {
+        if (totalLabel) totalLabel.textContent = fmt(sec);
+        video.dataset.realDuration = String(sec);
+      } else if (durationHint > 0 && totalLabel) totalLabel.textContent = fmt(durationHint);
+    }
+    function saveProgress() {
+      if (!video.duration || !isFinite(video.duration) || video.duration <= 0) return;
+      const payload = { video_id: root.dataset.id, handle, caption, series_id: series, part: episode, position_ms: Math.round(video.currentTime * 1000), duration_ms: Math.round(video.duration * 1000) };
+      fetch('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), keepalive: true }).catch(() => {});
+    }
+    function currentDur() {
+      return isFinite(video.duration) && video.duration > 0 ? video.duration : (Number(video.dataset.realDuration) || durationHint || 0);
+    }
+    function updateTime() {
+      const dur = currentDur();
+      if (curLabel) curLabel.textContent = fmt(video.currentTime);
+      if (scrub && document.activeElement !== scrub && dur > 0) scrub.value = String(Math.round((video.currentTime / dur) * 1000));
+    }
+    setDuration(durationHint);
+    video.addEventListener('loadedmetadata', () => {
+      setDuration(video.duration);
+      if (startMs > 0 && !unlocked) {
+        try { video.currentTime = Math.min(startMs / 1000, Math.max(0, video.duration - 0.25)); } catch {}
+        unlocked = true;
+      }
+      updateTime();
+    });
+    video.addEventListener('timeupdate', () => {
+      updateTime();
+      const now = Date.now();
+      if (now - saveTimer > 5000) { saveTimer = now; saveProgress(); }
+    });
+    video.addEventListener('play', () => { setPlayIcon(true); if (endCard) endCard.hidden = true; hidePauseFlash(); });
+    video.addEventListener('pause', () => {
+      setPlayIcon(false);
+      saveProgress();
+      // Transient pause indicator: flash the pause glyph, then fade it out. Skip the
+      // flash on natural end (the end card / auto-advance owns that moment) and during
+      // an episode swap (the src change fires a spurious pause while busy).
+      const dur = currentDur();
+      const atEnd = video.ended || (dur > 0 && video.currentTime >= dur - 0.35);
+      if (!atEnd && !watchSwap.isBusy()) flashPause();
+    });
+    // Auto-advance to the next episode on natural playback end (Mikaeel 18 Dec, via
+    // Tariq); see createWatchAutoAdvance for the seek guard and one-advance rule.
+    const watchAutoAdv = createWatchAutoAdvance({
+      root,
+      video,
+      episode,
+      getEpisode: () => episode,
+      nav: (href) => { watchSwap.swap(href, { autoplay: true }); },
+      getNextHref: () => {
+        const n = root.querySelector('a[data-act="next"][href]');
+        return n ? n.getAttribute('href') : '';
+      },
+    });
+    watchAutoAdv.pendingTip();
+    video.addEventListener('ended', () => {
+      setPlayIcon(false);
+      saveProgress();
+      if (watchAutoAdv.handleEnded()) return;
+      if (endCard) endCard.hidden = false;
+    });
+    video.addEventListener('error', () => { flash('This video could not play right now.'); setPlayIcon(false); });
+    function togglePlay() {
+      if (video.paused || video.ended) {
+        if (video.ended) { video.currentTime = 0; if (endCard) endCard.hidden = true; }
+        if (!unlocked) { unlocked = true; video.muted = muted; }
+        const p = video.play();
+        if (p && p.catch) p.catch(() => { setPlayIcon(false); });
+      } else {
+        video.pause();
+      }
+    }
+    if (playBtn) playBtn.addEventListener('click', togglePlay);
+    if (stage) stage.addEventListener('click', (ev) => {
+      if (ev.target.closest('.watchrail') || ev.target.closest('a') || ev.target.closest('button')) return;
+      if (root.classList.contains('uihidden')) { revealUi(); return; }
+      togglePlay();
+    });
+    if (scrub) scrub.addEventListener('input', () => {
+      const dur = currentDur();
+      if (dur > 0) { video.currentTime = (Number(scrub.value) / 1000) * dur; updateTime(); }
+    });
+    if (speedBtn) speedBtn.addEventListener('click', () => {
+      speedIdx = (speedIdx + 1) % speeds.length;
+      video.playbackRate = speeds[speedIdx];
+      speedBtn.textContent = speeds[speedIdx] === 1 ? '1x' : speeds[speedIdx] + 'x';
+    });
+    if (muteBtn) muteBtn.addEventListener('click', () => {
+      muted = !muted;
+      video.muted = muted;
+      muteBtn.textContent = muted ? 'Unmute' : 'Mute';
+      muteBtn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+    });
+    const openSheet = () => {
+      if (!sheet) return;
+      sheet.classList.remove('closing');
+      if (epNote) {
+        const count = sheet.querySelectorAll('#episodeList .epbtn').length;
+        epNote.textContent = episode > 0 ? ('Episode ' + episode + ' · ' + count + ' episodes') : (count + ' episodes');
+      }
+      sheet.hidden = false;
+      if (backdrop) backdrop.hidden = false;
+    };
+    const closeSheet = () => {
+      if (sheet) {
+        sheet.classList.remove('closing');
+        sheet.classList.add('closing');
+        setTimeout(() => { sheet.hidden = true; sheet.classList.remove('closing'); }, 180);
+      }
+      if (backdrop) backdrop.hidden = true;
+    };
+    // In-place episode swap: one player DOM, one <video>, pushState URL, crossfade.
+    const spinEl = document.createElement('div');
+    spinEl.id = 'watchSwapSpin';
+    spinEl.className = 'watchswapspin';
+    spinEl.hidden = true;
+    spinEl.setAttribute('role', 'status');
+    spinEl.setAttribute('aria-label', 'Loading episode');
+    (stage || root).appendChild(spinEl);
+    const watchSwap = createWatchSwap({
+      root,
+      video,
+      stage,
+      getSpinner: () => spinEl,
+      reducedMotion: () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
+      onSwap: (info) => {
+        episode = Number(root.dataset.episode) || 0;
+        startMs = Number(root.dataset.startMs) || 0;
+        durationHint = Number(root.dataset.duration) || 0;
+        caption = root.dataset.caption || '';
+        handle = root.dataset.handle || '';
+        series = root.dataset.series || '';
+        if (startMs > 0) unlocked = false;
+        setDuration(durationHint);
+        updateTime();
+        watchPreload.reset();
+        watchAutoAdv.reset();
+        watchAutoAdv.pendingTip();
+        if (epNote && sheet && !sheet.hidden) epNote.textContent = episode > 0 ? ('Episode ' + episode + ' · ' + sheet.querySelectorAll('#episodeList .epbtn').length + ' episodes') : '';
+        if (info.wasPlaying) {
+          const p = video.play();
+          if (p && p.catch) p.catch(() => { setPlayIcon(false); });
+        }
+      },
+    });
+    window.addEventListener('popstate', () => {
+      watchSwap.swap(location.pathname + location.search, { pop: true });
+    });
+    // Collapsible control rail (Mikaeel 18 Dec, via Soren): the chevron handle collapses
+    // the rail off-screen (tap or iOS-style edge drag) and leaves an edge tab to bring it
+    // back; the collapsed state persists for the session.
+    const railEl = root.querySelector('.watchrail');
+    const railTab = document.getElementById('watchRailTab');
+    const RAIL_KEY = 'toklib:railcollapsed';
+    function setRailCollapsed(c) {
+      if (!railEl) return;
+      railEl.classList.toggle('collapsed', c);
+      if (railTab) railTab.hidden = !c;
+      const handle = railEl.querySelector('.railhandle');
+      if (handle) handle.setAttribute('aria-expanded', String(!c));
+      try { sessionStorage.setItem(RAIL_KEY, c ? '1' : '0'); } catch (e) {}
+    }
+    try { if (sessionStorage.getItem(RAIL_KEY) === '1') setRailCollapsed(true); } catch (e) {}
+    function dragEdge(el, dir, action) {
+      if (!el) return;
+      let sx = 0, moved = false;
+      el.addEventListener('pointerdown', (e) => { sx = e.clientX; moved = false; });
+      el.addEventListener('pointermove', (e) => {
+        if (!moved && dir * (e.clientX - sx) > 28) { moved = true; action(); }
+      });
+      el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); moved = false; } }, true);
+    }
+    dragEdge(railEl && railEl.querySelector('.railhandle'), 1, () => setRailCollapsed(true));
+    dragEdge(railTab, -1, () => setRailCollapsed(false));
+    // Fullscreen hide-all-buttons (Mikaeel 18 Dec, via Soren): hides the rail and bottom
+    // bar and enters fullscreen; tap or hover reveals them again; the rail edge tab stays
+    // as the bring-back affordance.
+    const fsBtn = document.getElementById('watchFullscreen');
+    function setUiHidden(h) { root.classList.toggle('uihidden', h); }
+    function revealUi() { if (root.classList.contains('uihidden')) setUiHidden(false); }
+    if (fsBtn) fsBtn.addEventListener('click', () => {
+      setUiHidden(true);
+      try { const p = root.requestFullscreen && root.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+    });
+    root.addEventListener('pointermove', () => { if (root.classList.contains('uihidden')) revealUi(); });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) revealUi(); });
+    // One delegated click handler for every in-place episode target plus the rail
+    // buttons that used to be bound directly, so swapped-in rail/sheet markup keeps
+    // working without re-binding or duplicating listeners.
+    root.addEventListener('click', (ev) => {
+      const t = ev.target.closest('a[data-act="prev"][href], a[data-act="next"][href], a.epbtn[href^="/watch/"], #endCard a.bigplay[href^="/watch/"]');
+      if (t) {
+        ev.preventDefault();
+        watchSwap.swap(t.getAttribute('href'));
+        return;
+      }
+      const rt = ev.target.closest('[data-act="railtoggle"]');
+      if (rt) {
+        ev.preventDefault();
+        setRailCollapsed(!railEl.classList.contains('collapsed'));
+        return;
+      }
+      const ep = ev.target.closest('button[data-act="episodes"]');
+      if (ep) {
+        openSheet();
+        if (epNote) epNote.textContent = episode > 0 ? ('Episode ' + episode + ' · ' + sheet.querySelectorAll('#episodeList .epbtn').length + ' episodes') : '';
+        return;
+      }
+      const nx = ev.target.closest('button[data-act="next"][data-locked-next]');
+      if (nx) {
+        openSheet();
+        if (epNote) epNote.textContent = 'Episode ' + nx.dataset.lockedNext + ' is paid/locked and skipped.';
+      }
+    });
+    if (endCard) endCard.addEventListener('click', (ev) => {
+      const rp = ev.target.closest('#endReplay');
+      if (!rp) return;
+      video.currentTime = 0;
+      endCard.hidden = true;
+      unlocked = true;
+      video.muted = muted;
+      const p = video.play();
+      if (p && p.catch) p.catch(() => {});
+    });
+    if (closeSheetBtn) closeSheetBtn.addEventListener('click', closeSheet);
+    if (backdrop) backdrop.addEventListener('click', closeSheet);
+    if (sheet) sheet.addEventListener('click', (ev) => {
+      const t = ev.target.closest('a.epbtn[href^="/watch/"]');
+      if (t) {
+        ev.preventDefault();
+        watchSwap.swap(t.getAttribute('href'));
+      }
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && sheet && !sheet.hidden) closeSheet();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { saveProgress(); video.pause(); }
+    });
+    window.addEventListener('pagehide', saveProgress);
+    const watchGestures = createWatchNextGestures({
+      root,
+      getNextControl: () => root.querySelector('[data-act="next"]'),
+      getPrevControl: () => root.querySelector('a[data-act="prev"][href]'),
+      isSheetOpen: () => !!((sheet && !sheet.hidden) || (backdrop && !backdrop.hidden)),
+      isOverlayOpen: () => !!(endCard && !endCard.hidden),
+    });
+    watchGestures.bind();
+
+    const watchPreload = createWatchNextPreload({
+      getNextHref: () => {
+        const n = root.querySelector('a[data-act="next"][href]');
+        return n ? n.getAttribute('href') : '';
+      },
+      getCurrentId: () => root.dataset.id || '',
+      fetchMedia: (u, i) => fetch(u, i),
+      fetchPage: (u, i) => fetch(u, i),
+      newController: () => new AbortController(),
+    });
+    const watchMarks = {};
+    let preloadInfo = null;
+    try { preloadInfo = JSON.parse(sessionStorage.getItem('toklib:preload') || 'null'); } catch (e) {}
+    if (preloadInfo && preloadInfo.id === (root.dataset.id || '')) {
+      try { sessionStorage.removeItem('toklib:preload'); } catch (e) {}
+      video.addEventListener('loadeddata', () => { watchMarks.since_preload_ms = Date.now() - Number(preloadInfo.at || Date.now()); }, { once: true });
+    }
+    video.addEventListener('loadeddata', () => { watchMarks.loadeddata = performance.now(); });
+    video.addEventListener('playing', () => { watchMarks.playing = performance.now(); });
+    video.addEventListener('timeupdate', () => {
+      if (video.duration > 0 && isFinite(video.duration)) watchPreload.maybeStart(video.currentTime / video.duration);
+    });
+    window.addEventListener('pagehide', () => watchPreload.abort('pagehide'), { once: true });
+    window.__toklibWatchPerf = () => {
+      const nav = performance.getEntriesByType('navigation')[0];
+      return Object.assign(watchPreload.state(), {
+        marks: Object.assign({}, watchMarks),
+        nav_ttfb_ms: nav ? nav.responseStart - nav.requestStart : null,
+      });
+    };
+    try {
+      unlocked = true;
+      video.muted = muted;
+      const p = video.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch {}
+    updateTime();
+  }
+
+  // Instant-style page prefetch on hover/touch/focus. Disabled with ?noprefetch=1 for the bench
+  // and automatically skipped on save-data / 2g inside the scheduler.
+  if (!/[?&]noprefetch=1/.test(location.search)) {
+    const linkPrefetch = createLinkPrefetch({});
+    linkPrefetch.bind(document);
+    window.__toklibPrefetch = linkPrefetch;
+    window.addEventListener('pagehide', () => linkPrefetch.stop(), { once: true });
+  }
+
+  const watchRootEl = document.getElementById('watchRoot');
+  if (watchRootEl) initWatch(watchRootEl);
+})();

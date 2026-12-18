@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* TokLib drama hub theme, adapted from SnapReels' dark Tailwind tokens. */
+@layer base {
+  :root {
+    --background: 300 18% 4%;
+    --foreground: 330 20% 97%;
+    --card: 300 18% 7%;
+    --card-foreground: 330 20% 97%;
+    --popover: 300 18% 5%;
+    --popover-foreground: 330 20% 97%;
+    --primary: 350 98% 58%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 300 7% 15%;
+    --secondary-foreground: 330 20% 97%;
+    --muted: 300 7% 15%;
+    --muted-foreground: 320 8% 64%;
+    --accent: 174 82% 40%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 63% 36%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 300 9% 17%;
+    --input: 300 9% 17%;
+    --ring: 350 98% 58%;
+    --radius: 0.75rem;
+  }
+
+  * { @apply border-border; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-background text-foreground font-body antialiased; min-height: 100dvh; }
+  a { color: inherit; }
+  button, input { font: inherit; color: inherit; }
+}
+
+@layer utilities {
+  .hide-scrollbar { scrollbar-width: none; }
+  .hide-scrollbar::-webkit-scrollbar { display: none; }
+  .text-shadow { text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5); }
+  .text-shadow-lg { text-shadow: 0 8px 28px rgba(0, 0, 0, 0.75); }
+  .snap-row { scroll-snap-type: x mandatory; }
+  .snap-item { scroll-snap-align: start; }
+  .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom) + 1rem); }
+  .hero-fade { background: linear-gradient(180deg, rgba(9, 7, 9, 0.1) 0%, rgba(9, 7, 9, 0.55) 55%, hsl(var(--background)) 100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.001ms !important;
+  }
+}

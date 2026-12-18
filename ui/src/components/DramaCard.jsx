@@ -1,0 +1,37 @@
+import React from 'react';
+import { coverPlaceholderClass, cx, labelsOf } from '../lib.js';
+
+// Plain anchor card (no JS click handler, no overlay) so a tap always navigates, with or without JS.
+export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
+  const badges = labelsOf(item);
+  return (
+    <a
+      href={item.href || '/drama/' + item.id}
+      data-drama-id={item.id}
+      className={cx('group flex min-w-0 flex-col gap-1.5 no-underline text-foreground', compact ? 'w-[8.4rem] flex-none snap-item' : 'w-full')}
+    >
+      <span
+        className={cx(
+          'relative block overflow-hidden rounded-xl border border-white/[.07] bg-gradient-to-br',
+          compact ? 'aspect-[3/4]' : 'aspect-[3/4]',
+          item.cover ? 'bg-card' : coverPlaceholderClass(index)
+        )}
+      >
+        {item.cover ? <img src={item.cover} alt="" loading={index < 6 ? 'eager' : 'lazy'} className="h-full w-full object-cover" /> : <span aria-hidden="true" className="absolute inset-0 grid place-items-center text-2xl text-white/50">▶</span>}
+        {rank > 0 ? (
+          <span className="absolute left-1.5 top-1.5 grid h-6 min-w-6 place-items-center rounded-md bg-black/70 px-1 text-[.72rem] font-black text-white backdrop-blur" aria-label={'Rank ' + rank}>{rank}</span>
+        ) : null}
+        {badges.length > 0 ? (
+          <span className="absolute inset-x-1.5 bottom-1.5 flex flex-wrap gap-1">
+            {badges.map(([text, cls]) => <span key={text} className={cx('rounded-full px-1.5 py-px text-[.56rem] font-extrabold tracking-wide', cls)}>{text}</span>)}
+          </span>
+        ) : null}
+      </span>
+      <strong className="line-clamp-2 text-[.82rem] font-semibold leading-tight">{item.title}</strong>
+      <span className="flex flex-wrap items-center gap-1 text-[.68rem] text-muted-foreground">
+        {item.ep_label ? <span>{item.ep_label}</span> : null}
+        {item.views_label ? <><span aria-hidden="true">·</span><span>{item.views_label}</span></> : null}
+      </span>
+    </a>
+  );
+}

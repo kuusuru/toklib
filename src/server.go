@@ -1,0 +1,698 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html/template"
+	"io"
+	"log"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Server struct {
+	svc *Service
+	up  *Upstream
+	st  *Store
+	tpl *template.Template
+	mux *http.ServeMux
+}
+
+type IndexView struct {
+	Title string
+	Error string
+}
+
+type SlideView struct {
+	Video      Video
+	Index      int
+	PartLabel  string
+	PartNumber int
+	SeriesID   string
+	DramaHref  string
+	DramaLabel string
+}
+
+type FeedView struct {
+	Title       string
+	Kind        string
+	Items       []SlideView
+	Series      *DramaSeries
+	SwitchHref  string
+	SwitchLabel string
+	Note        string
+	Error       string
+	StartMs     int64
+	More        string
+	LoginBadge  string
+	LoginClass  string
+}
+
+type LoginView struct {
+	Title         string
+	Enabled       bool
+	Active        bool
+	StateLabel    string
+	LoginBadge    string
+	PasswordSaved bool
+}
+
+var (
+	reSeriesID = regexp.MustCompile(`^s_[a-f0-9]{10}$`)
+)
+
+func NewServer(_ *Config, svc *Service, st *Store) (*Server, error) {
+	tpl, err := loadTemplates()
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{svc: svc, up: svc.up, st: st, tpl: tpl, mux: http.NewServeMux()}
+	s.routes()
+	return s, nil
+}
+
+func (s *Server) Handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", cspHeader)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		s.mux.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) routes() {
+	f := s.mux.HandleFunc
+	f("GET /{$}", s.handleDramaHome)
+	f("GET /for-you", s.handleHome)
+	f("GET /api/home", s.handleHomeJSON)
+	f("GET /api/catalog", s.handleCatalogAPI)
+	f("GET /api/catalog/search", s.handleCatalogSearchAPI)
+	f("POST /api/catalog/sync", s.handleCatalogSyncAPI)
+	f("GET /api/cache/stats", s.handleCacheStats)
+	f("POST /api/cache/purge", s.handleCachePurge)
+	f("GET /discover", s.handleDiscoverPage)
+	f("GET /drama/{id}", s.handleDramaPage)
+	f("GET /watch/{id}", s.handleWatchPage)
+	f("GET /mylist", s.handleMyListPage)
+	f("GET /resolve", s.handleResolvePage)
+	f("GET /series/{id}", s.handleSeriesPage)
+	f("GET /api/feed", s.handleAPIFeed)
+	f("GET /api/prefetch/{id}", s.handleAPIPrefetch)
+	f("GET /api/video/{id}", s.handleAPIVideo)
+	f("GET /api/episodes/{id}", s.handleAPIEpisodes)
+	f("GET /login", s.handleLoginPage)
+	f("GET /login/qr.png", s.handleLoginQR)
+	f("GET /api/login/status", s.handleAPILoginStatus)
+	f("POST /api/login/password", s.handleAPIPasswordLogin)
+	f("GET /api/library", s.handleAPILibrary)
+	f("POST /api/progress", s.handlePostProgress)
+	f("POST /api/bookmark", s.handlePostBookmark)
+	f("GET /s/{kind}/{id}", s.handleMedia)
+	f("HEAD /s/{kind}/{id}", s.handleMedia)
+	f("GET /static/{name}", s.handleStatic)
+	f("GET /static/hub/{name}", s.handleHubStatic)
+	f("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
+		s.serveEmbedded(w, r, "manifest.webmanifest", "application/manifest+json")
+	})
+	f("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
+		s.serveEmbedded(w, r, "sw.js", "text/javascript; charset=utf-8")
+	})
+	f("GET /icons/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if n := r.PathValue("name"); n == "icon-192.png" || n == "icon-512.png" || n == "icon-maskable-512.png" || n == "apple-touch-icon.png" {
+			s.serveEmbedded(w, r, "icons/"+n, "image/png")
+			return
+		}
+		http.NotFound(w, r)
+	})
+}
+
+func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
+	types := map[string]string{"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8"}
+	if ct, ok := types[r.PathValue("name")]; ok {
+		s.serveEmbedded(w, r, r.PathValue("name"), ct)
+		return
+	}
+	http.NotFound(w, r)
+}
+
+func (s *Server) render(w http.ResponseWriter, name string, data any, status int) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	w.WriteHeader(status)
+	if err := s.tpl.ExecuteTemplate(w, name, data); err != nil {
+		log.Printf("template %s: %v", name, err)
+	}
+}
+
+func friendlyError(err error) string {
+	switch {
+	case errors.Is(err, ErrBadInput):
+		return "That does not look like a TikTok link, @handle or video ID."
+	case errors.Is(err, ErrNotFound):
+		return "Nothing was found for that link."
+	case errors.Is(err, ErrSoftBlocked):
+		return "TikTok is challenging requests from this server right now. Add an UPSTREAM_PROXY or wait a moment and try again."
+	case errors.Is(err, ErrNoItems):
+		return "TikTok did not return a playable video for that link. It may need a TikTok login, or be private, removed or region-limited."
+	}
+	return "Could not load that right now. Check the link or try again shortly."
+}
+
+func viewFromResult(res *ResolveResult, startMs int64) FeedView {
+	v := FeedView{Kind: res.Kind, Note: CleanText(res.Note, 200), StartMs: startMs, Title: "TokLib"}
+	add := func(vid Video, i int, label string, part int, sid string) {
+		v.Items = append(v.Items, SlideView{Video: vid, Index: i, PartLabel: CleanText(label, 24), PartNumber: part, SeriesID: sid})
+	}
+	switch {
+	case res.Kind == "video" && res.Video != nil:
+		v.Title = CleanText(res.Video.Creator.Nickname, 40)
+		sid, label, part := "", "", 0
+		if res.Video.DramaID != "" && res.Video.EpisodeNumber > 0 {
+			sid, part, label = dramaSeriesID(res.Video.DramaID), res.Video.EpisodeNumber, "Episode "+strconv.Itoa(res.Video.EpisodeNumber)
+		}
+		add(*res.Video, 0, label, part, sid)
+	case res.Kind == "creator":
+		v.Title = "Creator"
+		if res.Creator != nil {
+			if v.Title = CleanText(res.Creator.Nickname, 40); v.Title == "" {
+				v.Title = "@" + res.Creator.Handle
+			}
+		}
+		link := map[string]*DramaSeries{}
+		for i := range res.SeriesList {
+			ds := &res.SeriesList[i]
+			for _, p := range ds.Parts {
+				if _, exists := link[p.Video.ID]; !exists {
+					link[p.Video.ID] = ds
+				}
+			}
+		}
+		for i, vid := range res.Videos {
+			add(vid, i, "", 0, "")
+			if ds, ok := link[vid.ID]; ok {
+				v.Items[len(v.Items)-1].DramaHref = "/series/" + ds.ID
+				v.Items[len(v.Items)-1].DramaLabel = "Watch Full Drama"
+			}
+		}
+		if len(res.SeriesList) > 0 {
+			ds := res.SeriesList[0]
+			for _, cand := range res.SeriesList {
+				if len(cand.Parts) > len(ds.Parts) {
+					ds = cand
+				}
+			}
+			v.SwitchHref, v.SwitchLabel = "/series/"+ds.ID, fmt.Sprintf("Drama queue (%d parts)", len(ds.Parts))
+		}
+	case res.Kind == "series" && res.Series != nil:
+		ds := res.Series
+		v.Series = ds
+		if v.Title = CleanText(ds.Title, 40); v.Title == "" {
+			v.Title = "Drama"
+		}
+		for i, p := range ds.Parts {
+			add(p.Video, i, p.Label, p.Number, ds.ID)
+		}
+		if h, ok := ValidHandle(ds.Handle); ok {
+			v.SwitchHref, v.SwitchLabel = "/resolve?url=%40"+h, "Creator feed"
+		}
+	}
+	return v
+}
+
+func queryInput(r *http.Request) string {
+	if q := strings.TrimSpace(r.URL.Query().Get("url")); q != "" {
+		return q
+	}
+	return strings.TrimSpace(r.URL.Query().Get("q"))
+}
+
+func parseStartMs(r *http.Request) int64 {
+	n, err := strconv.ParseInt(r.URL.Query().Get("t"), 10, 64)
+	if err != nil || n < 0 || n > 86_400_000 {
+		return 0
+	}
+	return n
+}
+
+func (s *Server) renderFeedError(w http.ResponseWriter, msg string, status int) {
+	s.render(w, "feed", FeedView{Title: "TokLib", Kind: "error", Error: msg}, status)
+}
+
+func friendlyFeedError(err error) string {
+	if errors.Is(err, ErrNoCollector) {
+		return "The live feed needs the browser collector on this server. Paste a link or @handle below."
+	}
+	return "Could not load the feed right now. Try again in a moment, or paste a link or @handle below."
+}
+
+func feedSlides(videos []Video, startMs int64) FeedView {
+	v := FeedView{Title: "Feed", Kind: "home", More: "1", StartMs: startMs}
+	for i, vid := range videos {
+		v.Items = append(v.Items, SlideView{Video: vid, Index: i})
+	}
+	return v
+}
+
+func (s *Server) loginBadge() (label, cls string) {
+	if s.svc.up == nil || !s.svc.up.LoginEnabled() {
+		return "", ""
+	}
+	switch s.svc.up.LoginState() {
+	case loginActive:
+		return "Signed in", ""
+	case loginExpired:
+		return "Session expired — sign in again", "warn"
+	case loginAwaiting:
+		return "Scan QR to sign in", ""
+	}
+	return "Sign in", ""
+}
+
+func (s *Server) withLogin(v FeedView) FeedView {
+	v.LoginBadge, v.LoginClass = s.loginBadge()
+	return v
+}
+
+func loginStateLabel(st string) string {
+	switch st {
+	case loginActive:
+		return "Signed in"
+	case loginExpired:
+		return "Session expired — sign in again"
+	case loginAwaiting:
+		return "Waiting for scan"
+	}
+	return "Not signed in"
+}
+
+func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
+	st := loginAnonymous
+	enabled := s.svc.up != nil && s.svc.up.LoginEnabled()
+	if s.svc.up != nil {
+		st = s.svc.up.LoginState()
+	}
+	// The page polls /api/login/status itself; never queue the page render behind the collector.
+	label, _ := s.loginBadge()
+	saved := s.svc.up != nil && s.svc.up.PasswordLoginSaved()
+	s.render(w, "login", LoginView{Title: "Sign in", Enabled: enabled, Active: st == loginActive, StateLabel: loginStateLabel(st), LoginBadge: label, PasswordSaved: saved}, http.StatusOK)
+}
+
+func (s *Server) handleLoginQR(w http.ResponseWriter, r *http.Request) {
+	if s.svc.up == nil || !s.svc.up.LoginEnabled() {
+		http.Error(w, "sign-in is not enabled on this server", http.StatusNotFound)
+		return
+	}
+	if s.svc.up.LoginState() == loginActive {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+	defer cancel()
+	png, err := s.svc.up.BeginLoginQR(ctx)
+	if err != nil {
+		log.Printf("login qr: %v", err)
+		http.Error(w, "could not load a TikTok login QR code right now", http.StatusBadGateway)
+		return
+	}
+	if len(png) == 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(png)
+}
+
+func (s *Server) handleAPILoginStatus(w http.ResponseWriter, r *http.Request) {
+	enabled := s.svc.up != nil && s.svc.up.LoginEnabled()
+	st := loginAnonymous
+	notice := ""
+	if s.svc.up != nil {
+		st = s.svc.up.LoginState()
+	}
+	if enabled && st == loginAwaiting {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		_, _ = s.svc.up.CheckLoginStatus(ctx)
+		cancel()
+		st = s.svc.up.LoginState()
+	}
+	if s.svc.up != nil && st != loginActive {
+		notice = s.svc.up.LoginNotice()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": enabled, "state": st, "label": loginStateLabel(st), "notice": notice})
+}
+
+// handleAPIPasswordLogin signs in to TikTok's web login inside the persistent collector profile.
+// The request may carry username/password once from the login form, or rely on the server-side
+// saved login; nothing is logged except the step and resulting state. Optional code submits a
+// TikTok email verification code on the open verification page.
+func (s *Server) handleAPIPasswordLogin(w http.ResponseWriter, r *http.Request) {
+	if s.svc.up == nil || !s.svc.up.LoginEnabled() {
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "step": "error", "message": "Sign-in is not enabled on this server."})
+		return
+	}
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+		Code     string `json:"code"`
+		Reset    bool   `json:"reset"`
+		Newpass  string `json:"newpass"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "step": "error", "message": "Enter the TikTok username and password."})
+		return
+	}
+	if len(body.Username) > 200 || len(body.Password) > 300 || len(body.Code) > 20 || len(body.Newpass) > 300 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "step": "error", "message": "Those sign-in details are too long."})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
+	defer cancel()
+	var res PasswordLoginResult
+	var err error
+	if body.Reset {
+		res, err = s.svc.up.ResetLogin(ctx, strings.TrimSpace(body.Code), body.Newpass)
+	} else {
+		res, err = s.svc.up.PasswordLogin(ctx, strings.TrimSpace(body.Username), body.Password, strings.TrimSpace(body.Code))
+	}
+	if err != nil {
+		log.Printf("login password: worker unavailable: %v", err)
+		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "step": "error", "state": s.svc.up.LoginState(), "message": "Could not reach TikTok sign-in right now. Try again or use the QR code."})
+		return
+	}
+	st := s.svc.up.LoginState()
+	log.Printf("login password: ok=%v logged_in=%v step=%q state=%s", res.OK, res.LoggedIn, res.Step, st)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        res.OK || res.LoggedIn,
+		"logged_in": res.LoggedIn,
+		"state":     st,
+		"step":      res.Step,
+		"message":   res.Message,
+		"label":     loginStateLabel(st),
+	})
+}
+
+// handleHome renders the ad-filtered For You feed as the home screen. If the collector is
+// missing or fails, it falls back to the paste page instead of an empty feed.
+func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
+	videos, err := s.svc.HomeFeed(r.Context(), false, nil)
+	if err != nil {
+		log.Printf("home feed: %v", err)
+		s.render(w, "index", IndexView{Title: "Home", Error: friendlyFeedError(err)}, http.StatusOK)
+		return
+	}
+	if len(videos) == 0 {
+		s.render(w, "index", IndexView{Title: "Home", Error: "No feed videos came back just now. Try again, or paste a link or @handle below."}, http.StatusOK)
+		return
+	}
+	s.render(w, "feed", s.withLogin(feedSlides(videos, parseStartMs(r))), http.StatusOK)
+}
+
+type feedAPIItem struct {
+	ID      string `json:"id"`
+	Play    string `json:"play"`
+	Cover   string `json:"cover"`
+	Handle  string `json:"handle"`
+	Nick    string `json:"nick"`
+	Caption string `json:"caption"`
+}
+
+// handleAPIFeed returns one fresh ad-filtered batch for infinite scroll; exclude is a
+// comma-separated list of video IDs already on the client.
+func (s *Server) handleAPIFeed(w http.ResponseWriter, r *http.Request) {
+	exclude := map[string]bool{}
+	for i, part := range strings.Split(r.URL.Query().Get("exclude"), ",") {
+		if i >= 300 {
+			break
+		}
+		if id, ok := CanonicalVideoID(part); ok {
+			exclude[id] = true
+		}
+	}
+	videos, err := s.svc.HomeFeed(r.Context(), true, exclude)
+	if err != nil {
+		log.Printf("api feed: %v", err)
+		writeJSONError(w, err)
+		return
+	}
+	items := make([]feedAPIItem, 0, len(videos))
+	for _, v := range videos {
+		items = append(items, feedAPIItem{ID: v.ID, Play: v.Play, Cover: v.Cover, Handle: v.Creator.Handle, Nick: CleanText(v.Creator.Nickname, 40), Caption: v.Caption})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleResolvePage(w http.ResponseWriter, r *http.Request) {
+	q := queryInput(r)
+	if q == "" {
+		s.render(w, "index", IndexView{Title: "Home", Error: "Paste a TikTok link or @handle."}, http.StatusOK)
+		return
+	}
+	res, err := s.svc.ResolveInput(r.Context(), q)
+	if err != nil {
+		log.Printf("resolve page error: %v", err)
+		s.renderFeedError(w, friendlyError(err), http.StatusOK)
+		return
+	}
+	if res.Kind == "video" && res.Video != nil {
+		if id, ok := CanonicalVideoID(res.Video.ID); ok {
+			target := "/watch/" + id
+			if start := parseStartMs(r); start > 0 {
+				target += "?t=" + strconv.FormatInt(start, 10)
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		}
+	}
+	s.render(w, "feed", s.withLogin(viewFromResult(res, parseStartMs(r))), http.StatusOK)
+}
+
+func (s *Server) handleSeriesPage(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !reSeriesID.MatchString(id) {
+		s.renderFeedError(w, "Nothing was found for that drama.", http.StatusNotFound)
+		return
+	}
+	ds, err := s.svc.ResolveSeries(r.Context(), id)
+	if err != nil {
+		s.renderFeedError(w, "Nothing was found for that drama.", http.StatusNotFound)
+		return
+	}
+	if r.URL.Query().Get("earlier") == "1" && ds.NeedsEarlier {
+		if deep, derr := s.svc.DeepenSeries(r.Context(), id); derr == nil && deep != nil && len(deep.Parts) >= len(ds.Parts) {
+			ds = deep
+		} else if derr != nil {
+			log.Printf("deepen series %s: %v", id, derr)
+		}
+	}
+	s.render(w, "feed", s.withLogin(viewFromResult(&ResolveResult{Kind: "series", Series: ds}, parseStartMs(r))), http.StatusOK)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeJSONError(w http.ResponseWriter, err error) {
+	status := http.StatusBadGateway
+	if errors.Is(err, ErrBadInput) {
+		status = http.StatusBadRequest
+	} else if errors.Is(err, ErrNotFound) {
+		status = http.StatusNotFound
+	}
+	writeJSON(w, status, map[string]string{"error": friendlyError(err)})
+}
+
+// handleAPIPrefetch fills the bounded RAM prebuffer for an upcoming video (async by default;
+// ?sync=1 waits for the fill, used by tests and warm-up checks).
+func (s *Server) handleAPIPrefetch(w http.ResponseWriter, r *http.Request) {
+	id, ok := CanonicalVideoID(r.PathValue("id"))
+	if !ok {
+		writeJSONError(w, ErrBadInput)
+		return
+	}
+	if s.svc.pre != nil {
+		if e, hit := s.svc.pre.Get(id); hit {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "bytes": len(e.data), "total": e.total, "cached": true})
+			return
+		}
+	}
+	if r.URL.Query().Get("sync") == "1" {
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		defer cancel()
+		if err := s.svc.PrefetchVideo(ctx, id); err != nil {
+			writeJSONError(w, err)
+			return
+		}
+		if e, hit := s.svc.pre.Get(id); hit {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "bytes": len(e.data), "total": e.total, "cached": true})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer cancel()
+		_ = s.svc.PrefetchVideo(ctx, id)
+	}()
+	writeJSON(w, http.StatusAccepted, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleAPIVideo(w http.ResponseWriter, r *http.Request) {
+	v, err := s.svc.ResolveVideo(r.Context(), r.PathValue("id"), r.URL.Query().Get("force") == "1")
+	if err != nil {
+		writeJSONError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"video": v})
+}
+
+func episodeFriendlyError(err error) string {
+	switch {
+	case errors.Is(err, ErrNotDrama):
+		return "This video is not part of a drama series."
+	case errors.Is(err, ErrLoginUnavailable):
+		return "Episode lists need the browser collector on this server."
+	case errors.Is(err, ErrNotLoggedIn), errors.Is(err, ErrSessionExpired):
+		return "Sign in to TikTok to load the episode list."
+	default:
+		return "Could not load the episode list right now. Try again."
+	}
+}
+
+func (s *Server) handleAPIEpisodes(w http.ResponseWriter, r *http.Request) {
+	id, ok := CanonicalVideoID(r.PathValue("id"))
+	if !ok {
+		writeJSONError(w, ErrBadInput)
+		return
+	}
+	force := r.URL.Query().Get("refresh") == "1"
+	ds, err := s.svc.DramaSeriesForVideo(r.Context(), id, force)
+	if err != nil {
+		log.Printf("api episodes %s: %v", id, err)
+		status := http.StatusBadGateway
+		switch {
+		case errors.Is(err, ErrNotDrama):
+			status = http.StatusNotFound
+		case errors.Is(err, ErrBadInput):
+			status = http.StatusBadRequest
+		case errors.Is(err, ErrLoginUnavailable), errors.Is(err, ErrNotLoggedIn), errors.Is(err, ErrSessionExpired):
+			status = http.StatusServiceUnavailable
+		}
+		writeJSON(w, status, map[string]any{"ok": false, "error": episodeFriendlyError(err)})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "series": ds})
+}
+
+func (s *Server) handleAPILibrary(w http.ResponseWriter, r *http.Request) {
+	prog, err := s.st.ProgressList(20)
+	marks, merr := s.st.BookmarkList()
+	if err != nil || merr != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "library unavailable"})
+		return
+	}
+	if prog == nil {
+		prog = []Progress{}
+	}
+	if marks == nil {
+		marks = []Bookmark{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"continue": prog, "bookmarks": marks})
+}
+
+func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {
+	var p Progress
+	if json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&p) != nil {
+		writeJSONError(w, ErrBadInput)
+		return
+	}
+	id, ok := CanonicalVideoID(p.VideoID)
+	if !ok {
+		writeJSONError(w, ErrBadInput)
+		return
+	}
+	p.VideoID, p.Caption, p.Cover = id, CleanText(p.Caption, 200), LocalCoverRoute(id)
+	p.PositionMs = max(p.PositionMs, 0)
+	if p.DurationMs < 0 || p.DurationMs > 86_400_000 {
+		p.DurationMs = 0
+	}
+	if h, ok := ValidHandle(p.Handle); ok {
+		p.Handle = h
+	} else {
+		p.Handle = ""
+	}
+	if !reSeriesID.MatchString(p.SeriesID) {
+		p.SeriesID = ""
+	}
+	if p.Part < 0 || p.Part > 9999 {
+		p.Part = 0
+	}
+	if err := s.st.ProgressPut(p); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not save progress"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) handlePostBookmark(w http.ResponseWriter, r *http.Request) {
+	var b Bookmark
+	if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&b) != nil {
+		writeJSONError(w, ErrBadInput)
+		return
+	}
+	b.Label, b.Subtitle = CleanText(b.Label, 80), CleanText(b.Subtitle, 120)
+	switch b.Kind {
+	case "creator":
+		h, ok := ValidHandle(b.Key)
+		if !ok {
+			writeJSONError(w, ErrBadInput)
+			return
+		}
+		b.Key = h
+		if b.Label == "" {
+			b.Label = "@" + h
+		}
+	case "series":
+		if !reSeriesID.MatchString(b.Key) {
+			writeJSONError(w, ErrBadInput)
+			return
+		}
+		if b.Label == "" {
+			b.Label = "Drama"
+		}
+	case "drama":
+		id, ok := CanonicalVideoID(b.Key)
+		if !ok {
+			writeJSONError(w, ErrBadInput)
+			return
+		}
+		b.Key = id
+		if b.Label == "" {
+			b.Label = "Drama"
+		}
+	default:
+		writeJSONError(w, ErrBadInput)
+		return
+	}
+	added, err := s.st.BookmarkToggle(b)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not update bookmark"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"added": added})
+}

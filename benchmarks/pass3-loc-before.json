@@ -1,0 +1,128 @@
+{
+  "root": "/var/lib/openbot/OpenBot/Shared/projects/toklib/src",
+  "prod_go": {
+    "browser.go": {
+      "code": 397,
+      "comment": 4,
+      "blank": 30
+    },
+    "config.go": {
+      "code": 113,
+      "comment": 2,
+      "blank": 10
+    },
+    "drama.go": {
+      "code": 273,
+      "comment": 3,
+      "blank": 16
+    },
+    "extract.go": {
+      "code": 371,
+      "comment": 6,
+      "blank": 25
+    },
+    "login.go": {
+      "code": 169,
+      "comment": 7,
+      "blank": 16
+    },
+    "main.go": {
+      "code": 47,
+      "comment": 0,
+      "blank": 2
+    },
+    "media.go": {
+      "code": 108,
+      "comment": 1,
+      "blank": 4
+    },
+    "model.go": {
+      "code": 151,
+      "comment": 4,
+      "blank": 20
+    },
+    "prebuf.go": {
+      "code": 201,
+      "comment": 6,
+      "blank": 12
+    },
+    "range.go": {
+      "code": 92,
+      "comment": 4,
+      "blank": 6
+    },
+    "server.go": {
+      "code": 521,
+      "comment": 6,
+      "blank": 37
+    },
+    "service.go": {
+      "code": 525,
+      "comment": 17,
+      "blank": 27
+    },
+    "singleflight.go": {
+      "code": 40,
+      "comment": 1,
+      "blank": 5
+    },
+    "softblock.go": {
+      "code": 43,
+      "comment": 1,
+      "blank": 5
+    },
+    "store.go": {
+      "code": 125,
+      "comment": 1,
+      "blank": 14
+    },
+    "upstream.go": {
+      "code": 426,
+      "comment": 11,
+      "blank": 27
+    },
+    "web.go": {
+      "code": 32,
+      "comment": 1,
+      "blank": 5
+    }
+  },
+  "tests_go": {
+    "browser_test.go": {
+      "code": 172,
+      "comment": 5,
+      "blank": 10
+    },
+    "e2e_test.go": {
+      "code": 609,
+      "comment": 17,
+      "blank": 29
+    },
+    "pass3_test.go": {
+      "code": 395,
+      "comment": 11,
+      "blank": 11
+    },
+    "property_test.go": {
+      "code": 482,
+      "comment": 4,
+      "blank": 17
+    }
+  },
+  "web": {
+    "app.css": {
+      "bytes": 7275
+    },
+    "app.js": {
+      "bytes": 17079
+    },
+    "manifest.webmanifest": {
+      "bytes": 576
+    },
+    "sw.js": {
+      "bytes": 1283
+    }
+  },
+  "prod_code_total": 3634,
+  "test_code_total": 1658
+}
