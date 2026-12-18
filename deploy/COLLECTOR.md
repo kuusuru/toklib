@@ -885,3 +885,33 @@ gestures 10/10; gofmt/vet clean.
 Artifacts: `bin/toklib-linux-arm64` sha256 `5accc739b07da023b8cfdf02a4e81f13df02f09bafed2b6c0ca302d0c24dd686`,
 `bin/toklib-linux-amd64` sha256 `d1ba499d51ba11712f2dda7e83777f2f11ace10db60c6e6aae167dc10fa8343e`,
 shell/cache version `toklib-shell-v4-e62903a7a075`; hub js `508243a406ed`, css `5419974a49dc`.
+
+## 24. Publish-time dates + quality tier (18 Dec 2026, Kael)
+
+On top of `343bada`/`806c169`.
+
+- **Publish time.** A drama's date now uses TikTok's own publish time, learned from the
+  earliest episode `create_time` and stored as `drama_catalog.release_at` (`learnSeriesRelease`
+  on every series cache). Hub cards and the drama hero show "Released <date>"; first seen is
+  only a labelled fallback ("First seen <date>"). New dramas orders by
+  `CASE WHEN release_at>0 THEN release_at ELSE first_seen END DESC`.
+- **Quality tier.** `src/quality.go`: metadata score from source resolution, likes-per-view
+  and episode count, plus sampled-frame visual score (ffmpeg frames, Laplacian variance and
+  exposure) and a voice-style heuristic (pitch stability: TTS is machine-flat, voiceover
+  drifts). One signal alone can never rate high. The hub shows an HQ badge and a High quality
+  filter; the tier is computed per card from metadata and any cached series, no media fetch.
+- TikTok's WAF blocks unsigned page fetches, so calibration against
+  `vt.tiktok.com/ZSGxp97Ad` (resolves to @oceandrama_id_01 video 7719654364373159175) is
+  pending the signed-in collector session; the thresholds are unit-tested.
+
+Proof: full Go suite PASS (32.6 s) incl. `TestLearnSeriesRelease`, `TestHomeDramaDateLabel`,
+`TestCatalogNewNewestFirst` (publish time beats first seen), `TestScoreQualityTiers`,
+`TestVisualScoreSharpBeatsFlat`, `TestVoiceStyleHeuristic`, `TestSampleQualityOnRealFiles`
+(ffmpeg-generated sharp/blurred/tone clips); hub browser test at 1280x800 and 390x844 all
+checks pass (Continue title + Ep 80, no @handle, no duplicate EP line, Released label,
+first-seen fallback, newest first, HQ badge, High quality filter keeps only HQ); shortcuts
+8/8, gestures 10/10; gofmt/vet clean.
+
+Artifacts: `bin/toklib-linux-arm64` sha256 `f10ec36374874488fc46eeacbe1c91bae1f25ea6d3e0f5d8de90db5669166f34`,
+`bin/toklib-linux-amd64` sha256 `1afc893e5c17881cf806e9d2947426df868b7ff936fc425673b28742004ddb66`,
+shell/cache version `toklib-shell-v4-9f47f9638818`; hub js `cf9718fed507`, css `3a24fcc6d6d9`.

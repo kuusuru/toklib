@@ -46,6 +46,7 @@ func OpenStore(path string) (*Store, error) {
 	}
 	// Forward migration for stores created before per-row browser cookies were persisted.
 	_, _ = db.Exec(`ALTER TABLE media ADD COLUMN cookie TEXT NOT NULL DEFAULT ''`)
+	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN release_at INTEGER NOT NULL DEFAULT 0`)
 	return &Store{db: db}, nil
 }
 

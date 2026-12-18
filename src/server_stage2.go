@@ -428,9 +428,14 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	if d.NumVideos > 0 {
 		v.EPLabel = strconv.Itoa(d.NumVideos) + " EP"
 	}
-	// The scrape carries no release date, so the honest date is first-seen, labelled as such.
-	if row, ok, _ := s.st.CatalogGet(id); ok && row.FirstSeen > 0 {
-		v.FirstSeenLabel = "First seen " + time.Unix(row.FirstSeen, 0).UTC().Format("2 Jan 2006")
+	// TikTok's publish time when known, else first-seen, always labelled for what it is.
+	if row, ok, _ := s.st.CatalogGet(id); ok {
+		switch {
+		case row.ReleaseAt > 0:
+			v.FirstSeenLabel = "Released " + time.Unix(row.ReleaseAt, 0).UTC().Format("2 Jan 2006")
+		case row.FirstSeen > 0:
+			v.FirstSeenLabel = "First seen " + time.Unix(row.FirstSeen, 0).UTC().Format("2 Jan 2006")
+		}
 	}
 	v.ShowMore = len([]rune(d.Description)) > 180
 	v.Saved = s.dramaSaved(id)

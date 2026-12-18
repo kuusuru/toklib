@@ -561,9 +561,13 @@ func (s *Service) DramaSeriesByID(ctx context.Context, dramaID string, meta *Dra
 		meta = m
 	}
 	title, handle, total := meta.Title, meta.Author.Handle, meta.NumVideos
-	return cached(s, "series:"+sid, force, func() (*DramaSeries, error) {
+	ds, err := cached(s, "series:"+sid, force, func() (*DramaSeries, error) {
 		return s.fetchDramaSeriesMeta(id, title, handle, total)
 	})
+	if err == nil {
+		s.learnSeriesRelease(ds)
+	}
+	return ds, err
 }
 
 // isDramaFacingError reports whether a discovery error should prompt sign-in.

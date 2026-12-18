@@ -18,6 +18,9 @@ export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
         )}
       >
         {item.cover ? <img src={item.cover} alt="" loading={index < 6 ? 'eager' : 'lazy'} className="h-full w-full object-cover" /> : <span aria-hidden="true" className="absolute inset-0 grid place-items-center text-2xl text-white/50">▶</span>}
+        {item.quality === 'high' ? (
+          <span className="absolute right-1.5 top-1.5 rounded-full bg-emerald-300/95 px-1.5 py-px text-[.56rem] font-extrabold tracking-wide text-emerald-950" title={'High quality' + (item.quality_score ? ' · score ' + item.quality_score : '')}>HQ</span>
+        ) : null}
         {rank > 0 ? (
           <span className="absolute left-1.5 top-1.5 grid h-6 min-w-6 place-items-center rounded-md bg-black/70 px-1 text-[.72rem] font-black text-white backdrop-blur" aria-label={'Rank ' + rank}>{rank}</span>
         ) : null}
@@ -32,8 +35,8 @@ export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
         {item.ep_label ? <span>{item.ep_label}</span> : null}
         {item.views_label ? <><span aria-hidden="true">·</span><span>{item.views_label}</span></> : null}
       </span>
-      {item.first_seen_label ? (
-        <span className="text-[.62rem] text-muted-foreground/80" title="TikTok does not expose the release date, so this is when TokLib first saw the drama">{item.first_seen_label}</span>
+      {item.date_label ? (
+        <span className="text-[.62rem] text-muted-foreground/80" title={item.date_label.startsWith('Released') ? 'TikTok publish date of the first episode' : 'First seen by TokLib; TikTok had not given a publish date yet'}>{item.date_label}</span>
       ) : null}
     </a>
   );

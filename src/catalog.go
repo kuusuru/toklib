@@ -94,7 +94,9 @@ type HomeDrama struct {
 	IsLimitedFree  bool       `json:"is_limited_free,omitempty"`
 	Rank           int        `json:"rank,omitempty"`
 	FirstSeen      int64      `json:"first_seen,omitempty"`
-	FirstSeenLabel string     `json:"first_seen_label,omitempty"`
+	DateLabel      string     `json:"date_label,omitempty"`
+	Quality        string     `json:"quality,omitempty"`
+	QualityScore   int        `json:"quality_score,omitempty"`
 }
 
 type HomeThemeSection struct {
@@ -506,12 +508,21 @@ func homeDramaFromRow(row CatalogRow, rank int) HomeDrama {
 	if d.Views > 0 {
 		hd.ViewsLabel = formatViews(d.Views) + " views"
 	}
-	// TikTok's allowlisted drama metadata carries no release date, so the honest date is
-	// when TokLib first saw the drama. It is labelled that way, never as a release date.
-	if row.FirstSeen > 0 {
-		hd.FirstSeen = row.FirstSeen
-		hd.FirstSeenLabel = "First seen " + time.Unix(row.FirstSeen, 0).UTC().Format("2 Jan 2006")
+	// Prefer TikTok's own publish time (the earliest episode create_time). First seen is
+	// only a fallback, and it is labelled as such, never as a release date.
+	hd.FirstSeen = row.FirstSeen
+	if row.ReleaseAt > 0 {
+		hd.DateLabel = "Released " + time.Unix(row.ReleaseAt, 0).UTC().Format("2 Jan 2006")
+	} else if row.FirstSeen > 0 {
+		hd.DateLabel = "First seen " + time.Unix(row.FirstSeen, 0).UTC().Format("2 Jan 2006")
 	}
+	return hd
+}
+
+// withQuality copies a scored tier onto a hub card.
+func withQuality(hd HomeDrama, q QualityResult) HomeDrama {
+	hd.Quality = string(q.Tier)
+	hd.QualityScore = q.Score
 	return hd
 }
 
@@ -612,12 +623,12 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 
 	rows, _ := s.st.CatalogSample(400)
 	for _, r := range pickHeroRows(rows, 5) {
-		resp.Hero = append(resp.Hero, homeDramaFromRow(r, r.Rank))
+		resp.Hero = append(resp.Hero, withQuality(homeDramaFromRow(r, r.Rank), s.qualityForCatalogRow(r)))
 	}
 	ranked, _ := s.st.CatalogRanked(12)
 	if len(ranked) > 0 {
 		for _, r := range ranked {
-			resp.Hot = append(resp.Hot, homeDramaFromRow(r, r.Rank))
+			resp.Hot = append(resp.Hot, withQuality(homeDramaFromRow(r, r.Rank), s.qualityForCatalogRow(r)))
 		}
 		resp.HotSource = "tiktok_ranking"
 	} else if len(rows) > 0 {
@@ -632,13 +643,13 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 			top = top[:12]
 		}
 		for i, r := range top {
-			resp.Hot = append(resp.Hot, homeDramaFromRow(r, i+1))
+			resp.Hot = append(resp.Hot, withQuality(homeDramaFromRow(r, i+1), s.qualityForCatalogRow(r)))
 		}
 		resp.HotSource = "views"
 	}
 	newRows, _ := s.st.CatalogNew(12)
 	for _, r := range newRows {
-		resp.New = append(resp.New, homeDramaFromRow(r, r.Rank))
+		resp.New = append(resp.New, withQuality(homeDramaFromRow(r, r.Rank), s.qualityForCatalogRow(r)))
 	}
 	resp.Themes = buildThemeSections(rows, 6, 10)
 

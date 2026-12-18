@@ -96,6 +96,7 @@ export function Home() {
   const [cont, setCont] = useState([]);
   const [error, setError] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [highOnly, setHighOnly] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -113,6 +114,8 @@ export function Home() {
   const hero = (data && data.hero) || [];
   const hot = (data && data.hot) || [];
   const fresh = (data && data.new) || [];
+  // High quality filter: keeps only dramas whose metadata tier is high.
+  const keep = (list) => (highOnly ? list.filter((it) => it.quality === 'high') : list);
   const categories = (data && data.categories) || [];
   const themes = (data && data.themes) || [];
   const catalog = data && data.catalog;
@@ -146,11 +149,15 @@ export function Home() {
             {hero.length ? <HeroCarousel items={hero} /> : null}
             <ContinueRow items={cont} />
             <LoginPanel login={login} />
-            {hot.length ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" aria-pressed={highOnly} onClick={() => setHighOnly((v) => !v)} className={highOnly ? 'rounded-full bg-emerald-300 px-3 py-1.5 text-xs font-extrabold text-emerald-950' : 'rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold'}>High quality</button>
+              {highOnly ? <span className="text-[.68rem] text-muted-foreground">Showing only high-quality dramas</span> : null}
+            </div>
+            {keep(hot).length ? (
               <section aria-labelledby="hot-heading">
                 <SectionHead title="What's Hot" subtitle="Most-watched right now" href="/discover?tab=ranking" icon="◆" />
                 <ScrollRow label="What's Hot">
-                  {hot.map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
+                  {keep(hot).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
                 </ScrollRow>
               </section>
             ) : null}
@@ -164,11 +171,11 @@ export function Home() {
                 </div>
               </section>
             ) : null}
-            {fresh.length ? (
+            {keep(fresh).length ? (
               <section aria-labelledby="new-heading">
                 <SectionHead title="New dramas" subtitle="Newest first" href="/discover?tab=new" icon="✦" />
                 <ScrollRow label="New dramas">
-                  {fresh.map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
+                  {keep(fresh).map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
                 </ScrollRow>
               </section>
             ) : null}

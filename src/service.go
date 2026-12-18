@@ -352,7 +352,27 @@ func (s *Service) resolvePlaylist(ctx context.Context, rawurl string) (*ResolveR
 		return nil, ErrNotFound
 	}
 	_ = s.st.CachePut("series:"+ds.ID, ds, 7*24*time.Hour)
+	s.learnSeriesRelease(ds)
 	return &ResolveResult{Kind: "series", Series: ds, Creator: ex.Creator}, nil
+}
+
+// learnSeriesRelease records a drama's TikTok publish time, taken from its earliest
+// episode's create_time, on the catalog row. First-seen stays as the fallback.
+func (s *Service) learnSeriesRelease(ds *DramaSeries) {
+	if ds == nil || s.st == nil {
+		return
+	}
+	var first int64
+	for _, p := range ds.Parts {
+		if ts := p.Video.CreatedAt; ts > 0 && (first == 0 || ts < first) {
+			first = ts
+		}
+	}
+	if first > 0 {
+		if err := s.st.CatalogSetReleaseAt(ds.ID, first); err != nil {
+			log.Printf("catalog release %s: %v", ds.ID, err)
+		}
+	}
 }
 
 func (s *Service) fetchVideo(id string) (*Video, error) {
@@ -989,4 +1009,25 @@ func (s *Service) RefreshMediaKeyAsync(key string) {
 			return nil, err
 		})
 	}()
+}
+
+// qualityForCatalogRow scores one drama for the hub. Metadata is always available; a
+// cached series adds the real source resolution and the episode's likes-per-play ratio.
+// No media is fetched or sampled here.
+func (s *Service) qualityForCatalogRow(row CatalogRow) QualityResult {
+	sig := QualitySignals{Episodes: row.NumVideos, Views: row.Views, VisualScore: -1}
+	var ds DramaSeries
+	if s.st != nil && row.ID != "" {
+		if _, _, ok, err := s.st.CacheGet("series:"+dramaSeriesID(row.ID), &ds); err == nil && ok {
+			for _, p := range ds.Parts {
+				if p.Video.Height > sig.MaxHeight {
+					sig.MaxHeight = p.Video.Height
+				}
+				if p.Video.Stats.Plays > 0 && p.Video.Stats.Likes > 0 {
+					sig.Views, sig.Likes = p.Video.Stats.Plays, p.Video.Stats.Likes
+				}
+			}
+		}
+	}
+	return ScoreQuality(sig)
 }

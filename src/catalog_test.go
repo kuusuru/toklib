@@ -395,23 +395,33 @@ func TestCatalogNewNewestFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A publish time beats first-seen ordering: the oldest-seen drama is really the newest.
+	if err := st.CatalogSetReleaseAt(rows[0].ID, now); err != nil {
+		t.Fatal(err)
+	}
 	got, err := st.CatalogNew(3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 3 || got[0].Title != "Newest" || got[1].Title != "Middle" || got[2].Title != "Oldest" {
+	if len(got) != 3 || got[0].Title != "Oldest" || got[1].Title != "Newest" || got[2].Title != "Middle" {
 		t.Fatalf("CatalogNew order = %+v", got)
 	}
 }
 
-func TestHomeDramaFirstSeenLabel(t *testing.T) {
+func TestHomeDramaDateLabel(t *testing.T) {
 	seen := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC).Unix()
-	hd := homeDramaFromRow(CatalogRow{Drama: Drama{ID: "7719000000000000301", Title: "Dated"}, FirstSeen: seen}, 0)
-	if hd.FirstSeen != seen || hd.FirstSeenLabel != "First seen 12 Dec 2026" {
-		t.Fatalf("first seen = %+v", hd)
+	released := time.Date(2026, 11, 30, 18, 0, 0, 0, time.UTC).Unix()
+	// Publish time wins over first-seen.
+	hd := homeDramaFromRow(CatalogRow{Drama: Drama{ID: "7719000000000000301", Title: "Dated"}, FirstSeen: seen, ReleaseAt: released}, 0)
+	if hd.DateLabel != "Released 30 Nov 2026" {
+		t.Fatalf("release label = %q", hd.DateLabel)
 	}
-	if bare := homeDramaFromRow(CatalogRow{Drama: Drama{ID: "7719000000000000302", Title: "Undated"}}, 0); bare.FirstSeenLabel != "" {
-		t.Fatalf("unknown first seen should stay unlabelled, got %q", bare.FirstSeenLabel)
+	// First seen is the labelled fallback when the publish time is unknown.
+	if fallback := homeDramaFromRow(CatalogRow{Drama: Drama{ID: "7719000000000000302", Title: "Seen"}, FirstSeen: seen}, 0); fallback.DateLabel != "First seen 12 Dec 2026" {
+		t.Fatalf("fallback label = %q", fallback.DateLabel)
+	}
+	if bare := homeDramaFromRow(CatalogRow{Drama: Drama{ID: "7719000000000000303", Title: "Undated"}}, 0); bare.DateLabel != "" {
+		t.Fatalf("unknown date should stay unlabelled, got %q", bare.DateLabel)
 	}
 }
 
@@ -428,5 +438,34 @@ func TestDramaPageShowsFirstSeen(t *testing.T) {
 	status, html := env.get(t, "/drama/"+id)
 	if status != 200 || !strings.Contains(html, "First seen 12 Dec 2026") {
 		t.Fatalf("drama page status=%d has label=%v", status, strings.Contains(html, "First seen 12 Dec 2026"))
+	}
+}
+
+func TestLearnSeriesRelease(t *testing.T) {
+	st, err := OpenStore(t.TempDir() + "/release.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	id := "7719000000000000401"
+	if _, err := st.CatalogPut(Drama{ID: id, Title: "Release Drama", NumVideos: 3}, "theme:9", 0); err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{st: st}
+	svc.learnSeriesRelease(&DramaSeries{ID: id, Parts: []Part{
+		{Number: 1, Video: Video{CreatedAt: 1765000000}},
+		{Number: 2, Video: Video{CreatedAt: 1764000000}},
+		{Number: 3, Video: Video{CreatedAt: 1766000000}},
+	}})
+	row, ok, err := st.CatalogGet(id)
+	if err != nil || !ok {
+		t.Fatalf("get ok=%v err=%v", ok, err)
+	}
+	if row.ReleaseAt != 1764000000 {
+		t.Fatalf("release_at=%d, want the earliest episode time", row.ReleaseAt)
+	}
+	hd := homeDramaFromRow(row, 0)
+	if hd.DateLabel != "Released "+time.Unix(1764000000, 0).UTC().Format("2 Jan 2006") {
+		t.Fatalf("date label = %q", hd.DateLabel)
 	}
 }

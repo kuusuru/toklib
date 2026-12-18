@@ -37,6 +37,14 @@ func TestHubLiveHarness(t *testing.T) {
 	if _, err := env.st.db.Exec(`UPDATE drama_catalog SET first_seen=? WHERE id=?`, now-86400, newer.ID); err != nil {
 		t.Fatal(err)
 	}
+	// A publish time on one row proves the Released label, the other keeps the fallback.
+	if err := env.st.CatalogSetReleaseAt(newer.ID, now-3*86400); err != nil {
+		t.Fatal(err)
+	}
+	// A cached series with real resolution and engagement makes the newer drama HQ.
+	if err := env.st.CachePut("series:"+dramaSeriesID(newer.ID), DramaSeries{ID: dramaSeriesID(newer.ID), Title: newer.Title, Parts: []Part{{Number: 1, Video: Video{ID: fakeEpisodeID(1), Height: 1080, Stats: Stats{Plays: 100000, Likes: 8000}}}}}, 7*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile("/tmp/opencode/hub-url", []byte(env.app.URL), 0o644); err != nil {
 		t.Fatal(err)
 	}

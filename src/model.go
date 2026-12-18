@@ -104,6 +104,7 @@ type Drama struct {
 	LabelNew       bool        `json:"label_new,omitempty"`
 	Paid           bool        `json:"paid,omitempty"`
 	FirstEpisodeID string      `json:"first_episode_id,omitempty"`
+	ReleaseAt      int64       `json:"release_at,omitempty"`
 	Themes         []DramaTag  `json:"themes,omitempty"`
 }
 

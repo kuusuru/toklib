@@ -37,11 +37,22 @@ const viewports = [
       continueNoHandle: !c.includes('@kelliezhe005'),
       continueNoDuplicateEp: !/EP80/i.test(c),
       newIsNewestFirst: (data.newCards[0] || '').includes('Newer Drama'),
-      newHasFirstSeen: (data.newCards[0] || '').includes('First seen'),
+      newHasRelease: (data.newCards[0] || '').includes('Released'),
+      newHasFirstSeenFallback: data.newCards.some((c) => c.includes('First seen')),
+      newHasHQBadge: (data.newCards[0] || '').includes('HQ'),
     };
+    // High quality filter hides the non-HQ card.
+    await page.getByRole('button', { name: 'High quality' }).click();
+    await page.waitForTimeout(300);
+    const filtered = await page.evaluate(() => {
+      const nw = Array.from(document.querySelectorAll('section')).find((x) => /new dramas/i.test(x.innerText));
+      return nw ? Array.from(nw.querySelectorAll('a[data-drama-id]')).map((a) => a.innerText.replace(/\s+/g, ' ').trim()) : [];
+    });
+    checks.highFilterKeepsOnlyHQ = filtered.length > 0 && filtered.every((c) => c.includes('HQ'));
+    checks.highFilterHidesOthers = !filtered.some((c) => c.includes('Older Drama'));
     const ok = Object.values(checks).every(Boolean) && errs.length === 0;
     failed = failed || !ok;
-    results.push({ viewport: vp.name, ok, checks, firstContinueCard: c, firstNewCard: data.newCards[0] || '', errs });
+    results.push({ viewport: vp.name, ok, checks, firstContinueCard: c, firstNewCard: data.newCards[0] || '', filteredNew: filtered, errs });
     await ctx.close();
   }
   await browser.close();
