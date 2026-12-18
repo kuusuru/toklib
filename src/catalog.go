@@ -115,6 +115,7 @@ type HomeDataResp struct {
 	Hot         []HomeDrama        `json:"hot"`
 	HotSource   string             `json:"hot_source"`
 	New         []HomeDrama        `json:"new"`
+	Century     []HomeDrama        `json:"century"`
 	Categories  []DramaCategory    `json:"categories"`
 	Themes      []HomeThemeSection `json:"themes"`
 	Catalog     CatalogSummary     `json:"catalog"`
@@ -606,7 +607,7 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 	resp := HomeDataResp{
 		OK: true, LoggedIn: st == loginActive, LoginState: st, LoginHref: "/login",
 		LoginLabel: homeLoginLabel(st), HotSource: "none",
-		Hero: []HomeDrama{}, Hot: []HomeDrama{}, New: []HomeDrama{},
+		Hero: []HomeDrama{}, Hot: []HomeDrama{}, New: []HomeDrama{}, Century: []HomeDrama{},
 		Categories: []DramaCategory{}, Themes: []HomeThemeSection{},
 		GeneratedAt: time.Now().Unix(),
 	}
@@ -650,6 +651,12 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 	newRows, _ := s.st.CatalogNew(12)
 	for _, r := range newRows {
 		resp.New = append(resp.New, withQuality(homeDramaFromRow(r, r.Rank), s.qualityForCatalogRow(r)))
+	}
+	// Century Club: the 100+ episode dramas, longest first; the card's EP label carries the count.
+	if centuryRows, _ := s.st.CatalogCentury(12); len(centuryRows) > 0 {
+		for _, r := range centuryRows {
+			resp.Century = append(resp.Century, withQuality(homeDramaFromRow(r, 0), s.qualityForCatalogRow(r)))
+		}
 	}
 	resp.Themes = buildThemeSections(rows, 6, 10)
 

@@ -114,6 +114,7 @@ export function Home() {
   const hero = (data && data.hero) || [];
   const hot = (data && data.hot) || [];
   const fresh = (data && data.new) || [];
+  const century = (data && data.century) || [];
   // High quality filter: keeps only dramas whose metadata tier is high.
   const keep = (list) => (highOnly ? list.filter((it) => it.quality === 'high') : list);
   const categories = (data && data.categories) || [];
@@ -176,6 +177,14 @@ export function Home() {
                 <SectionHead title="New dramas" subtitle="Newest first" href="/discover?tab=new" icon="✦" />
                 <ScrollRow label="New dramas">
                   {keep(fresh).map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
+                </ScrollRow>
+              </section>
+            ) : null}
+            {keep(century).length ? (
+              <section aria-labelledby="century-heading">
+                <SectionHead title="Century Club" subtitle="100+ episodes. Bring snacks." icon="💯" />
+                <ScrollRow label="Century Club">
+                  {keep(century).map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
                 </ScrollRow>
               </section>
             ) : null}

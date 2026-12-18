@@ -184,6 +184,9 @@ func TestCatalogHubHomeBuildsRealCatalogAndFiltersPaid(t *testing.T) {
 	if _, ok := findHomeDrama(home.New, catalogAmishID); !ok {
 		t.Fatal("new drama shelf missing real TikTok NEW item")
 	}
+	if len(home.Century) != 1 || home.Century[0].ID != catalogMainID || home.Century[0].EPLabel != "116 EP" {
+		t.Fatalf("century club = %+v", home.Century)
+	}
 	if len(home.Themes) == 0 || home.Themes[0].Name != "Contract Lovers" || len(home.Themes[0].Items) == 0 {
 		t.Fatalf("theme shelves = %+v", home.Themes)
 	}
@@ -405,6 +408,59 @@ func TestCatalogNewNewestFirst(t *testing.T) {
 	}
 	if len(got) != 3 || got[0].Title != "Oldest" || got[1].Title != "Newest" || got[2].Title != "Middle" {
 		t.Fatalf("CatalogNew order = %+v", got)
+	}
+}
+
+func TestCatalogCenturyLongestFirst(t *testing.T) {
+	path := t.TempDir() + "/century.db"
+	st, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []Drama{
+		{ID: "7719000000000000301", Title: "Just Short", NumVideos: 99},
+		{ID: "7719000000000000302", Title: "Exactly Century", NumVideos: 100},
+		{ID: "7719000000000000303", Title: "Epic", NumVideos: 250},
+		{ID: "7719000000000000304", Title: "Long", NumVideos: 116},
+	}
+	for _, d := range rows {
+		if _, err := st.CatalogPut(d, "theme:10", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 99 stays out, 100 is in, and the biggest saga leads.
+	got, err := st.CatalogCentury(10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[0].Title != "Epic" || got[1].Title != "Long" || got[2].Title != "Exactly Century" {
+		t.Fatalf("century order = %+v", got)
+	}
+	if limited, err := st.CatalogCentury(2); err != nil || len(limited) != 2 || limited[0].Title != "Epic" || limited[1].Title != "Long" {
+		t.Fatalf("century limit = %+v err=%v", limited, err)
+	}
+	// A later thin listing merges into the row without losing the stored count.
+	if _, err := st.CatalogPut(Drama{ID: rows[3].ID, Title: "Long"}, "search:long", 0); err != nil {
+		t.Fatal(err)
+	}
+	if row, ok, err := st.CatalogGet(rows[3].ID); err != nil || !ok || row.NumVideos != 116 {
+		t.Fatalf("merged row = %+v ok=%v err=%v", row, ok, err)
+	}
+	// A store from before the episodes column is backfilled from the drama JSON on open.
+	if _, err := st.db.Exec(`UPDATE drama_catalog SET episodes=0 WHERE id=?`, rows[2].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	got, err = st.CatalogCentury(1)
+	if err != nil || len(got) != 1 || got[0].Title != "Epic" {
+		t.Fatalf("century after backfill = %+v err=%v", got, err)
 	}
 }
 

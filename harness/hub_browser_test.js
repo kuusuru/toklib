@@ -1,5 +1,6 @@
 // Hub browser proof: Continue Watching cards show the drama title + episode (no @handle,
-// no duplicate EP line), and the New dramas section is newest first with a first-seen date.
+// no duplicate EP line), the New dramas section is newest first with a first-seen date, and
+// the Century Club holds only 100+ episode dramas, biggest first, with their EP count shown.
 // Usage: node hub_browser_test.js <url>   (or reads /tmp/opencode/hub-url)
 const fs = require('fs');
 const { chromium } = require('/usr/local/lib/hermes-agent/.build/webapp-workspace/node_modules/playwright-core');
@@ -22,15 +23,22 @@ const viewports = [
     await page.goto(url + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForFunction(() => /continue watching/i.test(document.body.innerText), null, { timeout: 30000 });
     await page.waitForFunction(() => /new dramas/i.test(document.body.innerText), null, { timeout: 30000 });
+    await page.waitForFunction(() => /century club/i.test(document.body.innerText), null, { timeout: 30000 });
     const data = await page.evaluate(() => {
       const section = (label) => Array.from(document.querySelectorAll('section')).find((s) => new RegExp(label, 'i').test(s.innerText));
+      const cards = (label) => {
+        const sec = section(label);
+        return sec ? Array.from(sec.querySelectorAll('a[data-drama-id]')).map((a) => a.innerText.replace(/\s+/g, ' ').trim()) : [];
+      };
       const cont = section('continue watching');
       const contCards = cont ? Array.from(cont.querySelectorAll('a[href*="/watch/"]')).map((a) => a.innerText.replace(/\s+/g, ' ').trim()) : [];
-      const nw = section('new dramas');
-      const newCards = nw ? Array.from(nw.querySelectorAll('a[data-drama-id]')).map((a) => a.innerText.replace(/\s+/g, ' ').trim()) : [];
-      return { contCards, newCards };
+      return { contCards, newCards: cards('new dramas'), centuryCards: cards('century club') };
     });
     const c = data.contCards[0] || '';
+    const centuryEps = data.centuryCards.map((card) => {
+      const m = card.match(/(\d+) EP/);
+      return m ? Number(m[1]) : 0;
+    });
     const checks = {
       continueHasTitle: c.includes('The Heiress He Divorced'),
       continueHasEpisode: c.includes('Ep 80'),
@@ -40,6 +48,11 @@ const viewports = [
       newHasRelease: (data.newCards[0] || '').includes('Released'),
       newHasFirstSeenFallback: data.newCards.some((c) => c.includes('First seen')),
       newHasHQBadge: (data.newCards[0] || '').includes('HQ'),
+      centuryFirstIsBiggest: (data.centuryCards[0] || '').includes('Saga Master'),
+      centuryShowsEpCount: (data.centuryCards[0] || '').includes('250 EP'),
+      centuryOrderDesc: centuryEps.length > 1 && centuryEps.every((n, i) => i === 0 || centuryEps[i - 1] >= n),
+      centuryExcludesUnder100: !data.centuryCards.some((card) => card.includes('Almost Century')),
+      centuryHasHQBadge: (data.centuryCards[0] || '').includes('HQ'),
     };
     // High quality filter hides the non-HQ card.
     await page.getByRole('button', { name: 'High quality' }).click();
@@ -48,11 +61,16 @@ const viewports = [
       const nw = Array.from(document.querySelectorAll('section')).find((x) => /new dramas/i.test(x.innerText));
       return nw ? Array.from(nw.querySelectorAll('a[data-drama-id]')).map((a) => a.innerText.replace(/\s+/g, ' ').trim()) : [];
     });
+    const filteredCentury = await page.evaluate(() => {
+      const sec = Array.from(document.querySelectorAll('section')).find((x) => /century club/i.test(x.innerText));
+      return sec ? Array.from(sec.querySelectorAll('a[data-drama-id]')).map((a) => a.innerText.replace(/\s+/g, ' ').trim()) : [];
+    });
     checks.highFilterKeepsOnlyHQ = filtered.length > 0 && filtered.every((c) => c.includes('HQ'));
     checks.highFilterHidesOthers = !filtered.some((c) => c.includes('Older Drama'));
+    checks.highFilterCenturyKeepsHQ = filteredCentury.length === 1 && filteredCentury[0].includes('Saga Master');
     const ok = Object.values(checks).every(Boolean) && errs.length === 0;
     failed = failed || !ok;
-    results.push({ viewport: vp.name, ok, checks, firstContinueCard: c, firstNewCard: data.newCards[0] || '', filteredNew: filtered, errs });
+    results.push({ viewport: vp.name, ok, checks, firstContinueCard: c, firstNewCard: data.newCards[0] || '', centuryCards: data.centuryCards, filteredNew: filtered, filteredCentury, errs });
     await ctx.close();
   }
   await browser.close();

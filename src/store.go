@@ -47,6 +47,31 @@ func OpenStore(path string) (*Store, error) {
 	// Forward migration for stores created before per-row browser cookies were persisted.
 	_, _ = db.Exec(`ALTER TABLE media ADD COLUMN cookie TEXT NOT NULL DEFAULT ''`)
 	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN release_at INTEGER NOT NULL DEFAULT 0`)
+	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN episodes INTEGER NOT NULL DEFAULT 0`)
+	// Backfill the episode count from the stored drama JSON so rows written before the column
+	// existed still reach the Century shelf. Only rows with no count yet are read.
+	type pendingCount struct {
+		id    string
+		count int
+	}
+	var pending []pendingCount
+	rows, qerr := db.Query(`SELECT id,data FROM drama_catalog WHERE episodes=0`)
+	if qerr == nil {
+		for rows.Next() {
+			var id, data string
+			if err := rows.Scan(&id, &data); err != nil {
+				continue
+			}
+			var d Drama
+			if json.Unmarshal([]byte(data), &d) == nil && d.NumVideos > 0 {
+				pending = append(pending, pendingCount{id: id, count: d.NumVideos})
+			}
+		}
+		rows.Close()
+	}
+	for _, p := range pending {
+		_, _ = db.Exec(`UPDATE drama_catalog SET episodes=? WHERE id=?`, p.count, p.id)
+	}
 	return &Store{db: db}, nil
 }
 

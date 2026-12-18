@@ -45,6 +45,19 @@ func TestHubLiveHarness(t *testing.T) {
 	if err := env.st.CachePut("series:"+dramaSeriesID(newer.ID), DramaSeries{ID: dramaSeriesID(newer.ID), Title: newer.Title, Parts: []Part{{Number: 1, Video: Video{ID: fakeEpisodeID(1), Height: 1080, Stats: Stats{Plays: 100000, Likes: 8000}}}}}, 7*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
+	// Century Club: 250 and 116 episodes belong, 99 does not; the biggest saga leads and the
+	// HQ badge follows the same quality tier as every other card.
+	centuryMajor := Drama{ID: "7719000000000000103", Title: "Saga Master", NumVideos: 250, Cover: "/s/d/7719000000000000103"}
+	centuryMid := Drama{ID: "7719000000000000104", Title: "Long Runner", NumVideos: 116, Cover: "/s/d/7719000000000000104"}
+	centuryShort := Drama{ID: "7719000000000000105", Title: "Almost Century", NumVideos: 99, Cover: "/s/d/7719000000000000105"}
+	for _, d := range []Drama{centuryMid, centuryMajor, centuryShort} {
+		if _, err := env.st.CatalogPut(d, "theme:10", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := env.st.CachePut("series:"+dramaSeriesID(centuryMajor.ID), DramaSeries{ID: dramaSeriesID(centuryMajor.ID), Title: centuryMajor.Title, Parts: []Part{{Number: 1, Video: Video{ID: fakeEpisodeID(2), Height: 1080, Stats: Stats{Plays: 200000, Likes: 16000}}}}}, 7*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile("/tmp/opencode/hub-url", []byte(env.app.URL), 0o644); err != nil {
 		t.Fatal(err)
 	}

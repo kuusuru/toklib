@@ -175,12 +175,12 @@ func (s *Store) CatalogPut(d Drama, source string, rank int) (bool, error) {
 		free = 1
 	}
 	if inserted {
-		_, err = s.db.Exec(`INSERT INTO drama_catalog(id,title,data,sources,rank,views,limited_free,label_hot,label_new,first_seen,release_at,last_seen,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			id, d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, now, d.ReleaseAt, now, now)
+		_, err = s.db.Exec(`INSERT INTO drama_catalog(id,title,data,sources,rank,views,limited_free,label_hot,label_new,episodes,first_seen,release_at,last_seen,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			id, d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, d.NumVideos, now, d.ReleaseAt, now, now)
 		return true, err
 	}
-	_, err = s.db.Exec(`UPDATE drama_catalog SET title=?, data=?, sources=?, rank=?, views=?, limited_free=?, label_hot=?, label_new=?, release_at=CASE WHEN ?>0 THEN ? ELSE release_at END, last_seen=?, updated_at=? WHERE id=?`,
-		d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, d.ReleaseAt, d.ReleaseAt, now, now, id)
+	_, err = s.db.Exec(`UPDATE drama_catalog SET title=?, data=?, sources=?, rank=?, views=?, limited_free=?, label_hot=?, label_new=?, episodes=?, release_at=CASE WHEN ?>0 THEN ? ELSE release_at END, last_seen=?, updated_at=? WHERE id=?`,
+		d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, d.NumVideos, d.ReleaseAt, d.ReleaseAt, now, now, id)
 	return false, err
 }
 
@@ -251,6 +251,20 @@ func (s *Store) CatalogNew(limit int) ([]CatalogRow, error) {
 	}
 	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at FROM drama_catalog
 		WHERE label_new=1 OR sources LIKE '%theme:9%' ORDER BY CASE WHEN release_at>0 THEN release_at ELSE first_seen END DESC, id ASC LIMIT ?`, limit)
+}
+
+// centuryEpisodes is the episode count that admits a drama to the Century Club shelf. The
+// section is named for a century, so 100 itself is in, not just counts above it.
+const centuryEpisodes = 100
+
+// CatalogCentury returns the longest-running dramas for the Century Club shelf, biggest
+// episode count first, with views and id as stable tie-breakers.
+func (s *Store) CatalogCentury(limit int) ([]CatalogRow, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 12
+	}
+	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at FROM drama_catalog
+		WHERE episodes>=? ORDER BY episodes DESC, views DESC, id ASC LIMIT ?`, centuryEpisodes, limit)
 }
 
 // CatalogSetReleaseAt records the drama's TikTok publish time, learned from its episodes'
