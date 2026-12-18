@@ -130,6 +130,14 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		mediaNotFound(w)
 		return
 	}
+	// Playback of any episode starts its drama: schedule the whole drama for cold-tier
+	// upload once (the prefetcher dedupes per drama and runs in the background).
+	if kind == "v" {
+		var v Video
+		if _, _, ok, err := s.st.CacheGet("video:"+id, &v); err == nil && ok && v.DramaID != "" {
+			s.svc.StartDramaColdPrefetch(v.DramaID)
+		}
+	}
 	rangeHdr := r.Header.Get("Range")
 	if kind == "v" && s.svc.pre != nil {
 		if e, hit := s.svc.pre.Get(id); hit {

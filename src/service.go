@@ -44,6 +44,7 @@ type Service struct {
 	catalogSyncing bool
 
 	mediaCache *MediaCache
+	coldPre    *dramaColdPrefetch
 }
 
 func NewService(cfg *Config, up *Upstream, st *Store) *Service {
@@ -60,6 +61,7 @@ func NewService(cfg *Config, up *Upstream, st *Store) *Service {
 						log.Printf("tg-s3 tier disabled: %v", cerr)
 					} else {
 						s.mediaCache.EnableCold(cold)
+						s.coldPre = newDramaColdPrefetch(s, cold, cfg.ColdPrefetchWorkers, cfg.ColdPrefetchQueue)
 						log.Printf("tg-s3 cold media tier enabled")
 					}
 				} else {
@@ -72,9 +74,25 @@ func NewService(cfg *Config, up *Upstream, st *Store) *Service {
 	return s
 }
 
-// Close releases the media cache store. Cached files stay on disk for the next start.
+// StartDramaColdPrefetch schedules every episode of one drama for cold-tier upload. It is
+// a no-op without the cold tier and fires at most once per drama per process.
+func (s *Service) StartDramaColdPrefetch(dramaID string) {
+	if s == nil || s.coldPre == nil {
+		return
+	}
+	s.coldPre.start(dramaID)
+}
+
+// Close stops the cold prefetch workers, then releases the media cache store. Cached
+// files stay on disk for the next start.
 func (s *Service) Close() error {
-	if s == nil || s.mediaCache == nil {
+	if s == nil {
+		return nil
+	}
+	if s.coldPre != nil {
+		s.coldPre.close()
+	}
+	if s.mediaCache == nil {
 		return nil
 	}
 	return s.mediaCache.Close()

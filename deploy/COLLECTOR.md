@@ -759,3 +759,41 @@ shell/cache version `toklib-shell-v4-8c4314931b53`. collect.js unchanged.
 Proof: `/tmp/opencode/ff-speed.js` 6/6 (3x reachable + labelled, carries across swap, wraps
 back to 1x, at 1280x800 and 390x844); Firefox regression 20/20 polish, 18/18 visual, 14/14
 live; full Go suite PASS.
+## 20. Whole-drama cold upload on drama start (18 Dec 2026)
+
+Mikaeel via Soren: the Telegram cold tier must fill with the whole drama, not only the
+episode someone watched, so the next viewer reads it warm instead of paying the cold miss.
+
+Logic: when an episode of a drama begins playback (its media request reaches
+`handleMedia`), the server schedules every episode of that drama for upload to tg-s3 in
+the background. Implemented in `src/cold_prefetch.go` as `dramaColdPrefetch`, wired from
+`NewService` when the cold tier is enabled:
+
+- **Trigger:** once per drama per process (`started` map). Later episodes are no-ops.
+  Episodes come from the same `DramaSeriesByID` list the watch page renders.
+- **Bounded queue:** default 256 jobs, 2 workers (`TOKLIB_COLD_PREFETCH_QUEUE`,
+  `TOKLIB_COLD_PREFETCH_WORKERS`). A full queue never blocks playback: the job is dropped,
+  counted (`Dropped`) and logged, so nothing disappears silently.
+- **Idempotent:** a HEAD (`Stat`) against the bucket before every PUT; an existing object is
+  skipped, never re-uploaded or overwritten.
+- **No hot-cache pollution:** each episode streams upstream -> temp file -> cold PUT
+  (`PutObject`), so the local media cache is never filled or evicted by background uploads.
+- **Paid/locked:** the serve guard is untouched (paid media is rejected before any cache
+  lookup). Uploading is allowed, but a paid episode has no play URL, so its fetch fails and
+  is counted (`Failed`), never retried in a loop.
+- **Promote path unchanged:** a cold read still copies the object back into the local cache.
+
+Artifacts: `bin/toklib-linux-arm64` sha256 `8861c11a42a9ec8325310f64c4bea66edec382c2919cdee882601254003a6842`,
+`bin/toklib-linux-amd64` sha256 `175691fa4cb4063504606c92277b506486947ffbc7eefef8b47284881529df55`,
+shell/cache version `toklib-shell-v4-8c4314931b53` (unchanged; Go-only change). collect.js unchanged.
+
+Proof (`src/cold_prefetch_test.go`, `go test -run TestDramaColdPrefetch`): against the
+in-process S3 fake with the stage2 drama (116 episodes, ep2 paid) - watch ep1, the bucket
+grows to 115 objects (every episode but the paid one), drops 0, then local is purged and a
+never-watched ep5 serves `206` Range from the cold tier with the exact upstream bytes
+(`coldHits=1`) and is promoted back into the local cache. Pre-existing objects are skipped
+without overwrite, and a blocked worker with a 1-slot queue reports drops. Full Go suite PASS.
+
+Live tg-s3 note: the real bucket (`tgs3.kuu.co.za` behind Cloudflare Access) needs the
+root-only S3 key files that live on pulse, so the real-bucket run of the same test is done
+on pulse by Tariq/D&CM; the logic proof above uses the same S3 protocol against the fake.
