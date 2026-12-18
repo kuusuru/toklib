@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -50,9 +51,10 @@ type dramaColdPrefetch struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	mu      sync.Mutex
-	started map[string]bool
-	closed  bool
+	mu         sync.Mutex
+	started    map[string]bool
+	startTimes []time.Time
+	closed     bool
 
 	enqueued atomic.Int64
 	uploaded atomic.Int64
@@ -102,8 +104,27 @@ func (p *dramaColdPrefetch) Stats() ColdPrefetchStats {
 	}
 }
 
+// maxStartsPerMinute bounds how many dramas one process pre-warms per minute, so an
+// unauthenticated bookmark save cannot fan out into unlimited background uploads.
+const maxStartsPerMinute = 6
+
+// allowStart applies the per-minute cap. Caller holds p.mu.
+func (p *dramaColdPrefetch) allowStart(now time.Time) bool {
+	cut := now.Add(-time.Minute)
+	i := 0
+	for i < len(p.startTimes) && p.startTimes[i].Before(cut) {
+		i++
+	}
+	p.startTimes = p.startTimes[i:]
+	if len(p.startTimes) >= maxStartsPerMinute {
+		return false
+	}
+	p.startTimes = append(p.startTimes, now)
+	return true
+}
+
 // start schedules one drama exactly once per process. Later episodes of the same drama
-// find it in started and do nothing.
+// find it in started and do nothing; a burst of distinct dramas is capped per minute.
 func (p *dramaColdPrefetch) start(dramaID string) {
 	if p == nil || dramaID == "" {
 		return
@@ -111,6 +132,11 @@ func (p *dramaColdPrefetch) start(dramaID string) {
 	p.mu.Lock()
 	if p.started[dramaID] || p.closed {
 		p.mu.Unlock()
+		return
+	}
+	if !p.allowStart(time.Now()) {
+		p.mu.Unlock()
+		log.Printf("cold prefetch drama %s: start rate limit reached, not warming now", dramaID)
 		return
 	}
 	p.started[dramaID] = true
@@ -171,6 +197,9 @@ func (p *dramaColdPrefetch) worker() {
 	}
 }
 
+// errPaidEpisode marks a paid/locked episode the background uploader must never fetch.
+var errPaidEpisode = errors.New("paid episode")
+
 var urlPattern = regexp.MustCompile(`https?://\S+`)
 
 // redactURLs strips any URL from a logged error: transport errors can embed the signed
@@ -191,29 +220,33 @@ func (p *dramaColdPrefetch) process(id string) {
 		return
 	}
 	if statErr != nil {
-		// A transient HEAD error must not silently double-PUT: retry once, then upload
-		// anyway, because the bytes are identical so an overwrite is harmless while a
-		// skipped upload would stay cold for the rest of the session.
-		select {
-		case <-p.ctx.Done():
-			return
-		case <-time.After(200 * time.Millisecond):
+		// A transient HEAD error must not silently double-PUT. Retry with backoff; only
+		// if the bucket still cannot be read do we upload anyway, because the bytes are
+		// identical so an overwrite is harmless while a skip would stay cold all session.
+		retried := false
+		for _, wait := range []time.Duration{200 * time.Millisecond, 400 * time.Millisecond} {
+			select {
+			case <-p.ctx.Done():
+				return
+			case <-time.After(wait):
+			}
+			if _, ok, err2 := p.cold.Stat(key); err2 == nil {
+				retried = true
+				if ok {
+					p.skipped.Add(1)
+					return
+				}
+				break
+			}
 		}
-		if _, ok, err2 := p.cold.Stat(key); err2 == nil && ok {
-			p.skipped.Add(1)
-			return
-		}
-		log.Printf("cold prefetch %s: bucket HEAD failed (%s), uploading anyway", key, redactURLs(statErr))
-	}
-	// Explicit paid/locked guard: the serve path already refuses them first, and they have
-	// no fetchable media, so never upload one even if a media row somehow exists.
-	var v Video
-	if _, _, ok, err := p.svc.st.CacheGet("video:"+id, &v); err == nil && ok && v.Paid {
-		p.locked.Add(1)
-		log.Printf("cold prefetch %s: paid episode, not uploaded", key)
-		return
+		log.Printf("cold prefetch %s: bucket HEAD failed (%s), uploading anyway (retried=%v)", key, redactURLs(statErr), retried)
 	}
 	if err := p.upload(id, key); err != nil {
+		if errors.Is(err, errPaidEpisode) {
+			p.locked.Add(1)
+			log.Printf("cold prefetch %s: paid episode, not uploaded", key)
+			return
+		}
 		p.failed.Add(1)
 		log.Printf("cold prefetch upload %s failed: %s", key, redactURLs(err))
 		return
@@ -225,21 +258,26 @@ func (p *dramaColdPrefetch) process(id string) {
 // tier. It never touches the local hot cache.
 func (p *dramaColdPrefetch) upload(id, key string) error {
 	ctx := p.ctx
+	// Resolve metadata first when it is not cached, so the paid check below sees the real
+	// row: a paid episode has no media and must never be fetched, even if it was enqueued
+	// before anything knew it was paid.
+	var v Video
+	_, _, videoKnown, _ := p.svc.st.CacheGet("video:"+id, &v)
+	if !videoKnown {
+		if _, rerr := p.svc.ResolveVideo(ctx, id, false); rerr != nil {
+			return rerr
+		}
+		_, _, videoKnown, _ = p.svc.st.CacheGet("video:"+id, &v)
+	}
+	if videoKnown && v.Paid {
+		return errPaidEpisode
+	}
 	row, found, err := p.svc.st.MediaGet(key)
 	if err != nil {
 		return err
 	}
 	if !found {
-		if _, rerr := p.svc.ResolveVideo(ctx, id, false); rerr != nil {
-			return rerr
-		}
-		row, found, err = p.svc.st.MediaGet(key)
-		if err != nil {
-			return err
-		}
-		if !found {
-			return fmt.Errorf("no media row")
-		}
+		return fmt.Errorf("no media row")
 	}
 	resp, err := p.svc.up.OpenMediaCookie(ctx, row.URL, http.MethodGet, "", row.Cookie)
 	if err != nil {

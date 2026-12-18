@@ -1766,11 +1766,59 @@
       if (root.classList.contains('uihidden')) { revealUi(); return; }
       if (watchShortcuts.tap(ev, coarsePointer())) return;
     });
-    document.addEventListener('keydown', (ev) => { watchShortcuts.keydown(ev); });
-    if (scrub) scrub.addEventListener('input', () => {
-      const dur = currentDur();
-      if (dur > 0) { video.currentTime = (Number(scrub.value) / 1000) * dur; updateTime(); }
+    // Desktop counterpart of the touch double tap: a double click likes.
+    if (stage) stage.addEventListener('dblclick', (ev) => {
+      if (ev.target.closest('.watchrail') || ev.target.closest('a') || ev.target.closest('button')) return;
+      doLike();
     });
+    document.addEventListener('keydown', (ev) => { watchShortcuts.keydown(ev); });
+    // Scrub preview: while dragging the scrubber, a small frame thumbnail (a muted second
+    // <video> seeking to the target time, drawn to a canvas) shows where you would land.
+    // Same-origin media, so the canvas is not tainted.
+    const scrubPreview = document.createElement('div');
+    scrubPreview.className = 'scrubpreview';
+    scrubPreview.hidden = true;
+    const pvCanvas = document.createElement('canvas');
+    pvCanvas.width = 160;
+    pvCanvas.height = 90;
+    const pvLabel = document.createElement('span');
+    pvLabel.className = 'scrubpreviewtime';
+    scrubPreview.append(pvCanvas, pvLabel);
+    root.append(scrubPreview);
+    const pvVideo = document.createElement('video');
+    pvVideo.muted = true;
+    pvVideo.playsInline = true;
+    pvVideo.preload = 'metadata';
+    pvVideo.src = video.currentSrc || video.src || '';
+    let pvReady = false, pvPending = -1;
+    pvVideo.addEventListener('loadedmetadata', () => { pvReady = true; if (pvPending >= 0) pvVideo.currentTime = pvPending; });
+    pvVideo.addEventListener('seeked', () => {
+      const c = pvCanvas.getContext && pvCanvas.getContext('2d');
+      if (!c || !pvVideo.videoWidth || !pvVideo.videoHeight) return;
+      const scale = Math.max(pvCanvas.width / pvVideo.videoWidth, pvCanvas.height / pvVideo.videoHeight);
+      const dw = pvVideo.videoWidth * scale, dh = pvVideo.videoHeight * scale;
+      c.drawImage(pvVideo, (pvCanvas.width - dw) / 2, (pvCanvas.height - dh) / 2, dw, dh);
+    });
+    function previewAt(frac) {
+      const dur = currentDur();
+      if (!(dur > 0)) return;
+      const t = Math.min(Math.max(0, frac * dur), Math.max(0, dur - 0.1));
+      pvLabel.textContent = fmt(t);
+      pvPending = t;
+      if (pvReady) pvVideo.currentTime = t;
+    }
+    if (scrub) {
+      scrub.addEventListener('pointerdown', () => { scrubPreview.hidden = false; previewAt(Number(scrub.value) / 1000); });
+      scrub.addEventListener('input', () => {
+        const dur = currentDur();
+        if (dur > 0) { video.currentTime = (Number(scrub.value) / 1000) * dur; updateTime(); }
+        if (!scrubPreview.hidden) previewAt(Number(scrub.value) / 1000);
+      });
+      const hidePreview = () => { scrubPreview.hidden = true; };
+      scrub.addEventListener('pointerup', hidePreview);
+      scrub.addEventListener('pointercancel', hidePreview);
+      scrub.addEventListener('blur', hidePreview);
+    }
     // Playback rate carries across episode swaps and auto-advance (Mikaeel 18 Dec via
     // Soren): the element rate and the button label are re-applied whenever the rate
     // drifts from the user's choice, so a src change can never silently reset it to 1x.
@@ -1925,6 +1973,11 @@
       video.muted = muted;
       const p = video.play();
       if (p && p.catch) p.catch(() => {});
+    });
+    const nextDramaSkip = document.getElementById('nextDramaSkip');
+    if (nextDramaSkip) nextDramaSkip.addEventListener('click', () => {
+      const box = document.getElementById('nextDrama');
+      if (box) box.hidden = true;
     });
     if (closeSheetBtn) closeSheetBtn.addEventListener('click', closeSheet);
     if (backdrop) backdrop.addEventListener('click', closeSheet);

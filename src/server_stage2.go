@@ -19,12 +19,14 @@ type DramaItemView struct {
 }
 
 type EpisodeView struct {
-	Number  int
-	ID      string
-	Label   string
-	Paid    bool
-	Current bool
-	Href    string
+	Number     int
+	ID         string
+	Label      string
+	Paid       bool
+	Current    bool
+	Href       string
+	PositionMs int64
+	WatchedPct int
 }
 
 type DiscoverView struct {
@@ -232,6 +234,43 @@ func episodeViews(ds *DramaSeries, current int) []EpisodeView {
 		out = append(out, ev)
 	}
 	return out
+}
+
+// applyEpisodeProgress fills each episode's watched share from the saved positions, so the
+// episode list can draw a thin progress line per episode. Best effort: no progress rows
+// simply means no lines.
+func (s *Server) applyEpisodeProgress(eps []EpisodeView, seriesID string) {
+	if len(eps) == 0 {
+		return
+	}
+	byID := make(map[string]int, len(eps))
+	for i := range eps {
+		byID[eps[i].ID] = i
+	}
+	list, err := s.st.ProgressList(200)
+	if err != nil {
+		return
+	}
+	for _, p := range list {
+		i, ok := byID[p.VideoID]
+		if !ok {
+			continue
+		}
+		if p.SeriesID != "" && seriesID != "" && p.SeriesID != seriesID {
+			continue
+		}
+		eps[i].PositionMs = p.PositionMs
+		if p.DurationMs > 0 {
+			pct := int(p.PositionMs * 100 / p.DurationMs)
+			if pct < 0 {
+				pct = 0
+			}
+			if pct > 100 {
+				pct = 100
+			}
+			eps[i].WatchedPct = pct
+		}
+	}
 }
 
 func friendlyDramaError(err error) string {
@@ -461,6 +500,12 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// Confirmed next-drama play from the player's end card: only after the viewer taps
+	// Play, never silently. The drama page already chose Continue or the first free part.
+	if r.URL.Query().Get("play") == "1" && v.PlayHref != "" {
+		http.Redirect(w, r, v.PlayHref, http.StatusFound)
+		return
+	}
 	s.render(w, "drama", v, http.StatusOK)
 }
 
@@ -547,6 +592,7 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 				v.EpisodeTotal = len(ds.Parts)
 			}
 			v.Episodes = episodeViews(ds, v.Episode)
+			s.applyEpisodeProgress(v.Episodes, v.SeriesID)
 			prevNum := 0
 			for i := range ds.Parts {
 				p := ds.Parts[i]
@@ -630,11 +676,17 @@ func resumePositionMs(p Progress, durationSec int) int64 {
 	if p.PositionMs < 3000 {
 		return 0
 	}
-	if durationSec > 0 {
-		end := int64(durationSec) * 1000
-		if p.PositionMs >= end-2000 || p.PositionMs > end*95/100 {
+	dur := int64(durationSec) * 1000
+	if dur <= 0 {
+		dur = p.DurationMs
+	}
+	if dur > 0 {
+		if p.PositionMs >= dur-2000 || p.PositionMs > dur*95/100 {
 			return 0
 		}
+	} else if p.PositionMs > 4*3600*1000 {
+		// Unknown duration: never resume from an implausible position.
+		return 0
 	}
 	return p.PositionMs
 }

@@ -349,6 +349,16 @@
     <section id="endCard" class="endcard" hidden aria-label="Up next">
       <div class="endcardbox">
         <h2>{{if .NextHref}}Up next{{else}}You finished this episode{{end}}</h2>
+        {{if and (not .NextHref) (not .NextLocked) .Suggestions}}
+        <div id="nextDrama" class="nextdrama">
+          <p class="sub">Up next drama</p>
+          <strong>{{with index .Suggestions 0}}{{.Title}}{{end}}</strong>
+          <div class="endactions">
+            <a id="nextDramaPlay" class="pillbtn" href="{{with index .Suggestions 0}}{{.Href}}?play=1{{end}}">Play next drama</a>
+            <button id="nextDramaSkip" class="pillbtn ghost" type="button">Not now</button>
+          </div>
+        </div>
+        {{end}}
         {{if .NextHref}}<a class="bigplay" href="{{.NextHref}}"><span class="playglyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg></span><span>Next episode</span></a>{{else if .NextLocked}}<p class="sub">Episode {{.NextLocked}} is paid/locked and skipped.</p>{{end}}
         {{if .Suggestions}}
         <h3>More dramas</h3>
@@ -372,7 +382,7 @@
     <div id="episodeList" class="episodelist watchgrid">
       {{range .Episodes}}
       {{if .Paid}}<span class="epbtn paid" aria-disabled="true" aria-label="Episode {{.Number}}, paid episode, skipped"><span class="epnum">{{.Number}}</span><small class="eppaid">Paid</small></span>
-      {{else}}<a class="epbtn {{if .Current}}current{{end}}" href="{{.Href}}" data-episode="{{.Number}}" {{if .Current}}aria-current="true"{{end}}><span class="epnum">{{.Number}}</span></a>{{end}}
+      {{else}}<a class="epbtn {{if .Current}}current{{end}}" href="{{.Href}}" data-episode="{{.Number}}" {{if .Current}}aria-current="true"{{end}}><span class="epnum">{{.Number}}</span>{{if .WatchedPct}}<span class="epprog" style="--p:{{.WatchedPct}}%" aria-hidden="true"></span>{{end}}</a>{{end}}
       {{end}}
     </div>
     {{if .Suggestions}}

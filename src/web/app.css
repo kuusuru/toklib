@@ -168,6 +168,11 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .epbtn.current { background: var(--accent); color: #041415; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(37,244,238,.35); }
 .epbtn.current .eppaid { color: #041415; }
 .epbtn.paid { opacity: .5; cursor: not-allowed; background: rgba(255,255,255,.03); }
+.epbtn { position: relative; }
+.epbtn .epprog { position: absolute; left: .5rem; right: .5rem; bottom: .3rem; height: 3px; border-radius: 2px; background: rgba(255,255,255,.16); overflow: hidden; }
+.epbtn .epprog::after { content: ""; display: block; height: 100%; width: var(--p, 0%); background: var(--rose); border-radius: 2px; }
+.epbtn.current .epprog { background: rgba(4,20,21,.25); }
+.epbtn.current .epprog::after { background: #041415; }
 .epbtn:active:not(:disabled) { transform: scale(.97); }
 .paidslide .episodesbtn { pointer-events: auto; margin-top: .5rem; }
 
@@ -351,6 +356,12 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
   .railbtn .railico, .wctl, .pillbtn, .bigplay, .watchrail, .railtab, .railhandle, .watchbottom { transition: none; }
 }
 .watchbottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 18; display: grid; gap: .3rem; padding: .6rem 1rem calc(env(safe-area-inset-bottom) + .7rem); background: linear-gradient(transparent, rgba(0,0,0,.86) 30%); }
+.scrubpreview { position: absolute; left: 50%; bottom: 6.4rem; transform: translateX(-50%); z-index: 21; display: grid; gap: .2rem; padding: .25rem; border-radius: .6rem; background: rgba(10,7,9,.94); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 8px 24px rgba(0,0,0,.5); pointer-events: none; }
+.scrubpreview[hidden] { display: none; }
+.scrubpreview canvas { display: block; width: 160px; height: 90px; border-radius: .4rem; background: #000; }
+.scrubpreviewtime { text-align: center; color: #fff; font-size: .68rem; font-variant-numeric: tabular-nums; }
+.nextdrama { display: grid; gap: .4rem; padding: .7rem .8rem; border-radius: .8rem; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
+.nextdrama strong { font-size: .95rem; }
 .watchscrub { width: 100%; height: 1.25rem; accent-color: var(--rose); margin: 0; }
 .watchtime { display: flex; justify-content: space-between; align-items: center; color: #e8dce0; font-size: .74rem; font-variant-numeric: tabular-nums; }
 .watchctlrow { display: flex; align-items: center; gap: .45rem; margin-top: .1rem; }

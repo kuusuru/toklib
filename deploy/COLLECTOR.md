@@ -833,3 +833,34 @@ manifest js `62f1a27566dd`, css `8ca85b1b5bfc`).
 Artifacts: `bin/toklib-linux-arm64` sha256 `db790be92121c69d38e833529b158be0905a298265dd374074b84abac3f80e3c`,
 `bin/toklib-linux-amd64` sha256 `223970834120f2044924a0fa6ef01c0a1ced9a7edc7b37bc8c5d228abe0ee595`,
 shell/cache version `toklib-shell-v4-eb0bb3e3de49`. collect.js unchanged.
+
+## 22. Episode progress lines, scrub preview, next-drama confirm, reviewer fixes (18 Dec 2026, Kael)
+
+Second build of the day, on top of `2894acd`.
+
+- **Episode progress lines.** `EpisodeView` gains `PositionMs`/`WatchedPct`, filled by
+  `applyEpisodeProgress` from saved progress rows; the watch episode sheet draws a thin
+  `--p:<pct>%` bar under each episode number.
+- **Scrub preview.** Dragging the watch scrubber shows a small frame thumbnail (a muted
+  second `<video>` seeks, drawn to a canvas) plus the target time; it hides on release.
+  Same-origin media, so the canvas is not tainted.
+- **Next-drama confirm.** When an episode ends with no next episode but with suggestions,
+  the end card shows "Up next drama" with **Play next drama** and **Not now**. Play goes to
+  `/drama/{id}?play=1`, which the server redirects to the drama's Continue or first free
+  episode. Nothing autoplays without that tap.
+- **Reviewer-note fixes.** Desktop double-click now likes (matching the comment). Resume
+  falls back to the saved duration and refuses implausible positions when the duration is
+  unknown. The paid check now runs after metadata resolution inside `upload`, so a paid
+  episode is never fetched even when nothing was cached. A bucket HEAD error is retried
+  twice with backoff before the (identical-byte) upload. Pre-warm starts are capped at
+  `maxStartsPerMinute = 6`, so an unauthenticated bookmark save cannot fan out into
+  unlimited background uploads. Page-level resume is now tested end to end.
+
+Proof: full Go suite PASS (`go test ./...`, 26 s) incl. `TestWatchPageResumesPageLevel`,
+`TestEpisodeProgressLines`, `TestDramaPagePlayGoesToPlayer`, `TestColdPrefetchStartRateLimit`
+and the extended `TestResumePositionMs` table; `node watch_shortcuts_node_test.js` 8/8;
+`watch_gesture_node_test.js` 10/10; `node --check` clean; gofmt/vet clean.
+
+Artifacts: `bin/toklib-linux-arm64` sha256 `104b50abb3a490b31ab4403029456b795ed960764f6af6582e3c0e23fc82410f`,
+`bin/toklib-linux-amd64` sha256 `bc22dc2eb9caa3562b510ec6b4fdcf6aa21c5280e7fee7bc86e5f3bee5239876`,
+shell/cache version `toklib-shell-v4-190f9e94e5e9`. collect.js unchanged, hub unchanged.
