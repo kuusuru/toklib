@@ -249,7 +249,7 @@
           {{if .Drama.LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .Drama.LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .Drama.IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}
         </div>
         <h1>{{.Drama.Title}}</h1>
-        <p class="herometa">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}{{if .Drama.Author.Handle}}<span class="dotsep">·</span><a class="creatorlink" href="/resolve?url=%40{{.Drama.Author.Handle}}">@{{.Drama.Author.Handle}}</a>{{end}}</p>
+        <p class="herometa">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}{{if .FirstSeenLabel}}<span class="dotsep">·</span><span>{{.FirstSeenLabel}}</span>{{end}}{{if .Drama.Author.Handle}}<span class="dotsep">·</span><a class="creatorlink" href="/resolve?url=%40{{.Drama.Author.Handle}}">@{{.Drama.Author.Handle}}</a>{{end}}</p>
       </div>
     </section>
     <div class="dramabody">

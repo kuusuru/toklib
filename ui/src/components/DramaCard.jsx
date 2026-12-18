@@ -32,6 +32,9 @@ export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
         {item.ep_label ? <span>{item.ep_label}</span> : null}
         {item.views_label ? <><span aria-hidden="true">·</span><span>{item.views_label}</span></> : null}
       </span>
+      {item.first_seen_label ? (
+        <span className="text-[.62rem] text-muted-foreground/80" title="TikTok does not expose the release date, so this is when TokLib first saw the drama">{item.first_seen_label}</span>
+      ) : null}
     </a>
   );
 }

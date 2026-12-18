@@ -606,13 +606,27 @@ func (s *Server) handleAPILibrary(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "library unavailable"})
 		return
 	}
-	if prog == nil {
-		prog = []Progress{}
+	cont := make([]ContinueItem, 0, len(prog))
+	for _, p := range prog {
+		cont = append(cont, ContinueItem{Progress: p, Title: s.dramaTitleFor(p)})
 	}
 	if marks == nil {
 		marks = []Bookmark{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"continue": prog, "bookmarks": marks})
+	writeJSON(w, http.StatusOK, map[string]any{"continue": cont, "bookmarks": marks})
+}
+
+// dramaTitleFor names a resumed episode by its drama title, from the cached series only so
+// the library stays a local read. Empty when the series is not cached.
+func (s *Server) dramaTitleFor(p Progress) string {
+	if p.SeriesID == "" {
+		return ""
+	}
+	var ds DramaSeries
+	if _, _, ok, err := s.st.CacheGet("series:"+p.SeriesID, &ds); err == nil && ok {
+		return ds.Title
+	}
+	return ""
 }
 
 func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {

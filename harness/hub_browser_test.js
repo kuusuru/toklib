@@ -1,0 +1,50 @@
+// Hub browser proof: Continue Watching cards show the drama title + episode (no @handle,
+// no duplicate EP line), and the New dramas section is newest first with a first-seen date.
+// Usage: node hub_browser_test.js <url>   (or reads /tmp/opencode/hub-url)
+const fs = require('fs');
+const { chromium } = require('/usr/local/lib/hermes-agent/.build/webapp-workspace/node_modules/playwright-core');
+
+const url = process.argv[2] || fs.readFileSync('/tmp/opencode/hub-url', 'utf8').trim();
+const viewports = [
+  { name: 'desktop', width: 1280, height: 800 },
+  { name: 'phone', width: 390, height: 844 },
+];
+
+(async () => {
+  const browser = await chromium.launch({ headless: true, executablePath: '/var/lib/openbot/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux-arm64/chrome-headless-shell', args: ['--no-sandbox'] });
+  const results = [];
+  let failed = false;
+  for (const vp of viewports) {
+    const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', (e) => errs.push(String(e).slice(0, 120)));
+    await page.goto(url + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForFunction(() => /continue watching/i.test(document.body.innerText), null, { timeout: 30000 });
+    await page.waitForFunction(() => /new dramas/i.test(document.body.innerText), null, { timeout: 30000 });
+    const data = await page.evaluate(() => {
+      const section = (label) => Array.from(document.querySelectorAll('section')).find((s) => new RegExp(label, 'i').test(s.innerText));
+      const cont = section('continue watching');
+      const contCards = cont ? Array.from(cont.querySelectorAll('a[href*="/watch/"]')).map((a) => a.innerText.replace(/\s+/g, ' ').trim()) : [];
+      const nw = section('new dramas');
+      const newCards = nw ? Array.from(nw.querySelectorAll('a[data-drama-id]')).map((a) => a.innerText.replace(/\s+/g, ' ').trim()) : [];
+      return { contCards, newCards };
+    });
+    const c = data.contCards[0] || '';
+    const checks = {
+      continueHasTitle: c.includes('The Heiress He Divorced'),
+      continueHasEpisode: c.includes('Ep 80'),
+      continueNoHandle: !c.includes('@kelliezhe005'),
+      continueNoDuplicateEp: !/EP80/i.test(c),
+      newIsNewestFirst: (data.newCards[0] || '').includes('Newer Drama'),
+      newHasFirstSeen: (data.newCards[0] || '').includes('First seen'),
+    };
+    const ok = Object.values(checks).every(Boolean) && errs.length === 0;
+    failed = failed || !ok;
+    results.push({ viewport: vp.name, ok, checks, firstContinueCard: c, firstNewCard: data.newCards[0] || '', errs });
+    await ctx.close();
+  }
+  await browser.close();
+  console.log(JSON.stringify(results, null, 1));
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error('FATAL', String(e).slice(0, 300)); process.exit(1); });

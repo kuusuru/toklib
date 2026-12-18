@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -126,5 +128,49 @@ func TestDramaPagePlayGoesToPlayer(t *testing.T) {
 	_, html := env.get(t, "/drama/7715233405928641556?play=1")
 	if !strings.Contains(html, `id="watchRoot"`) {
 		t.Fatal("drama ?play=1 did not jump to the watch player")
+	}
+}
+
+// TestLibraryContinueCarriesDramaTitle proves the Continue row is fed the drama title
+// from the cached series, not the poster's handle, and falls back cleanly when uncached.
+func TestLibraryContinueCarriesDramaTitle(t *testing.T) {
+	st, err := OpenStore(filepath.Join(t.TempDir(), "lib.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.CachePut("series:s_0123456789", DramaSeries{ID: "s_0123456789", Title: "The Heiress He Divorced"}, 7*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ProgressPut(Progress{VideoID: "111", Handle: "kelliezhe005", SeriesID: "s_0123456789", Part: 80, PositionMs: 5000}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ProgressPut(Progress{VideoID: "222", Handle: "someone", SeriesID: "s_uncached", Part: 2, PositionMs: 5000}); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{st: st}
+	rec := httptest.NewRecorder()
+	s.handleAPILibrary(rec, httptest.NewRequest("GET", "/api/library", nil))
+	if rec.Code != 200 {
+		t.Fatalf("status %d", rec.Code)
+	}
+	var body struct {
+		Continue []ContinueItem `json:"continue"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Continue) != 2 {
+		t.Fatalf("got %d items", len(body.Continue))
+	}
+	byID := map[string]ContinueItem{}
+	for _, c := range body.Continue {
+		byID[c.VideoID] = c
+	}
+	if got := byID["111"].Title; got != "The Heiress He Divorced" {
+		t.Fatalf("title=%q", got)
+	}
+	if got := byID["222"].Title; got != "" {
+		t.Fatalf("uncached series should have no title, got %q", got)
 	}
 }

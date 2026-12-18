@@ -246,7 +246,7 @@ func (s *Store) CatalogNew(limit int) ([]CatalogRow, error) {
 		limit = 12
 	}
 	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,last_seen,updated_at FROM drama_catalog
-		WHERE label_new=1 OR sources LIKE '%theme:9%' ORDER BY views DESC, id ASC LIMIT ?`, limit)
+		WHERE label_new=1 OR sources LIKE '%theme:9%' ORDER BY first_seen DESC, id ASC LIMIT ?`, limit)
 }
 
 func (s *Store) CatalogPage(offset, limit int) ([]CatalogRow, error) {

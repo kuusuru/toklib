@@ -46,8 +46,8 @@ function ContinueRow({ items }) {
                 <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[.62rem] font-bold tabular-nums text-white">{fmtPosition(p.position_ms)}</span>
               </span>
               <span className="block px-2.5 py-2">
-                <strong className="block truncate text-xs font-black">{p.handle ? '@' + p.handle : 'Episode'}{p.part ? ' · Ep ' + p.part : ''}</strong>
-                <small className="block truncate text-[.66rem] text-muted-foreground">{p.caption || 'Resume episode'}</small>
+                <strong className="block truncate text-xs font-black">{p.title || (p.handle ? '@' + p.handle : 'Episode')}</strong>
+                <small className="block truncate text-[.66rem] text-muted-foreground">{p.part ? 'Ep ' + p.part : 'Resume episode'}</small>
               </span>
             </a>
           );
@@ -166,7 +166,7 @@ export function Home() {
             ) : null}
             {fresh.length ? (
               <section aria-labelledby="new-heading">
-                <SectionHead title="New dramas" subtitle="Fresh from TikTok" href="/discover?tab=new" icon="✦" />
+                <SectionHead title="New dramas" subtitle="Newest first" href="/discover?tab=new" icon="✦" />
                 <ScrollRow label="New dramas">
                   {fresh.map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
                 </ScrollRow>

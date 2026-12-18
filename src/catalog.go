@@ -93,6 +93,8 @@ type HomeDrama struct {
 	LabelNew       bool       `json:"label_new,omitempty"`
 	IsLimitedFree  bool       `json:"is_limited_free,omitempty"`
 	Rank           int        `json:"rank,omitempty"`
+	FirstSeen      int64      `json:"first_seen,omitempty"`
+	FirstSeenLabel string     `json:"first_seen_label,omitempty"`
 }
 
 type HomeThemeSection struct {
@@ -503,6 +505,12 @@ func homeDramaFromRow(row CatalogRow, rank int) HomeDrama {
 	}
 	if d.Views > 0 {
 		hd.ViewsLabel = formatViews(d.Views) + " views"
+	}
+	// TikTok's allowlisted drama metadata carries no release date, so the honest date is
+	// when TokLib first saw the drama. It is labelled that way, never as a release date.
+	if row.FirstSeen > 0 {
+		hd.FirstSeen = row.FirstSeen
+		hd.FirstSeenLabel = "First seen " + time.Unix(row.FirstSeen, 0).UTC().Format("2 Jan 2006")
 	}
 	return hd
 }

@@ -1,0 +1,51 @@
+package main
+
+import (
+	"os"
+	"testing"
+	"time"
+)
+
+// TestHubLiveHarness boots the stage2 hub app with seeded Continue and catalog rows and
+// holds it open while an external browser driver runs against it. Gated by
+// HUB_LIVE_HARNESS=1. Writes the app URL to /tmp/opencode/hub-url and exits when
+// /tmp/opencode/hub-stop appears.
+func TestHubLiveHarness(t *testing.T) {
+	if os.Getenv("HUB_LIVE_HARNESS") == "" {
+		t.Skip("set HUB_LIVE_HARNESS=1 to run the hub live harness")
+	}
+	env := newStage2TestEnv(t, "active")
+	seriesID := dramaSeriesID("7715233405928641556")
+	if err := env.st.CachePut("series:"+seriesID, DramaSeries{ID: seriesID, Title: "The Heiress He Divorced"}, 7*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.st.ProgressPut(Progress{VideoID: fakeEpisodeID(80), Handle: "kelliezhe005", Caption: "EP80", SeriesID: seriesID, Part: 80, PositionMs: 96_000, DurationMs: 273_000}); err != nil {
+		t.Fatal(err)
+	}
+	older := Drama{ID: "7719000000000000101", Title: "Older Drama", NumVideos: 10, Cover: "/s/d/7719000000000000101", LabelNew: true}
+	newer := Drama{ID: "7719000000000000102", Title: "Newer Drama", NumVideos: 12, Cover: "/s/d/7719000000000000102", LabelNew: true}
+	for _, d := range []Drama{older, newer} {
+		if _, err := env.st.CatalogPut(d, "theme:9", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().Unix()
+	// Pin distinct first-seen dates: the newer drama must come first in the New section.
+	if _, err := env.st.db.Exec(`UPDATE drama_catalog SET first_seen=? WHERE id=?`, now-10*86400, older.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.st.db.Exec(`UPDATE drama_catalog SET first_seen=? WHERE id=?`, now-86400, newer.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("/tmp/opencode/hub-url", []byte(env.app.URL), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(8 * time.Minute)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat("/tmp/opencode/hub-stop"); err == nil {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	t.Fatal("harness timed out waiting for /tmp/opencode/hub-stop")
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -369,5 +370,63 @@ func TestCatalogStoreRejectsPaidDedupesAndMerges(t *testing.T) {
 	}
 	if inserted, err := st.CatalogPut(Drama{ID: "7718000000000000003"}, "theme:10", 0); err != nil || inserted {
 		t.Fatalf("empty title inserted=%v err=%v", inserted, err)
+	}
+}
+
+func TestCatalogNewNewestFirst(t *testing.T) {
+	st, err := OpenStore(t.TempDir() + "/new.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	rows := []Drama{
+		{ID: "7719000000000000201", Title: "Oldest", Cover: "/s/d/1", LabelNew: true},
+		{ID: "7719000000000000202", Title: "Middle", Cover: "/s/d/2", LabelNew: true},
+		{ID: "7719000000000000203", Title: "Newest", Cover: "/s/d/3", LabelNew: true},
+	}
+	for _, d := range rows {
+		if _, err := st.CatalogPut(d, "theme:9", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().Unix()
+	for i, id := range []string{rows[0].ID, rows[1].ID, rows[2].ID} {
+		if _, err := st.db.Exec(`UPDATE drama_catalog SET first_seen=? WHERE id=?`, now-int64(3-i)*86400, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.CatalogNew(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[0].Title != "Newest" || got[1].Title != "Middle" || got[2].Title != "Oldest" {
+		t.Fatalf("CatalogNew order = %+v", got)
+	}
+}
+
+func TestHomeDramaFirstSeenLabel(t *testing.T) {
+	seen := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC).Unix()
+	hd := homeDramaFromRow(CatalogRow{Drama: Drama{ID: "7719000000000000301", Title: "Dated"}, FirstSeen: seen}, 0)
+	if hd.FirstSeen != seen || hd.FirstSeenLabel != "First seen 12 Dec 2026" {
+		t.Fatalf("first seen = %+v", hd)
+	}
+	if bare := homeDramaFromRow(CatalogRow{Drama: Drama{ID: "7719000000000000302", Title: "Undated"}}, 0); bare.FirstSeenLabel != "" {
+		t.Fatalf("unknown first seen should stay unlabelled, got %q", bare.FirstSeenLabel)
+	}
+}
+
+func TestDramaPageShowsFirstSeen(t *testing.T) {
+	env := newStage2TestEnv(t, "active")
+	id := catalogMainID
+	if _, err := env.st.CatalogPut(Drama{ID: id, Title: "My GOD Only Says Yes", NumVideos: 116, Cover: "/s/d/" + id}, "theme:9", 0); err != nil {
+		t.Fatal(err)
+	}
+	seen := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC).Unix()
+	if _, err := env.st.db.Exec(`UPDATE drama_catalog SET first_seen=? WHERE id=?`, seen, id); err != nil {
+		t.Fatal(err)
+	}
+	status, html := env.get(t, "/drama/"+id)
+	if status != 200 || !strings.Contains(html, "First seen 12 Dec 2026") {
+		t.Fatalf("drama page status=%d has label=%v", status, strings.Contains(html, "First seen 12 Dec 2026"))
 	}
 }

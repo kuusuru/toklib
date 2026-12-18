@@ -53,6 +53,7 @@ type DramaPageView struct {
 	Drama           Drama
 	ViewsLabel      string
 	EPLabel         string
+	FirstSeenLabel  string
 	PlayHref        string
 	PlayLabel       string
 	CanPlay         bool
@@ -101,6 +102,12 @@ type WatchView struct {
 	Suggestions      []DramaItemView
 	LoginBadge       string
 	LoginClass       string
+}
+
+// ContinueItem is one Continue watching card: the saved position plus the drama title.
+type ContinueItem struct {
+	Progress
+	Title string `json:"title"`
 }
 
 type ProgressView struct {
@@ -420,6 +427,10 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.NumVideos > 0 {
 		v.EPLabel = strconv.Itoa(d.NumVideos) + " EP"
+	}
+	// The scrape carries no release date, so the honest date is first-seen, labelled as such.
+	if row, ok, _ := s.st.CatalogGet(id); ok && row.FirstSeen > 0 {
+		v.FirstSeenLabel = "First seen " + time.Unix(row.FirstSeen, 0).UTC().Format("2 Jan 2006")
 	}
 	v.ShowMore = len([]rune(d.Description)) > 180
 	v.Saved = s.dramaSaved(id)
