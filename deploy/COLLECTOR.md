@@ -723,3 +723,25 @@ Changes beyond section 16 (watch player only):
   1280x800 and 390x844 (`/tmp/opencode/ff-polish.js`): tooltip one line + clear of scrub + fade,
   rail collapse/persist/bring-back, fullscreen hide/reveal, 2x carry across swap. Regression:
   18/18 visual (section 16) and 14/14 gesture/swap (sections 13-15) still pass.
+## 18. Fullscreen glyph fix for WebKit/Safari + QA-first rule (18 Dec 2026)
+
+Bug from Mikaeel's phone screenshot (iOS Safari, 375pt-wide iPhone at 2x): the hide/fullscreen
+button rendered as an empty pill between Mute and Drama. Cause: `#watchFullscreen` carries only
+an inline SVG glyph and no engine-neutral size — every other icon has an explicit CSS rule
+(`.railico svg`, `.playcircle svg`, …) but `.wctl svg` had none, so WebKit collapsed it while
+other engines fell back to their own defaults.
+
+Fix: `.wctl svg { width: 1.05rem; height: 1.05rem; display: block; }` plus intrinsic
+`width="17" height="17"` attributes on the glyph, and a pin in `src/watch_firefox_test.go`.
+
+Artifacts: `bin/toklib-linux-arm64` sha256 `96b58bad0e0c1d6e1e525d497c866d83da6c3dd5f4d0ccaf74bbad1d8c93d73a`,
+`bin/toklib-linux-amd64` sha256 `d15c4d6c97138b54b3db213f12f18a0df013730ee2f57475696a45d687799115`,
+shell/cache version `toklib-shell-v4-306c466e700d`. collect.js unchanged.
+
+Proof: WebKit (Safari engine, playwright webkit v2370) glyph checks 8/8 at 375x667, 390x844 and
+430x932 (`/tmp/opencode/ff-glyph.js`, screenshot `/tmp/opencode/glyph-375.png` shows the icon);
+Firefox regression 20/20 polish, 18/18 visual, 14/14 live; full Go suite PASS.
+
+Standing rule from Mikaeel (18 Dec, via Soren): every build goes to QA & Release Verifier
+(agent-d86910c1-4efd-4152-b88b-245242ec65e9) for a read-only PASS/FAIL before the gate report
+goes to Tariq. This build follows the rule.

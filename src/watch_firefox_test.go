@@ -33,6 +33,7 @@ func TestWatchPlayerFirefoxPiPToggleIsolation(t *testing.T) {
 		".watchstage.playing .playcircle { opacity: 0; pointer-events: none; }",
 		".pauseflash {",
 		".railico svg {",
+		".wctl svg {",
 		".watchadvance {",
 		"white-space: nowrap;",
 		"bottom: calc(7rem + env(safe-area-inset-bottom, 0px))",
@@ -59,6 +60,9 @@ func TestWatchPlayerFirefoxPiPToggleIsolation(t *testing.T) {
 		`class="railhandle" type="button" data-act="railtoggle"`,
 		`id="watchRailTab" class="railtab"`,
 		`id="watchFullscreen" class="wctl"`,
+		// The glyph-only button must carry intrinsic size too, so it never renders as
+		// an empty pill when a engine drops the CSS rule (Mikaeel's phone, 18 Dec).
+		`<svg width="17" height="17" viewBox="0 0 24 24" fill="none"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("watch HTML missing %q", want)

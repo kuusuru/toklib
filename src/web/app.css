@@ -351,6 +351,10 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .watchtime { display: flex; justify-content: space-between; align-items: center; color: #e8dce0; font-size: .74rem; font-variant-numeric: tabular-nums; }
 .watchctlrow { display: flex; align-items: center; gap: .45rem; margin-top: .1rem; }
 .wctl { appearance: none; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; color: #fff; text-decoration: none; padding: .34rem .72rem; font-size: .74rem; font-weight: 650; cursor: pointer; }
+/* The hide/fullscreen button carries only an SVG glyph; without an explicit size the
+   icon collapses on WebKit/Safari (Mikaeel's phone, 18 Dec) while other engines size it
+   by their own defaults, so the pill renders empty there. Pin it like every other icon. */
+.wctl svg { width: 1.05rem; height: 1.05rem; display: block; }
 .watchnote { color: #bca9b0; font-size: .7rem; white-space: nowrap; }
 .watchsheet { z-index: 50; background: #140c11; overflow: hidden; }
 .watchsheet .episodelist { flex: 1 1 auto; min-height: 0; }
