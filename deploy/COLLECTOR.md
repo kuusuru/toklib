@@ -864,3 +864,24 @@ and the extended `TestResumePositionMs` table; `node watch_shortcuts_node_test.j
 Artifacts: `bin/toklib-linux-arm64` sha256 `104b50abb3a490b31ab4403029456b795ed960764f6af6582e3c0e23fc82410f`,
 `bin/toklib-linux-amd64` sha256 `bc22dc2eb9caa3562b510ec6b4fdcf6aa21c5280e7fee7bc86e5f3bee5239876`,
 shell/cache version `toklib-shell-v4-190f9e94e5e9`. collect.js unchanged, hub unchanged.
+
+## 23. Hub fixes: Continue titles, first-seen dates, newest-first (18 Dec 2026, Kael)
+
+Committed by Soren as `343bada` after an interrupted turn; artifacts rebuilt here.
+
+- Continue Watching cards show the drama title plus "Ep N" from `/api/library`
+  (`ContinueItem` carries the title from the cached series); the @handle and the duplicate
+  EP line are gone.
+- Every hub card shows "First seen <date>" because TikTok's allowlisted drama metadata has no
+  release date; the drama page hero shows the same labelled date from the catalog row.
+- The New dramas section is ordered newest first (`CatalogNew ... ORDER BY first_seen DESC`).
+
+Proof: `hub_browser_test.js` at 1280x800 and 390x844 (title + Ep 80, no @handle, no duplicate
+EP80, first New card is the newest, "First seen" visible, no page errors); full Go suite PASS
+(26.9 s) incl. `TestCatalogNewNewestFirst`, `TestHomeDramaFirstSeenLabel`,
+`TestLibraryContinueCarriesDramaTitle`, `TestDramaPageShowsFirstSeen`; shortcuts 8/8,
+gestures 10/10; gofmt/vet clean.
+
+Artifacts: `bin/toklib-linux-arm64` sha256 `5accc739b07da023b8cfdf02a4e81f13df02f09bafed2b6c0ca302d0c24dd686`,
+`bin/toklib-linux-amd64` sha256 `d1ba499d51ba11712f2dda7e83777f2f11ace10db60c6e6aae167dc10fa8343e`,
+shell/cache version `toklib-shell-v4-e62903a7a075`; hub js `508243a406ed`, css `5419974a49dc`.
