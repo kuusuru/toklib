@@ -19,11 +19,12 @@ import (
 )
 
 type Server struct {
-	svc *Service
-	up  *Upstream
-	st  *Store
-	tpl *template.Template
-	mux *http.ServeMux
+	svc   *Service
+	up    *Upstream
+	st    *Store
+	tpl   *template.Template
+	mux   *http.ServeMux
+	clerk *jwksCache
 }
 
 type IndexView struct {
@@ -63,6 +64,14 @@ type LoginView struct {
 	Active        bool
 	StateLabel    string
 	PasswordSaved bool
+	Users         []AdminUserView
+}
+
+// AdminUserView is one signed-in account line in the admin center.
+type AdminUserView struct {
+	ClerkID  string
+	Role     string
+	Profiles []string
 }
 
 var (
@@ -75,6 +84,9 @@ func NewServer(_ *Config, svc *Service, st *Store) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{svc: svc, up: svc.up, st: st, tpl: tpl, mux: http.NewServeMux()}
+	if u := clerkJWKSURL(); u != "" {
+		s.clerk = newJWKSCache(u, clerkIssuer())
+	}
 	s.routes()
 	return s, nil
 }
@@ -285,7 +297,19 @@ func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 	}
 	// The page polls /admin/api/login/status itself; never queue the page render behind the collector.
 	saved := s.svc.up != nil && s.svc.up.PasswordLoginSaved()
-	s.render(w, "login", LoginView{Title: "Admin", Enabled: enabled, Active: st == loginActive, StateLabel: loginStateLabel(st), PasswordSaved: saved}, http.StatusOK)
+	v := LoginView{Title: "Admin", Enabled: enabled, Active: st == loginActive, StateLabel: loginStateLabel(st), PasswordSaved: saved}
+	if users, err := s.st.AdminUsers(); err == nil {
+		for _, u := range users {
+			av := AdminUserView{ClerkID: u.ClerkID, Role: u.Role}
+			if profs, perr := s.st.ProfilesForUser(u.ID); perr == nil {
+				for _, p := range profs {
+					av.Profiles = append(av.Profiles, p.Name)
+				}
+			}
+			v.Users = append(v.Users, av)
+		}
+	}
+	s.render(w, "login", v, http.StatusOK)
 }
 
 // Admin gate for Phase 1, replaced by Clerk in Phase 2. With TOKLIB_ADMIN_TOKEN set,
@@ -323,7 +347,7 @@ func adminAllowed(r *http.Request) bool {
 
 func (s *Server) adminOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !adminAllowed(r) {
+		if !adminAllowed(r) && s.viewer(r).Role != "admin" {
 			http.NotFound(w, r)
 			return
 		}
@@ -601,7 +625,23 @@ func (s *Server) handleAPIVideo(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"video": v})
+	// Public DTO: creator identity stays in the admin backend.
+	writeJSON(w, http.StatusOK, map[string]any{"video": publicVideoJSON(*v)})
+}
+
+// structToMap round-trips a struct through its JSON tags into a mutable map.
+func structToMap(v any) map[string]any {
+	b, _ := json.Marshal(v)
+	var m map[string]any
+	_ = json.Unmarshal(b, &m)
+	return m
+}
+
+// publicVideoJSON is the public Video DTO: everything except the creator object.
+func publicVideoJSON(v Video) map[string]any {
+	m := structToMap(v)
+	delete(m, "creator")
+	return m
 }
 
 func episodeFriendlyError(err error) string {
@@ -639,12 +679,23 @@ func (s *Server) handleAPIEpisodes(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, map[string]any{"ok": false, "error": episodeFriendlyError(err)})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "series": ds})
+	// Public DTO: no series or episode creator identity on the way out.
+	parts := make([]map[string]any, 0, len(ds.Parts))
+	for _, part := range ds.Parts {
+		pm := structToMap(part)
+		pm["video"] = publicVideoJSON(part.Video)
+		parts = append(parts, pm)
+	}
+	sm := structToMap(*ds)
+	delete(sm, "handle")
+	sm["parts"] = parts
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "series": sm})
 }
 
 func (s *Server) handleAPILibrary(w http.ResponseWriter, r *http.Request) {
-	prog, err := s.st.ProgressList(20)
-	marks, merr := s.st.BookmarkList()
+	pv := s.viewer(r)
+	prog, err := s.st.ProgressList(20, pv.ProfileID)
+	marks, merr := s.st.BookmarkList(pv.ProfileID)
 	if err != nil || merr != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "library unavailable"})
 		return
@@ -791,7 +842,8 @@ func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {
 	if p.Part < 0 || p.Part > 9999 {
 		p.Part = 0
 	}
-	if err := s.st.ProgressPut(p); err != nil {
+	pv := s.viewer(r)
+	if err := s.st.ProgressPut(p, pv.ProfileID); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not save progress"})
 		return
 	}
@@ -838,7 +890,7 @@ func (s *Server) handlePostBookmark(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, ErrBadInput)
 		return
 	}
-	added, err := s.st.BookmarkToggle(b)
+	added, err := s.st.BookmarkToggle(b, s.viewer(r).ProfileID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not update bookmark"})
 		return

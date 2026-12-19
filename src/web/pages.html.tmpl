@@ -152,6 +152,12 @@
     </div>
     <a class="modeswitch" href="/admin/feed">Back to feed</a>
     {{end}}
+    {{if .Users}}
+    <section aria-label="Users">
+      <h2>Users</h2>
+      {{range .Users}}<p class="sub"><strong>{{.ClerkID}}</strong> · {{.Role}}{{if .Profiles}} · {{range $i, $n := .Profiles}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</p>{{end}}
+    </section>
+    {{end}}
   </main>
   <script src="{{asset "app.js"}}" defer></script>
 </body>

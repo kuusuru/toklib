@@ -112,7 +112,7 @@ func TestEpisodeProgressLines(t *testing.T) {
 	}
 	s := &Server{st: st}
 	eps := []EpisodeView{{ID: "111"}, {ID: "222"}}
-	s.applyEpisodeProgress(eps, "")
+	s.applyEpisodeProgress(eps, "", 0)
 	if eps[0].WatchedPct != 25 || eps[0].PositionMs != 30_000 {
 		t.Fatalf("episode 1 line: %+v", eps[0])
 	}

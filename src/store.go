@@ -32,7 +32,22 @@ CREATE TABLE IF NOT EXISTS drama_catalog (
 );
 CREATE INDEX IF NOT EXISTS idx_drama_catalog_rank ON drama_catalog(rank);
 CREATE INDEX IF NOT EXISTS idx_drama_catalog_views ON drama_catalog(views);
-CREATE INDEX IF NOT EXISTS idx_drama_catalog_title ON drama_catalog(title);`
+CREATE INDEX IF NOT EXISTS idx_drama_catalog_title ON drama_catalog(title);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  clerk_id TEXT NOT NULL UNIQUE,
+  role TEXT NOT NULL DEFAULT 'user',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS profiles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  avatar TEXT NOT NULL DEFAULT '',
+  is_kids INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_profiles_user ON profiles(user_id);`
 
 func OpenStore(path string) (*Store, error) {
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")
@@ -41,6 +56,12 @@ func OpenStore(path string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	if _, err = db.Exec(storeSchema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	// Phase 2: progress and watchlist become per-profile. Existing rows stay on the
+	// legacy profile 0, so an unauthenticated install keeps its data untouched.
+	if err := migrateProfileScope(db); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -128,18 +149,18 @@ func (s *Store) MediaGet(key string) (ProxyStream, bool, error) {
 	return p, err == nil, err
 }
 
-func (s *Store) ProgressPut(p Progress) error {
-	_, err := s.db.Exec(`INSERT INTO progress(video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at) VALUES(?,?,?,?,?,?,?,?,?)
-		ON CONFLICT(video_id) DO UPDATE SET handle=excluded.handle,caption=excluded.caption,cover=excluded.cover,series_id=excluded.series_id,
+func (s *Store) ProgressPut(p Progress, profile ...int64) error {
+	_, err := s.db.Exec(`INSERT INTO progress(profile_id,video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(profile_id,video_id) DO UPDATE SET handle=excluded.handle,caption=excluded.caption,cover=excluded.cover,series_id=excluded.series_id,
 		part=excluded.part,position_ms=excluded.position_ms,duration_ms=excluded.duration_ms,updated_at=excluded.updated_at`,
-		p.VideoID, p.Handle, p.Caption, p.Cover, p.SeriesID, p.Part, p.PositionMs, p.DurationMs, time.Now().Unix())
+		profileArg(profile), p.VideoID, p.Handle, p.Caption, p.Cover, p.SeriesID, p.Part, p.PositionMs, p.DurationMs, time.Now().Unix())
 	return err
 }
 
 // ProgressGet returns the saved playback position for one episode, if any.
-func (s *Store) ProgressGet(videoID string) (Progress, bool, error) {
+func (s *Store) ProgressGet(videoID string, profile ...int64) (Progress, bool, error) {
 	var p Progress
-	err := s.db.QueryRow(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress WHERE video_id=?`, videoID).
+	err := s.db.QueryRow(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress WHERE profile_id=? AND video_id=?`, profileArg(profile), videoID).
 		Scan(&p.VideoID, &p.Handle, &p.Caption, &p.Cover, &p.SeriesID, &p.Part, &p.PositionMs, &p.DurationMs, &p.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, false, nil
@@ -147,11 +168,11 @@ func (s *Store) ProgressGet(videoID string) (Progress, bool, error) {
 	return p, err == nil, err
 }
 
-func (s *Store) ProgressList(limit int) ([]Progress, error) {
+func (s *Store) ProgressList(limit int, profile ...int64) ([]Progress, error) {
 	if limit <= 0 {
 		limit = 20
 	}
-	rows, err := s.db.Query(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress ORDER BY updated_at DESC LIMIT ?`, limit)
+	rows, err := s.db.Query(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress WHERE profile_id=? ORDER BY updated_at DESC LIMIT ?`, profileArg(profile), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -167,20 +188,21 @@ func (s *Store) ProgressList(limit int) ([]Progress, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) BookmarkToggle(b Bookmark) (bool, error) {
-	res, err := s.db.Exec(`DELETE FROM bookmarks WHERE kind=? AND key=?`, b.Kind, b.Key)
+func (s *Store) BookmarkToggle(b Bookmark, profile ...int64) (bool, error) {
+	pid := profileArg(profile)
+	res, err := s.db.Exec(`DELETE FROM bookmarks WHERE profile_id=? AND kind=? AND key=?`, pid, b.Kind, b.Key)
 	if err != nil {
 		return false, err
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
 		return false, nil
 	}
-	_, err = s.db.Exec(`INSERT INTO bookmarks(kind,key,label,subtitle,created_at) VALUES(?,?,?,?,?)`, b.Kind, b.Key, b.Label, b.Subtitle, time.Now().Unix())
+	_, err = s.db.Exec(`INSERT INTO bookmarks(profile_id,kind,key,label,subtitle,created_at) VALUES(?,?,?,?,?,?)`, pid, b.Kind, b.Key, b.Label, b.Subtitle, time.Now().Unix())
 	return err == nil, err
 }
 
-func (s *Store) BookmarkList() ([]Bookmark, error) {
-	rows, err := s.db.Query(`SELECT kind,key,label,subtitle,created_at FROM bookmarks ORDER BY created_at DESC LIMIT 100`)
+func (s *Store) BookmarkList(profile ...int64) ([]Bookmark, error) {
+	rows, err := s.db.Query(`SELECT kind,key,label,subtitle,created_at FROM bookmarks WHERE profile_id=? ORDER BY created_at DESC LIMIT 100`, profileArg(profile))
 	if err != nil {
 		return nil, err
 	}
@@ -194,4 +216,156 @@ func (s *Store) BookmarkList() ([]Bookmark, error) {
 		out = append(out, b)
 	}
 	return out, rows.Err()
+}
+
+// migrateProfileScope rebuilds progress and bookmarks with a profile_id in the key when
+// the column is missing. Old rows land on profile 0 (the legacy anonymous profile).
+func migrateProfileScope(db *sql.DB) error {
+	hasCol := func(table, col string) bool {
+		rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
+		if err != nil {
+			return false
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var cid, notnull, pk int
+			var name, ctype string
+			var dflt any
+			if rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk) == nil && name == col {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasCol("progress", "profile_id") {
+		for _, q := range []string{
+			`ALTER TABLE progress RENAME TO progress_legacy`,
+			`CREATE TABLE progress (profile_id INTEGER NOT NULL DEFAULT 0, video_id TEXT NOT NULL, handle TEXT NOT NULL DEFAULT '', caption TEXT NOT NULL DEFAULT '', cover TEXT NOT NULL DEFAULT '', series_id TEXT NOT NULL DEFAULT '', part INTEGER NOT NULL DEFAULT 0, position_ms INTEGER NOT NULL, duration_ms INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (profile_id, video_id))`,
+			`INSERT INTO progress(profile_id,video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at) SELECT 0,video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress_legacy`,
+			`DROP TABLE progress_legacy`,
+		} {
+			if _, err := db.Exec(q); err != nil {
+				return err
+			}
+		}
+	}
+	if !hasCol("bookmarks", "profile_id") {
+		for _, q := range []string{
+			`ALTER TABLE bookmarks RENAME TO bookmarks_legacy`,
+			`CREATE TABLE bookmarks (profile_id INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL, key TEXT NOT NULL, label TEXT NOT NULL, subtitle TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, PRIMARY KEY (profile_id, kind, key))`,
+			`INSERT INTO bookmarks(profile_id,kind,key,label,subtitle,created_at) SELECT 0,kind,key,label,subtitle,created_at FROM bookmarks_legacy`,
+			`DROP TABLE bookmarks_legacy`,
+		} {
+			if _, err := db.Exec(q); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// profileArg keeps the existing call sites (admin, tests, legacy) on profile 0 while the
+// request paths pass the signed-in profile explicitly.
+func profileArg(profile []int64) int64 {
+	if len(profile) > 0 {
+		return profile[0]
+	}
+	return 0
+}
+
+// User and profile rows for Clerk-backed sign-in (Phase 2).
+
+type User struct {
+	ID        int64
+	ClerkID   string
+	Role      string
+	CreatedAt int64
+}
+
+type Profile struct {
+	ID        int64
+	UserID    int64
+	Name      string
+	Avatar    string
+	IsKids    bool
+	CreatedAt int64
+}
+
+// UpsertUser records a Clerk subject on first sight and returns the row.
+func (s *Store) UpsertUser(clerkID string) (User, error) {
+	if _, err := s.db.Exec(`INSERT INTO users(clerk_id,role,created_at) VALUES(?, 'user', ?) ON CONFLICT(clerk_id) DO NOTHING`, clerkID, time.Now().Unix()); err != nil {
+		return User{}, err
+	}
+	var u User
+	err := s.db.QueryRow(`SELECT id,clerk_id,role,created_at FROM users WHERE clerk_id=?`, clerkID).Scan(&u.ID, &u.ClerkID, &u.Role, &u.CreatedAt)
+	return u, err
+}
+
+func (s *Store) UserByClerkID(clerkID string) (User, bool, error) {
+	var u User
+	err := s.db.QueryRow(`SELECT id,clerk_id,role,created_at FROM users WHERE clerk_id=?`, clerkID).Scan(&u.ID, &u.ClerkID, &u.Role, &u.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return u, false, nil
+	}
+	return u, err == nil, err
+}
+
+// ProfileForUser returns the profile only when it belongs to that user: the X-Profile-Id
+// header is never trusted on its own.
+func (s *Store) ProfileForUser(userID, profileID int64) (Profile, bool, error) {
+	var p Profile
+	var kids int
+	err := s.db.QueryRow(`SELECT id,user_id,name,avatar,is_kids,created_at FROM profiles WHERE id=? AND user_id=?`, profileID, userID).
+		Scan(&p.ID, &p.UserID, &p.Name, &p.Avatar, &kids, &p.CreatedAt)
+	p.IsKids = kids != 0
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, false, nil
+	}
+	return p, err == nil, err
+}
+
+func (s *Store) ProfilesForUser(userID int64) ([]Profile, error) {
+	rows, err := s.db.Query(`SELECT id,user_id,name,avatar,is_kids,created_at FROM profiles WHERE user_id=? ORDER BY id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Profile
+	for rows.Next() {
+		var p Profile
+		var kids int
+		if err := rows.Scan(&p.ID, &p.UserID, &p.Name, &p.Avatar, &kids, &p.CreatedAt); err != nil {
+			return nil, err
+		}
+		p.IsKids = kids != 0
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// AdminUsers lists every user row for the admin center, newest first.
+func (s *Store) AdminUsers() ([]User, error) {
+	rows, err := s.db.Query(`SELECT id,clerk_id,role,created_at FROM users ORDER BY id DESC LIMIT 200`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []User
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.ID, &u.ClerkID, &u.Role, &u.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateProfile(userID int64, name string) (Profile, error) {
+	res, err := s.db.Exec(`INSERT INTO profiles(user_id,name,created_at) VALUES(?,?,?)`, userID, name, time.Now().Unix())
+	if err != nil {
+		return Profile{}, err
+	}
+	id, _ := res.LastInsertId()
+	return Profile{ID: id, UserID: userID, Name: name}, nil
 }

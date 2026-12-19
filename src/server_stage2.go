@@ -236,7 +236,7 @@ func episodeViews(ds *DramaSeries, current int) []EpisodeView {
 // applyEpisodeProgress fills each episode's watched share from the saved positions, so the
 // episode list can draw a thin progress line per episode. Best effort: no progress rows
 // simply means no lines.
-func (s *Server) applyEpisodeProgress(eps []EpisodeView, seriesID string) {
+func (s *Server) applyEpisodeProgress(eps []EpisodeView, seriesID string, profile int64) {
 	if len(eps) == 0 {
 		return
 	}
@@ -244,7 +244,7 @@ func (s *Server) applyEpisodeProgress(eps []EpisodeView, seriesID string) {
 	for i := range eps {
 		byID[eps[i].ID] = i
 	}
-	list, err := s.st.ProgressList(200)
+	list, err := s.st.ProgressList(200, profile)
 	if err != nil {
 		return
 	}
@@ -283,8 +283,8 @@ func friendlyDramaError(err error) string {
 	}
 }
 
-func (s *Server) dramaSaved(id string) bool {
-	marks, err := s.st.BookmarkList()
+func (s *Server) dramaSaved(id string, profile int64) bool {
+	marks, err := s.st.BookmarkList(profile)
 	if err != nil {
 		return false
 	}
@@ -406,7 +406,7 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v.ShowMore = len([]rune(d.Description)) > 180
-	v.Saved = s.dramaSaved(id)
+	v.Saved = s.dramaSaved(id, s.viewer(r).ProfileID)
 
 	ds, serr := s.svc.DramaSeriesByID(ctx, id, d, force)
 	if serr != nil {
@@ -428,7 +428,7 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 			epNumbers[p.Video.ID] = p.Number
 		}
 	}
-	if list, perr := s.st.ProgressList(60); perr == nil {
+	if list, perr := s.st.ProgressList(60, s.viewer(r).ProfileID); perr == nil {
 		for i := range list {
 			p := list[i]
 			num, isEp := epNumbers[p.VideoID]
@@ -533,7 +533,7 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 	// Resume: a direct /watch/{id} open with no ?t= picks up the saved position for this
 	// episode, so closing the app and coming back does not restart the episode.
 	if v.StartMs == 0 {
-		if p, ok, perr := s.st.ProgressGet(id); perr == nil && ok {
+		if p, ok, perr := s.st.ProgressGet(id, s.viewer(r).ProfileID); perr == nil && ok {
 			v.StartMs = resumePositionMs(p, video.Duration)
 		}
 	}
@@ -579,7 +579,7 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 				v.EpisodeTotal = len(ds.Parts)
 			}
 			v.Episodes = episodeViews(ds, v.Episode)
-			s.applyEpisodeProgress(v.Episodes, v.SeriesID)
+			s.applyEpisodeProgress(v.Episodes, v.SeriesID, s.viewer(r).ProfileID)
 			prevNum := 0
 			for i := range ds.Parts {
 				p := ds.Parts[i]
@@ -640,7 +640,7 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 			v.BookmarkLabel = "Drama"
 		}
 		v.BookmarkSubtitle = v.EpisodeLabel
-		v.Saved = s.dramaSaved(video.DramaID)
+		v.Saved = s.dramaSaved(video.DramaID, s.viewer(r).ProfileID)
 	} else {
 		if video.Caption != "" {
 			v.Title = CleanText(video.Caption, 80)
@@ -674,7 +674,7 @@ func resumePositionMs(p Progress, durationSec int) int64 {
 func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {
 	v := MyListView{Title: "My List"}
 	ctx := r.Context()
-	marks, err := s.st.BookmarkList()
+	marks, err := s.st.BookmarkList(s.viewer(r).ProfileID)
 	if err != nil {
 		log.Printf("mylist bookmarks: %v", err)
 	}
@@ -697,7 +697,7 @@ func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if progs, perr := s.st.ProgressList(12); perr == nil {
+	if progs, perr := s.st.ProgressList(12, s.viewer(r).ProfileID); perr == nil {
 		for _, p := range progs {
 			if _, ok := CanonicalVideoID(p.VideoID); !ok {
 				continue
