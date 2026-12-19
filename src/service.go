@@ -959,12 +959,18 @@ func (s *Service) RefreshMediaKey(ctx context.Context, key string) (ProxyStream,
 	switch kind {
 	case "v":
 		var v Video
+		before, hadBefore, _ := s.st.MediaGet(key)
 		if _, _, ok, _ := s.st.CacheGet("video:"+id, &v); ok && v.Creator.Handle != "" {
 			if _, err := s.profileFlight.Do("profile:"+v.Creator.Handle, func() (*FeedPage, error) {
 				return s.fetchCreator(v.Creator.Handle, false)
 			}); err == nil {
+				// Only trust the profile batch when it really rewrote THIS row: the episode
+				// may not be on the creator's recent page, and returning the old row would
+				// report a repair that never happened.
 				if row, found, err := s.st.MediaGet(key); err == nil && found && row.URL != "" {
-					return row, true, nil
+					if !hadBefore || row.URL != before.URL || row.Cookie != before.Cookie {
+						return row, true, nil
+					}
 				}
 			}
 		}

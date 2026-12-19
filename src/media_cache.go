@@ -379,6 +379,26 @@ func (c *MediaCache) Serve(w http.ResponseWriter, r *http.Request, id string, fe
 	return served
 }
 
+// TryCold attempts the remote tier once for one id without starting a fill. It is the
+// post-failure guard in handleMedia: an object may have landed (or the first HEAD may have
+// failed transiently) after the pre-fetch cold check.
+func (c *MediaCache) TryCold(w http.ResponseWriter, r *http.Request, id string) bool {
+	if c == nil || c.cold == nil {
+		return false
+	}
+	key := "v:" + id
+	meta, ok, err := c.cold.Stat(key)
+	if err != nil || !ok {
+		return false
+	}
+	if !c.serveCold(w, r, key, meta) {
+		return false
+	}
+	c.coldHits.Add(1)
+	c.enqueuePromote(key)
+	return true
+}
+
 func (c *MediaCache) beginFill(id, key string, fetch MediaFetcher) (*mediaFill, bool) {
 	c.mu.Lock()
 	if f := c.fills[id]; f != nil {

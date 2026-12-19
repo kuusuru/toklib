@@ -28,6 +28,29 @@ func mediaNotFound(w http.ResponseWriter) {
 	http.Error(w, "media not found", http.StatusNotFound)
 }
 
+// mediaRefreshTimeout bounds one repair of a denied media row; mediaRefreshWait bounds how
+// long a playback request waits for it. The repair keeps running in the background after
+// that, so the player's Retry finds the fresh row.
+var (
+	mediaRefreshTimeout = 20 * time.Second
+	mediaRefreshWait    = 8 * time.Second
+)
+
+// mediaDenied reports the upstream answers that mean the URL/cookie pair is no longer
+// accepted, as opposed to a transport error or a server fault.
+func mediaDenied(status int) bool {
+	return status == http.StatusUnauthorized || status == http.StatusForbidden || status == http.StatusGone
+}
+
+// mediaUnavailable is the final answer when neither the hot cache, the cold tier nor a
+// repaired upstream URL could serve the episode. The header lets the player show an
+// unavailable state instead of a dead video element.
+func mediaUnavailable(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Toklib-Media", "unavailable")
+	http.Error(w, "this episode is unavailable from TikTok right now", http.StatusNotFound)
+}
+
 // videoCacheControl only lets a complete 200 representation be cached by the CDN. A 206 is a
 // partial object and stays private so an edge can never mistake it for the full file.
 func videoCacheControl(status int) string {
@@ -172,13 +195,43 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "upstream media unavailable", http.StatusBadGateway)
 		return
 	}
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusGone {
+	if mediaDenied(resp.StatusCode) {
 		resp.Body.Close()
-		log.Printf("media %s denied upstream (%d); refreshing in background", key, resp.StatusCode)
-		s.svc.RefreshMediaKeyAsync(key)
-		w.Header().Set("Cache-Control", "no-store")
-		http.Error(w, "this video is unavailable from TikTok right now", http.StatusNotFound)
-		return
+		log.Printf("media %s denied upstream (%d); repairing", key, resp.StatusCode)
+		// Durable guard 1: the Telegram tier may hold the episode, or may have received
+		// it since the first check, so try it once more before repairing the URL.
+		if kind == "v" && s.svc.mediaCache != nil && s.svc.mediaCache.TryCold(w, r, id) {
+			return
+		}
+		// Durable guard 2: repair the media row once and retry the upstream, so this
+		// request can still play. The repair is singleflighted with the async path and
+		// keeps running after mediaRefreshWait, so Retry picks up the fresh row.
+		done := make(chan struct{}, 1)
+		go func() {
+			_, _ = s.svc.prefetchFlight.Do("refresh:"+key, func() (*prebufEntry, error) {
+				rctx, cancel := context.WithTimeout(context.Background(), mediaRefreshTimeout)
+				defer cancel()
+				_, _, rerr := s.svc.RefreshMediaKey(rctx, key)
+				return nil, rerr
+			})
+			done <- struct{}{}
+		}()
+		select {
+		case <-done:
+		case <-time.After(mediaRefreshWait):
+		}
+		if fresh, ok, ferr := s.st.MediaGet(key); ferr == nil && ok && fresh.URL != "" && fresh.URL != mediaURL {
+			mediaURL, row = fresh.URL, fresh
+			resp, err = s.up.OpenMediaCookie(r.Context(), mediaURL, r.Method, dec.Forward, row.Cookie)
+		}
+		if err != nil || mediaDenied(resp.StatusCode) {
+			if resp != nil {
+				resp.Body.Close()
+			}
+			s.svc.RefreshMediaKeyAsync(key)
+			mediaUnavailable(w)
+			return
+		}
 	}
 	defer resp.Body.Close()
 

@@ -54,6 +54,8 @@ func newMediaCacheEnv(t *testing.T, capacity int64, enable bool) *mediaCacheEnv 
 			w.Header().Set("Content-Type", "video/mp4")
 			w.Header().Set("Content-Length", "10000")
 			_, _ = w.Write(bytes.Repeat([]byte("B"), 1000))
+		case strings.Contains(r.URL.Path, "/denied/"):
+			http.Error(w, "denied", http.StatusForbidden)
 		default:
 			w.Header().Set("Content-Type", "video/mp4")
 			http.ServeContent(w, r, "video.mp4", time.Time{}, bytes.NewReader(content))
@@ -455,11 +457,12 @@ func TestMediaCacheSurvivesRestartWithoutUpstream(t *testing.T) {
 }
 
 type fakeCold struct {
-	mu   sync.Mutex
-	objs map[string][]byte
-	ct   map[string]string
-	gets int
-	puts int
+	mu        sync.Mutex
+	objs      map[string][]byte
+	ct        map[string]string
+	gets      int
+	puts      int
+	statFails int // transient HEAD failures before a Stat can succeed
 }
 
 func newFakeCold() *fakeCold {
@@ -495,6 +498,10 @@ func (f *fakeCold) putCount() int {
 func (f *fakeCold) Stat(key string) (BlobMeta, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.statFails > 0 {
+		f.statFails--
+		return BlobMeta{}, false, fmt.Errorf("transient cold HEAD failure")
+	}
 	b, ok := f.objs[key]
 	if !ok {
 		return BlobMeta{}, false, nil
@@ -630,5 +637,47 @@ func TestMediaCachePaidNeverTouchesColdTier(t *testing.T) {
 	}
 	if cold.getCount() != 0 {
 		t.Fatal("paid id was read from the cold tier")
+	}
+}
+
+// TestMediaDeniedRetriesColdTierOnce is the member's guard: the upstream URL is denied, the
+// first cold HEAD fails transiently, and the post-denial retry must still serve the episode
+// from the Telegram tier instead of showing a dead player.
+func TestMediaDeniedRetriesColdTierOnce(t *testing.T) {
+	env := newMediaCacheEnv(t, 1<<20, true)
+	id := "7800000000000000011"
+	if err := env.st.MediaPut(ProxyStream{Key: "v:" + id, URL: env.upstream.URL + "/denied/" + id + ".mp4", Kind: "video", ContentType: "video/mp4"}); err != nil {
+		t.Fatal(err)
+	}
+	cold := newFakeCold()
+	cold.putDirect("v:"+id, env.content, "video/mp4")
+	cold.statFails = 1 // the pre-fetch cold check misses; only the retry can find the object
+	env.svc.mediaCache.EnableCold(cold)
+	resp, body := env.do(http.MethodGet, id, map[string]string{"Range": "bytes=0-99"})
+	if resp.StatusCode != http.StatusPartialContent || !bytes.Equal(body, env.content[:100]) {
+		t.Fatalf("cold fallback status=%d len=%d", resp.StatusCode, len(body))
+	}
+	if cold.getCount() == 0 {
+		t.Fatal("cold tier was not read on the retry")
+	}
+}
+
+// TestMediaUnavailableSignalsPlayer: when the upstream denies and no repair can produce a
+// playable URL, the answer says unavailable (the player shows the panel, not a dead video).
+func TestMediaUnavailableSignalsPlayer(t *testing.T) {
+	oldWait, oldTimeout := mediaRefreshWait, mediaRefreshTimeout
+	mediaRefreshWait, mediaRefreshTimeout = 100*time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() { mediaRefreshWait, mediaRefreshTimeout = oldWait, oldTimeout })
+	env := newMediaCacheEnv(t, 1<<20, true)
+	id := "7800000000000000012"
+	if err := env.st.MediaPut(ProxyStream{Key: "v:" + id, URL: env.upstream.URL + "/denied/" + id + ".mp4", Kind: "video", ContentType: "video/mp4"}); err != nil {
+		t.Fatal(err)
+	}
+	resp, _ := env.do(http.MethodGet, id, map[string]string{"Range": "bytes=0-99"})
+	if resp.StatusCode != http.StatusNotFound || resp.Header.Get("X-Toklib-Media") != "unavailable" {
+		t.Fatalf("status=%d header=%q", resp.StatusCode, resp.Header.Get("X-Toklib-Media"))
+	}
+	if resp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("unavailable cache-control = %q", resp.Header.Get("Cache-Control"))
 	}
 }

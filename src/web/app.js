@@ -1419,6 +1419,51 @@
   }
   // WATCH_SWAP_END
 
+  // WATCH_UNAVAIL_BEGIN
+  // Honest failure state for an episode whose media cannot be served: instead of a dead
+  // player, a persistent panel with the reason, a Retry that reloads the media, and a
+  // Next episode link when one exists. The server marks these answers with
+  // X-Toklib-Media: unavailable.
+  function createWatchUnavailable(opts) {
+    const host = opts.host;
+    const video = opts.video;
+    const getNextHref = opts.getNextHref || (() => '');
+    const doc = opts.doc || document;
+    let panel = null;
+    let retryEl = null;
+    let nextEl = null;
+    function retry() {
+      hide();
+      try { video.load(); } catch (e) {}
+    }
+    function ensure() {
+      if (panel) return panel;
+      panel = doc.createElement('div');
+      panel.className = 'unavailpanel';
+      panel.setAttribute('role', 'alert');
+      panel.innerHTML = '<strong>This episode is unavailable right now.</strong><p>TikTok is not serving this video. Try again, or continue with the next episode.</p><div class="unavailactions"><button type="button" class="unavailretry">Retry</button><a class="unavailnext" hidden>Next episode</a></div>';
+      retryEl = panel.querySelector('.unavailretry');
+      nextEl = panel.querySelector('.unavailnext');
+      if (retryEl) retryEl.addEventListener('click', retry);
+      host.appendChild(panel);
+      return panel;
+    }
+    function show() {
+      ensure();
+      panel.hidden = false;
+      const href = getNextHref();
+      if (nextEl) {
+        if (href) { nextEl.setAttribute('href', href); nextEl.hidden = false; }
+        else { nextEl.removeAttribute('href'); nextEl.hidden = true; }
+      }
+    }
+    function hide() {
+      if (panel) panel.hidden = true;
+    }
+    return { show: show, hide: hide };
+  }
+  // WATCH_UNAVAIL_END
+
   // WATCH_PRELOAD_BEGIN
   // One-episode-ahead warmup: when the current episode is ~15% watched, fire a 2-byte Range GET
   // at the next free episode so M3's single-flight fill pulls the object in the background, and
@@ -1712,7 +1757,18 @@
       if (watchAutoAdv.handleEnded()) return;
       if (endCard) endCard.hidden = false;
     });
-    video.addEventListener('error', () => { flash('This video could not play right now.'); setPlayIcon(false); });
+    // A failed media request shows a persistent unavailable panel (with Retry and Next)
+    // instead of a dead player; playing again hides it.
+    const watchUnavailable = createWatchUnavailable({
+      host: stage || root,
+      video,
+      getNextHref: () => {
+        const n = root.querySelector('a[data-act="next"][href]');
+        return n ? n.getAttribute('href') : '';
+      },
+    });
+    video.addEventListener('playing', () => watchUnavailable.hide());
+    video.addEventListener('error', () => { setPlayIcon(false); watchUnavailable.show(); });
     function togglePlay() {
       if (video.paused || video.ended) {
         if (video.ended) { video.currentTime = 0; if (endCard) endCard.hidden = true; }

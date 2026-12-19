@@ -387,6 +387,15 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .watchgrid .epbtn.current { background: var(--rose); border-color: var(--rose); color: #fff; box-shadow: 0 0 0 2px rgba(254,44,85,.3); }
 .watchgrid .epbtn.paid { opacity: .48; background: #1a1114; cursor: not-allowed; }
 .watchgrid .epbtn.paid .eppaid { color: #e2b4bf; }
+.unavailpanel { position: absolute; inset: 0; z-index: 34; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; padding: 1.4rem; text-align: center; background: rgba(11,11,15,.9); color: #fff; }
+.unavailpanel[hidden] { display: none; }
+.unavailpanel strong { font-size: 1rem; font-weight: 800; }
+.unavailpanel p { margin: 0; max-width: 22rem; font-size: .8rem; line-height: 1.45; color: rgba(255,255,255,.72); }
+.unavailactions { display: flex; gap: .55rem; align-items: center; flex-wrap: wrap; justify-content: center; }
+.unavailretry, .unavailnext { border-radius: 999px; padding: .45rem .9rem; font-size: .75rem; font-weight: 700; text-decoration: none; cursor: pointer; }
+.unavailretry { border: 0; background: #fe2c55; color: #fff; }
+.unavailnext { border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.06); color: #fff; }
+.unavailnext[hidden] { display: none; }
 .endcard { position: absolute; inset: 0; z-index: 35; display: flex; align-items: flex-end; justify-content: center; background: rgba(3,2,4,.78); backdrop-filter: blur(8px); }
 .endcard[hidden], .apptoast[hidden], .watchtoast[hidden] { display: none; }
 .endcardbox { width: 100%; max-width: 560px; max-height: 88dvh; overflow-y: auto; display: grid; gap: .8rem; padding: 1.15rem 1rem calc(env(safe-area-inset-bottom) + 1.15rem); background: #120a10; border: 1px solid rgba(255,255,255,.1); border-bottom: 0; border-radius: 1.2rem 1.2rem 0 0; }
