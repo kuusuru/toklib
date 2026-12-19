@@ -174,3 +174,48 @@ func TestLibraryContinueCarriesDramaTitle(t *testing.T) {
 		t.Fatalf("uncached series should have no title, got %q", got)
 	}
 }
+
+// TestLibraryContinueOneCardPerSeries proves Continue watching collapses episodes of one
+// series to the newest save, and re-listings under another id by their normalised title.
+func TestLibraryContinueOneCardPerSeries(t *testing.T) {
+	st, err := OpenStore(filepath.Join(t.TempDir(), "lib.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for id, title := range map[string]string{"s_aaa": "The Heiress He Divorced", "s_bbb": "Twin Flame", "s_ccc": "twin flame!"} {
+		if err := st.CachePut("series:"+id, DramaSeries{ID: id, Title: title}, 7*24*time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	puts := []Progress{
+		{VideoID: "111", SeriesID: "s_aaa", Part: 80, PositionMs: 1000},
+		{VideoID: "222", SeriesID: "s_aaa", Part: 81, PositionMs: 2000},
+		{VideoID: "333", SeriesID: "s_bbb", Part: 1, PositionMs: 3000},
+		{VideoID: "444", SeriesID: "s_ccc", Part: 2, PositionMs: 4000},
+	}
+	for _, p := range puts {
+		if err := st.ProgressPut(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Pin the save order: 444 newest, then 222, 111, 333 oldest.
+	now := time.Now().Unix()
+	for id, ts := range map[string]int64{"444": now, "222": now - 10, "111": now - 20, "333": now - 30} {
+		if _, err := st.db.Exec(`UPDATE progress SET updated_at=? WHERE video_id=?`, ts, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Server{st: st}
+	rec := httptest.NewRecorder()
+	s.handleAPILibrary(rec, httptest.NewRequest("GET", "/api/library", nil))
+	var body struct {
+		Continue []ContinueItem `json:"continue"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Continue) != 2 || body.Continue[0].VideoID != "444" || body.Continue[1].VideoID != "222" {
+		t.Fatalf("continue = %+v", body.Continue)
+	}
+}

@@ -606,9 +606,25 @@ func (s *Server) handleAPILibrary(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "library unavailable"})
 		return
 	}
+	// One Continue card per series: episodes of the same drama collapse to the most recent
+	// save, and re-listings under another id collapse by their normalised title.
 	cont := make([]ContinueItem, 0, len(prog))
+	seen := make(map[string]bool, len(prog))
 	for _, p := range prog {
-		cont = append(cont, ContinueItem{Progress: p, Title: s.dramaTitleFor(p)})
+		title := s.dramaTitleFor(p)
+		key := ""
+		if k := canonicalTitleKey(title); k != "" {
+			key = "t:" + k
+		} else if p.SeriesID != "" {
+			key = "s:" + p.SeriesID
+		} else {
+			key = "v:" + p.VideoID
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		cont = append(cont, ContinueItem{Progress: p, Title: title})
 	}
 	if marks == nil {
 		marks = []Bookmark{}

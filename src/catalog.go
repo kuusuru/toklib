@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -527,6 +528,74 @@ func withQuality(hd HomeDrama, q QualityResult) HomeDrama {
 	return hd
 }
 
+// canonicalTitleKey normalises a drama title for duplicate detection: case, punctuation,
+// spacing and apostrophe variants collapse, so re-listings of one series group together.
+func canonicalTitleKey(title string) string {
+	var b strings.Builder
+	space := true
+	for _, r := range strings.ToLower(title) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+			space = false
+			continue
+		}
+		if !space {
+			b.WriteByte(' ')
+			space = true
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// homeDramaKey is the canonical identity of a hub card. TikTok re-lists one series under
+// several drama ids and accounts, and the title is what survives those re-listings, so the
+// normalised title is the key; an untitled card falls back to its id.
+func homeDramaKey(hd HomeDrama) string {
+	if k := canonicalTitleKey(hd.Title); k != "" {
+		return "t:" + k
+	}
+	return "id:" + hd.ID
+}
+
+// dedupeHomeDramas keeps one card per canonical series, preferring the highest-ranked
+// occurrence (rank 1 over 2), then the first listed, and renumbers the surviving ranks
+// 1..n so a ranked shelf never shows a gap.
+func dedupeHomeDramas(list []HomeDrama) []HomeDrama {
+	if len(list) < 2 {
+		return list
+	}
+	seen := make(map[string]int, len(list))
+	out := make([]HomeDrama, 0, len(list))
+	for _, hd := range list {
+		key := homeDramaKey(hd)
+		if at, ok := seen[key]; ok {
+			if cur := out[at]; hd.Rank > 0 && (cur.Rank == 0 || hd.Rank < cur.Rank) {
+				out[at] = hd
+			}
+			continue
+		}
+		seen[key] = len(out)
+		out = append(out, hd)
+	}
+	ranked := false
+	for _, hd := range out {
+		if hd.Rank > 0 {
+			ranked = true
+			break
+		}
+	}
+	if ranked {
+		next := 0
+		for i := range out {
+			if out[i].Rank > 0 {
+				next++
+				out[i].Rank = next
+			}
+		}
+	}
+	return out
+}
+
 func pickHeroRows(rows []CatalogRow, limit int) []CatalogRow {
 	out := make([]CatalogRow, 0, limit)
 	seen := map[string]bool{}
@@ -658,7 +727,16 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 			resp.Century = append(resp.Century, withQuality(homeDramaFromRow(r, 0), s.qualityForCatalogRow(r)))
 		}
 	}
+	// TikTok re-lists one series under several drama ids and accounts, so every shelf is
+	// deduped by canonical series before it reaches the hub.
+	resp.Hero = dedupeHomeDramas(resp.Hero)
+	resp.Hot = dedupeHomeDramas(resp.Hot)
+	resp.New = dedupeHomeDramas(resp.New)
+	resp.Century = dedupeHomeDramas(resp.Century)
 	resp.Themes = buildThemeSections(rows, 6, 10)
+	for i := range resp.Themes {
+		resp.Themes[i].Items = dedupeHomeDramas(resp.Themes[i].Items)
+	}
 
 	if summary.Total == 0 {
 		switch {

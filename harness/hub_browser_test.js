@@ -32,7 +32,10 @@ const viewports = [
       };
       const cont = section('continue watching');
       const contCards = cont ? Array.from(cont.querySelectorAll('a[href*="/watch/"]')).map((a) => a.innerText.replace(/\s+/g, ' ').trim()) : [];
-      return { contCards, newCards: cards('new dramas'), centuryCards: cards('century club') };
+      const hot = section("what's hot");
+      const hotCards = hot ? Array.from(hot.querySelectorAll('a[data-drama-id]')).map((a) => a.innerText.replace(/\s+/g, ' ').trim()) : [];
+      const hotRanks = hot ? Array.from(hot.querySelectorAll('[aria-label^="Rank "]')).map((el) => el.getAttribute('aria-label')) : [];
+      return { contCards, newCards: cards('new dramas'), centuryCards: cards('century club'), hotCards, hotRanks, themeCards: cards('twin flame saga') };
     });
     const c = data.contCards[0] || '';
     const centuryEps = data.centuryCards.map((card) => {
@@ -53,6 +56,10 @@ const viewports = [
       centuryOrderDesc: centuryEps.length > 1 && centuryEps.every((n, i) => i === 0 || centuryEps[i - 1] >= n),
       centuryExcludesUnder100: !data.centuryCards.some((card) => card.includes('Almost Century')),
       centuryHasHQBadge: (data.centuryCards[0] || '').includes('HQ'),
+      hotTwinOnce: data.hotCards.filter((card) => /twin flame/i.test(card)).length === 1,
+      hotRanksClosed: JSON.stringify(data.hotRanks) === JSON.stringify(['Rank 1', 'Rank 2']),
+      centuryTwinOnce: data.centuryCards.filter((card) => /twin flame/i.test(card)).length === 1,
+      themeTwinOnce: data.themeCards.length === 1 && /twin flame/i.test(data.themeCards[0]),
     };
     // High quality filter hides the non-HQ card.
     await page.getByRole('button', { name: 'High quality' }).click();
@@ -70,7 +77,7 @@ const viewports = [
     checks.highFilterCenturyKeepsHQ = filteredCentury.length === 1 && filteredCentury[0].includes('Saga Master');
     const ok = Object.values(checks).every(Boolean) && errs.length === 0;
     failed = failed || !ok;
-    results.push({ viewport: vp.name, ok, checks, firstContinueCard: c, firstNewCard: data.newCards[0] || '', centuryCards: data.centuryCards, filteredNew: filtered, filteredCentury, errs });
+    results.push({ viewport: vp.name, ok, checks, firstContinueCard: c, firstNewCard: data.newCards[0] || '', centuryCards: data.centuryCards, hotCards: data.hotCards, hotRanks: data.hotRanks, themeCards: data.themeCards, filteredNew: filtered, filteredCentury, errs });
     await ctx.close();
   }
   await browser.close();

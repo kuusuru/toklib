@@ -58,6 +58,20 @@ func TestHubLiveHarness(t *testing.T) {
 	if err := env.st.CachePut("series:"+dramaSeriesID(centuryMajor.ID), DramaSeries{ID: dramaSeriesID(centuryMajor.ID), Title: centuryMajor.Title, Parts: []Part{{Number: 1, Video: Video{ID: fakeEpisodeID(2), Height: 1080, Stats: Stats{Plays: 200000, Likes: 16000}}}}}, 7*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
+	// The same series re-listed under another id and account: one card per shelf, the best
+	// rank kept, and the rank numbers close up after the dropped copy.
+	twinTheme := []DramaTag{{ID: "twin", Name: "Twin Flame Saga"}}
+	twinA := Drama{ID: "7719000000000000106", Title: "Twin Flame", NumVideos: 120, Cover: "/s/d/7719000000000000106", Themes: twinTheme}
+	twinB := Drama{ID: "7719000000000000107", Title: "twin flame!", NumVideos: 120, Cover: "/s/d/7719000000000000107", Themes: twinTheme}
+	third := Drama{ID: "7719000000000000108", Title: "Third Drama", NumVideos: 20, Cover: "/s/d/7719000000000000108"}
+	for _, put := range []struct {
+		d    Drama
+		rank int
+	}{{twinB, 2}, {twinA, 1}, {third, 3}} {
+		if _, err := env.st.CatalogPut(put.d, "theme:7", put.rank); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.WriteFile("/tmp/opencode/hub-url", []byte(env.app.URL), 0o644); err != nil {
 		t.Fatal(err)
 	}

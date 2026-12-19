@@ -464,6 +464,41 @@ func TestCatalogCenturyLongestFirst(t *testing.T) {
 	}
 }
 
+func TestDedupeHomeDramasCanonicalSeries(t *testing.T) {
+	// Ranked shelf: the same series arrives twice under different ids; rank 1 wins and the
+	// surviving ranks close the gap left by the dropped card.
+	ranked := dedupeHomeDramas([]HomeDrama{
+		{ID: "7719000000000000401", Title: "The Billionaire My Daughter Hired", Rank: 1},
+		{ID: "7719000000000000402", Title: "the billionaire my daughter hired!", Rank: 2},
+		{ID: "7719000000000000403", Title: "Other Drama", Rank: 3},
+	})
+	if len(ranked) != 2 || ranked[0].ID != "7719000000000000401" || ranked[1].ID != "7719000000000000403" || ranked[1].Rank != 2 {
+		t.Fatalf("ranked dedupe = %+v", ranked)
+	}
+	// The best rank wins even when the better-ranked copy is listed later.
+	later := dedupeHomeDramas([]HomeDrama{
+		{ID: "7719000000000000404", Title: "Twin Flame", Rank: 5},
+		{ID: "7719000000000000405", Title: "TWIN FLAME", Rank: 2},
+	})
+	if len(later) != 1 || later[0].ID != "7719000000000000405" {
+		t.Fatalf("rank preference = %+v", later)
+	}
+	// Unranked shelf keeps the first listed copy; punctuation and apostrophe variants match.
+	unranked := dedupeHomeDramas([]HomeDrama{
+		{ID: "7719000000000000406", Title: "Poseidon’s Fifth Child: The Mermaid Heir"},
+		{ID: "7719000000000000407", Title: "Poseidon's Fifth Child - The Mermaid Heir"},
+		{ID: "7719000000000000408", Title: "Different Story"},
+	})
+	if len(unranked) != 2 || unranked[0].ID != "7719000000000000406" || unranked[1].ID != "7719000000000000408" {
+		t.Fatalf("unranked dedupe = %+v", unranked)
+	}
+	// Untitled cards are never merged with each other.
+	untitled := dedupeHomeDramas([]HomeDrama{{ID: "7719000000000000409"}, {ID: "7719000000000000410"}})
+	if len(untitled) != 2 {
+		t.Fatalf("untitled dedupe = %+v", untitled)
+	}
+}
+
 func TestHomeDramaDateLabel(t *testing.T) {
 	seen := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC).Unix()
 	released := time.Date(2026, 11, 30, 18, 0, 0, 0, time.UTC).Unix()
