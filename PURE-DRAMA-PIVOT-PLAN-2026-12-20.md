@@ -40,3 +40,18 @@ The app with:
 3. `/login`, `/api/login/status`, `/api/login/password`, `/login/qr.png` -> 404; the same functions answer under `/admin/*` only with the gate.
 4. Hub and watch live harnesses pass; full Go suite and node suites pass.
 5. QA & Release Verifier functional PASS and Security Auditor PASS attached before Tariq's gate.
+
+## NEON second-opinion additions (folded in 20 Dec 2026)
+
+The Gemini web UI plan is saved at `NEON-PLAN-2026-12-20.md`. It is extra spec, not a replacement. Mapped onto the phases:
+
+- **Phase 1 (done in `96596a3`):** For You removed; creator/account surfaces admin-only; `/api/home` carries no login or author fields; the collector session has no public trigger page.
+- **Phase 2 (unblocked: Clerk keys in the vault):**
+  - Clerk JWT middleware in Go: verify iss/aud/signature against a cached JWKS, map `sub` to `users.clerk_id`.
+  - Tables `users(id, clerk_id, role, created_at)` and `profiles(id, user_id, name, avatar, is_kids, created_at)`; progress, watchlist and playback events scoped by `profile_id`; `X-Profile-Id` validated server-side against the signed-in user's profiles.
+  - Public vs admin DTO split: no `creator_handle`, `creator_id`, `source_url`, `tiktok_item_id` or origin in public `/api/*`; only `/api/admin/*` returns them.
+  - Admin role check for `/admin` and `/api/admin/*`; admin center skeleton (collector status, quarantine queue, users/profiles).
+  - SQLite: WAL, `busy_timeout=5000` and a single writer connection are already on (`store.go`), kept as is.
+- **Phase 3 (waits on CodeCanyon code):** Dramora/SnapReels parity list from NEON §Phase 4 (genres, trending, FTS5 search on title/synopsis/tags only, per-profile watchlist, ratings, up-next countdown, episode grid progress).
+- **Phase 4:** pre-publish HQ gate: drama status `ingested -> scanning -> published | quarantined`, hub shows only published, ffprobe checks (vertical, >=720p, audio, bitrate floor), admin override. MP4 metadata scrub (`-map_metadata -1 -c copy`) at ingest.
+- **Phase 5:** Telegram offload priority by `play_count_7d`, featured, episode order; local `telegram-bot-api --local`; viewers never fall back to a live TikTok URL. Tariq plans the infra side.
