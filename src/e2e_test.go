@@ -348,7 +348,9 @@ func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
 		return b
 	}
 	post("/api/progress", `{"video_id":"`+fixtureVideoID+`","handle":"drama_queen","caption":"frogs http://evil.example/x","cover":"/s/c/`+fixtureVideoID+`","series_id":"`+seriesID+`","part":1,"position_ms":4200,"duration_ms":24000}`)
+	// Creator bookmarks stay in the admin backend; a drama bookmark is the user-visible one.
 	post("/api/bookmark", `{"kind":"creator","key":"drama_queen","label":"@drama_queen"}`)
+	post("/api/bookmark", `{"kind":"drama","key":"7715233405928641556","label":"Fake Drama"}`)
 	resp, body = getBody(t, env.app.URL+"/api/library", nil)
 	assertCSP(t, resp)
 	assertNoExternal(t, "library", body)
@@ -365,8 +367,8 @@ func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
 	if strings.Contains(lib.Continue[0].Caption, "http") {
 		t.Fatalf("progress caption not sanitised: %q", lib.Continue[0].Caption)
 	}
-	if len(lib.Bookmarks) != 1 || lib.Bookmarks[0].Key != "drama_queen" {
-		t.Fatalf("library bookmarks wrong: %+v", lib.Bookmarks)
+	if len(lib.Bookmarks) != 1 || lib.Bookmarks[0].Key != "7715233405928641556" {
+		t.Fatalf("library bookmarks wrong (creator must be filtered): %+v", lib.Bookmarks)
 	}
 
 	// 6. PWA assets + shell size

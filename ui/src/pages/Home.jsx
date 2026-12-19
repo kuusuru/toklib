@@ -6,21 +6,6 @@ import { ScrollRow, SectionHead } from '../components/SectionRow.jsx';
 import { SearchDialog } from '../components/SearchDialog.jsx';
 import { apiJSON } from '../lib.js';
 
-function LoginPanel({ login }) {
-  const active = login && login.state === 'active';
-  return (
-    <section aria-label="Account" className="rounded-2xl border border-white/[.07] bg-card/60 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-black">Account</h2>
-          <p className="text-xs text-muted-foreground">{active ? 'Signed in to TikTok on this server.' : 'Sign in to TikTok to load live dramas.'}</p>
-        </div>
-        <a href={(login && login.href) || '/login'} className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold no-underline">{active ? 'Signed in' : login && login.label ? login.label : 'Sign in'}</a>
-      </div>
-    </section>
-  );
-}
-
 function fmtPosition(ms) {
   const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
   const m = Math.floor(total / 60);
@@ -46,7 +31,7 @@ function ContinueRow({ items }) {
                 <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[.62rem] font-bold tabular-nums text-white">{fmtPosition(p.position_ms)}</span>
               </span>
               <span className="block px-2.5 py-2">
-                <strong className="block truncate text-xs font-black">{p.title || (p.handle ? '@' + p.handle : 'Episode')}</strong>
+                <strong className="block truncate text-xs font-black">{p.title || 'Episode'}</strong>
                 <small className="block truncate text-[.66rem] text-muted-foreground">{p.part ? 'Ep ' + p.part : 'Resume episode'}</small>
               </span>
             </a>
@@ -110,7 +95,6 @@ export function Home() {
     return () => { alive = false; };
   }, []);
 
-  const login = data ? { state: data.login_state, label: data.login_label, href: data.login_href } : null;
   const hero = (data && data.hero) || [];
   const hot = (data && data.hot) || [];
   const fresh = (data && data.new) || [];
@@ -125,7 +109,7 @@ export function Home() {
   if (error) {
     return (
       <div className="min-h-dvh">
-        <Header login={null} onSearch={() => setSearchOpen(true)} />
+        <Header onSearch={() => setSearchOpen(true)} />
         <main className="mx-auto max-w-6xl px-4 py-16 text-center">
           <p role="alert" className="text-rose-300">{error}</p>
           <a href="/" className="mt-4 inline-block rounded-full bg-primary px-5 py-2 text-sm font-bold no-underline text-primary-foreground">Retry</a>
@@ -137,7 +121,7 @@ export function Home() {
 
   return (
     <div className="min-h-dvh pb-24 md:pb-10">
-      <Header login={login} onSearch={() => setSearchOpen(true)} active="home" />
+      <Header onSearch={() => setSearchOpen(true)} active="home" />
       <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-4 md:gap-10 md:py-6">
         {!data ? (
           <div aria-busy="true" className="flex flex-col gap-4">
@@ -149,7 +133,6 @@ export function Home() {
             {data.notice ? <p role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/[.06] px-3 py-2 text-xs text-amber-100/90">{data.notice}</p> : null}
             {hero.length ? <HeroCarousel items={hero} /> : null}
             <ContinueRow items={cont} />
-            <LoginPanel login={login} />
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" aria-pressed={highOnly} onClick={() => setHighOnly((v) => !v)} className={highOnly ? 'rounded-full bg-emerald-300 px-3 py-1.5 text-xs font-extrabold text-emerald-950' : 'rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold'}>High quality</button>
               {highOnly ? <span className="text-[.68rem] text-muted-foreground">Showing only high-quality dramas</span> : null}
@@ -199,13 +182,12 @@ export function Home() {
             {catalog ? <CatalogStats catalog={catalog} /> : null}
             {isEmpty ? (
               <section className="rounded-2xl border-2 border-dashed border-white/5 bg-card/20 py-16 text-center">
-                <p className="text-sm text-muted-foreground">{data.logged_in ? 'The catalog is still empty. Try refreshing in a moment.' : 'Sign in to load live TikTok dramas.'}</p>
-                <a href={data.logged_in ? '/discover' : '/login'} className="mt-3 inline-block rounded-full bg-primary px-5 py-2 text-sm font-bold no-underline text-primary-foreground">{data.logged_in ? 'Open Discover' : 'Sign in'}</a>
+                <p className="text-sm text-muted-foreground">The catalog is still loading. Try again in a moment.</p>
+                <a href="/discover" className="mt-3 inline-block rounded-full bg-primary px-5 py-2 text-sm font-bold no-underline text-primary-foreground">Open Discover</a>
               </section>
             ) : null}
             <section aria-label="Browse all" className="flex flex-wrap gap-2">
               <a href="/discover" className="rounded-full bg-white px-4 py-2 text-xs font-extrabold text-neutral-950 no-underline">Browse Discover</a>
-              <a href="/for-you" className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold no-underline">Open For You feed</a>
               <a href="/mylist" className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold no-underline">My List</a>
             </section>
           </>

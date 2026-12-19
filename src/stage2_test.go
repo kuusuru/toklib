@@ -302,15 +302,15 @@ func TestStage2DiscoverPagesAndSearch(t *testing.T) {
 	// Logged-out never touches the session worker.
 	outEnv := newStage2TestEnv(t, "awaiting")
 	status, outHTML := outEnv.get(t, "/discover")
-	if status != 200 || !strings.Contains(outHTML, "Sign in to TikTok in TokLib") {
-		t.Fatalf("logged-out discover status=%d body has sign-in prompt=%v", status, strings.Contains(outHTML, "Sign in to TikTok in TokLib"))
+	if status != 200 || strings.Contains(outHTML, "Sign in to TikTok") {
+		t.Fatalf("logged-out discover status=%d body has sign-in prompt=%v", status, strings.Contains(outHTML, "Sign in to TikTok"))
 	}
 	if outCalls := stage2Calls(t, outEnv.dir); outCalls != "" {
 		t.Fatalf("logged-out discover called the session worker: %s", outCalls)
 	}
 	_, outDetail := outEnv.get(t, "/drama/7715233405928641556")
-	if !strings.Contains(outDetail, "Sign in to TikTok in TokLib") {
-		t.Fatal("logged-out drama detail did not show sign-in prompt")
+	if strings.Contains(outDetail, "Sign in to TikTok") {
+		t.Fatal("logged-out drama detail must not show a sign-in prompt")
 	}
 	if outCalls := stage2Calls(t, outEnv.dir); outCalls != "" {
 		t.Fatalf("logged-out drama detail called the session worker: %s", outCalls)
@@ -357,7 +357,7 @@ func TestStage2DramaDetailPlayerAndPaidGuard(t *testing.T) {
 		`id="watchRoot"`, `id="watchVideo"`, `src="/s/v/` + fakeEpisodeID(1) + `"`,
 		`id="watchPlayBtn"`, `id="watchScrub"`, `id="watchSpeed"`, `id="watchMute"`,
 		`data-act="episodes"`, `data-act="share"`, `data-act="mylist"`,
-		`href="/resolve?url=%40skybridgetv_ca_01"`, `Share`, `My List`,
+		`Share`, `My List`,
 		`data-locked-next="2"`, `id="endCard"`, `The Billionaire&#39;s Runaway Bride`,
 		`Episode 1 · 116 episodes`, `aria-current="true"`, `Episode 2, paid episode, skipped`,
 		`aria-label="Back to Drama"`, `href="/drama/7715233405928641556"`,
@@ -368,6 +368,12 @@ func TestStage2DramaDetailPlayerAndPaidGuard(t *testing.T) {
 	}
 	if strings.Contains(watch1, `href="/watch/`+fakeEpisodeID(2)+`"`) {
 		t.Fatal("paid episode 2 has a watch link on the episode 1 player")
+	}
+	// Pure drama app: no creator handle anywhere on the player.
+	for _, unwanted := range []string{`skybridgetv_ca_01`, `data-handle`, `Creator`} {
+		if strings.Contains(watch1, unwanted) {
+			t.Fatalf("watch ep1 still shows creator surface %q", unwanted)
+		}
 	}
 	// The episode picker also lists the real recommended dramas below the 116-episode grid.
 	sheetStart := strings.Index(watch1, `id="episodeSheet"`)

@@ -2,6 +2,8 @@
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  // Creator/account surfaces exist only on the token-gated admin page.
+  const ADMIN = document.body.dataset.admin === '1';
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
@@ -69,7 +71,7 @@
       const box = el('span', 't');
       const part = r.part ? ` · Part ${Number(r.part)}` : '';
       box.append(
-        el('strong', '', (r.handle ? '@' + r.handle : 'Video') + part),
+        el('strong', '', 'Episode' + part),
         el('small', '', `${fmtTime(Number(r.position_ms) || 0)}${r.caption ? ' · ' + r.caption : ''}`)
       );
       a.append(img, box);
@@ -121,13 +123,13 @@
     });
     const pollLogin = async () => {
       try {
-        const j = await api('/api/login/status');
+        const j = await api('/admin/api/login/status');
         if (j.state === 'active') {
           const box = $('#qrBox');
           if (box) box.hidden = true;
           const msg = $('#loginMsg');
           if (msg) msg.textContent = 'Signed in. Opening your feed…';
-          setTimeout(() => { location.href = '/'; }, 900);
+          setTimeout(() => { location.href = '/admin/feed'; }, 900);
           return;
         }
         const badge = $('#loginBadge');
@@ -137,15 +139,15 @@
           msg.textContent = 'QR code scanned — confirm in your TikTok app…';
         } else if (msg && j.notice === 'stale') {
           msg.textContent = 'That approval did not complete. Getting a fresh QR code…';
-          qrImg.src = '/login/qr.png?t=' + Date.now();
+          qrImg.src = '/admin/login/qr.png?t=' + Date.now();
         }
       } catch {}
       ticks++;
       if (ticks >= qrNext) {
         ticks = 0;
-        if (!qrImg.complete || qrImg.naturalWidth === 0) qrImg.src = '/login/qr.png?t=' + Date.now();
+        if (!qrImg.complete || qrImg.naturalWidth === 0) qrImg.src = '/admin/login/qr.png?t=' + Date.now();
       }
-      if (ticks > 0 && ticks % 50 === 0) qrImg.src = '/login/qr.png?t=' + Date.now();
+      if (ticks > 0 && ticks % 50 === 0) qrImg.src = '/admin/login/qr.png?t=' + Date.now();
       setTimeout(pollLogin, 2000);
     };
     setTimeout(pollLogin, 1500);
@@ -166,7 +168,7 @@
       pwLogin.disabled = true;
       setPwMsg('Asking TikTok to sign in…');
       try {
-        const res = await fetch('/api/login/password', {
+        const res = await fetch('/admin/api/login/password', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
@@ -178,7 +180,7 @@
           if (box) box.hidden = true;
           const msg = $('#loginMsg');
           if (msg) msg.textContent = 'Signed in. Opening your feed…';
-          setTimeout(() => { location.href = '/'; }, 700);
+          setTimeout(() => { location.href = '/admin/feed'; }, 700);
           return;
         }
         if (j.step === 'code' || j.step === 'code_sent') {
@@ -252,7 +254,7 @@
       id: el.dataset.id,
       play: el.dataset.play,
       cover: el.dataset.cover,
-      handle: el.dataset.handle,
+      handle: el.dataset.handle || '',
       caption: el.dataset.caption,
       series: el.dataset.series || '',
       part: Number(el.dataset.part) || 0,
@@ -277,8 +279,7 @@
       a.dataset.id = it.id;
       a.dataset.play = it.play;
       a.dataset.cover = it.cover;
-      a.dataset.handle = it.handle || '';
-      a.dataset.nick = it.nick || '';
+      if (ADMIN) { a.dataset.handle = it.handle || ''; a.dataset.nick = it.nick || ''; }
       a.dataset.caption = it.caption || '';
       a.dataset.series = '';
       a.dataset.part = '0';
@@ -290,7 +291,7 @@
       const stage = el('div', 'stage');
       const meta = el('div', 'meta');
       const by = el('div', 'byline');
-      by.append(el('strong', '', '@' + (it.handle || 'tiktok')));
+      if (ADMIN) by.append(el('strong', '', '@' + (it.handle || 'tiktok')));
       meta.append(by, el('p', 'caption', it.caption || ''));
       const controls = el('div', 'controls');
       const scrub = el('input', 'scrub');
@@ -455,7 +456,6 @@
       if (!d || d.paid || !v || !v.duration || !isFinite(v.duration)) return;
       const payload = {
         video_id: d.id,
-        handle: d.handle,
         caption: d.caption,
         cover: d.cover,
         series_id: d.series,
@@ -556,7 +556,7 @@
           $$('.ctl[data-act="mute"]').forEach((b) => { b.textContent = muted ? 'Unmute' : 'Mute'; });
           if (v) v.muted = muted;
         } else if (act === 'creator') {
-          if (/^[A-Za-z0-9_.]{1,64}$/.test(d.handle || '')) {
+          if (ADMIN && /^[A-Za-z0-9_.]{1,64}$/.test(d.handle || '')) {
             location.href = '/resolve?url=' + encodeURIComponent('@' + d.handle);
           }
         } else if (act === 'episodes') {
@@ -567,7 +567,10 @@
           const isSeries = !!d.series;
           const payload = isSeries
             ? { kind: 'series', key: d.series, label: d.caption || 'Saved drama' }
-            : { kind: 'creator', key: d.handle, label: '@' + d.handle, subtitle: d.caption };
+            : ADMIN && d.handle
+              ? { kind: 'creator', key: d.handle, label: '@' + d.handle, subtitle: d.caption }
+              : null;
+          if (!payload) return;
           try {
             const res = await api('/api/bookmark', {
               method: 'POST',
@@ -1349,7 +1352,7 @@
       o = o || {};
       const video = getVideo();
       const wasPlaying = !!(video && !video.paused && !video.ended);
-      mirrorAttrs(root, freshRoot, ['data-id', 'data-drama', 'data-series', 'data-episode', 'data-total', 'data-prev-href', 'data-start-ms', 'data-duration', 'data-caption', 'data-handle']);
+      mirrorAttrs(root, freshRoot, ['data-id', 'data-drama', 'data-series', 'data-episode', 'data-total', 'data-prev-href', 'data-start-ms', 'data-duration', 'data-caption']);
       const freshVideo = freshRoot.querySelector('video');
       if (freshVideo && !o.skipVideoSrc) mirrorAttrs(video, freshVideo, o.skipPoster ? ['src'] : ['src', 'poster']);
       const pairs = [
@@ -1885,7 +1888,7 @@
       if (u.origin !== origin) return '';
       const p = u.pathname;
       if (p.startsWith('/s/') || p.startsWith('/api/') || p.startsWith('/static/') || p.startsWith('/icons/') || p === '/sw.js' || p === '/manifest.webmanifest') return '';
-      if (!/^\/(drama|watch|series|discover|mylist|for-you)(\/|$)/.test(p)) return '';
+      if (!/^\/(drama|watch|series|discover|mylist)(\/|$)/.test(p)) return '';
       u.hash = '';
       return u.toString();
     }
@@ -1964,7 +1967,6 @@
     let startMs = Number(root.dataset.startMs) || 0;
     let episode = Number(root.dataset.episode) || 0;
     let series = root.dataset.series || '';
-    let handle = root.dataset.handle || '';
     let caption = root.dataset.caption || '';
     let durationHint = Number(root.dataset.duration) || 0;
     const fmt = (sec) => {
@@ -2002,7 +2004,7 @@
     }
     function saveProgress() {
       if (!video.duration || !isFinite(video.duration) || video.duration <= 0) return;
-      const payload = { video_id: root.dataset.id, handle, caption, series_id: series, part: episode, position_ms: Math.round(video.currentTime * 1000), duration_ms: Math.round(video.duration * 1000) };
+      const payload = { video_id: root.dataset.id, caption, series_id: series, part: episode, position_ms: Math.round(video.currentTime * 1000), duration_ms: Math.round(video.duration * 1000) };
       fetch('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), keepalive: true }).catch(() => {});
     }
     function currentDur() {
@@ -2260,7 +2262,6 @@
         startMs = Number(root.dataset.startMs) || 0;
         durationHint = Number(root.dataset.duration) || 0;
         caption = root.dataset.caption || '';
-        handle = root.dataset.handle || '';
         series = root.dataset.series || '';
         if (startMs > 0 && !info.continuous) unlocked = false;
         if (info.continuous) unlocked = true;
@@ -2428,7 +2429,7 @@
     // Continuous playback: warm standby episode, frame-true flip, one toggle.
     function saveProgressStarted() {
       const dur = isFinite(video.duration) && video.duration > 0 ? video.duration : durationHint;
-      const payload = { video_id: root.dataset.id, handle, caption, series_id: series, part: episode, position_ms: 0, duration_ms: Math.round((dur || 0) * 1000) };
+      const payload = { video_id: root.dataset.id, caption, series_id: series, part: episode, position_ms: 0, duration_ms: Math.round((dur || 0) * 1000) };
       fetch('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), keepalive: true }).catch(() => {});
     }
     const watchContinuous = createWatchContinuous({

@@ -43,8 +43,6 @@ type DiscoverView struct {
 	Cursor               string
 	HasMore              bool
 	UpdatedLabel         string
-	LoginBadge           string
-	LoginClass           string
 }
 
 type DramaPageView struct {
@@ -67,8 +65,6 @@ type DramaPageView struct {
 	Note            string
 	RefreshURL      string
 	ResumeNumber    int
-	LoginBadge      string
-	LoginClass      string
 }
 
 type WatchView struct {
@@ -80,7 +76,6 @@ type WatchView struct {
 	DramaID          string
 	DramaTitle       string
 	SeriesID         string
-	Handle           string
 	EpisodeLabel     string
 	TopTitle         string
 	BackHref         string
@@ -100,8 +95,6 @@ type WatchView struct {
 	EpisodeSeries    *DramaSeries
 	Episodes         []EpisodeView
 	Suggestions      []DramaItemView
-	LoginBadge       string
-	LoginClass       string
 }
 
 // ContinueItem is one Continue watching card: the saved position plus the drama title.
@@ -112,7 +105,6 @@ type ContinueItem struct {
 
 type ProgressView struct {
 	VideoID       string
-	Handle        string
 	Caption       string
 	Cover         string
 	Href          string
@@ -128,13 +120,11 @@ type BookmarkView struct {
 }
 
 type MyListView struct {
-	Title      string
-	Saved      []DramaItemView
-	Continue   []ProgressView
-	Other      []BookmarkView
-	Empty      bool
-	LoginBadge string
-	LoginClass string
+	Title    string
+	Saved    []DramaItemView
+	Continue []ProgressView
+	Other    []BookmarkView
+	Empty    bool
 }
 
 func trimDecimal(v float64) string {
@@ -283,7 +273,7 @@ func (s *Server) applyEpisodeProgress(eps []EpisodeView, seriesID string) {
 func friendlyDramaError(err error) string {
 	switch {
 	case errors.Is(err, ErrLoginUnavailable), errors.Is(err, ErrNotLoggedIn), errors.Is(err, ErrSessionExpired):
-		return "Sign in to TikTok in TokLib to load dramas from TikTok."
+		return "Dramas are not available right now. Try again shortly."
 	case errors.Is(err, ErrBadInput), errors.Is(err, ErrNotFound):
 		return "That drama was not found on TikTok."
 	case errors.Is(err, ErrNoItems):
@@ -293,13 +283,6 @@ func friendlyDramaError(err error) string {
 	}
 }
 
-func (s *Server) loginBadgeFor() (string, string) {
-	if s.up == nil {
-		return "", ""
-	}
-	return s.loginBadge()
-}
-
 func (s *Server) dramaSaved(id string) bool {
 	marks, err := s.st.BookmarkList()
 	if err != nil {
@@ -307,19 +290,6 @@ func (s *Server) dramaSaved(id string) bool {
 	}
 	for _, b := range marks {
 		if b.Kind == "drama" && b.Key == id {
-			return true
-		}
-	}
-	return false
-}
-
-func (s *Server) creatorSaved(handle string) bool {
-	marks, err := s.st.BookmarkList()
-	if err != nil {
-		return false
-	}
-	for _, b := range marks {
-		if b.Kind == "creator" && b.Key == handle {
 			return true
 		}
 	}
@@ -343,7 +313,6 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 	}
 	force := r.URL.Query().Get("refresh") == "1"
 	v := DiscoverView{Title: "Discover", Tab: tab, Query: q, CategoryID: cat}
-	v.LoginBadge, v.LoginClass = s.loginBadgeFor()
 	if q != "" {
 		v.SearchMode = true
 		v.Title = "Search · " + q
@@ -412,7 +381,6 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	}
 	force := r.URL.Query().Get("refresh") == "1"
 	v := DramaPageView{Title: "Drama", RefreshURL: "/drama/" + id + "?refresh=1"}
-	v.LoginBadge, v.LoginClass = s.loginBadgeFor()
 	d, err := s.svc.DramaByID(ctx, id, force)
 	if err != nil {
 		log.Printf("drama detail %s: %v", id, err)
@@ -533,7 +501,6 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := WatchView{Title: "Watch", BackHref: "/", BackLabel: "Home"}
-	v.LoginBadge, v.LoginClass = s.loginBadgeFor()
 	video, err := s.svc.ResolveVideo(ctx, id, false)
 	if err != nil {
 		log.Printf("watch resolve %s: %v", id, err)
@@ -542,7 +509,6 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Video = *video
-	v.Handle = video.Creator.Handle
 	v.StartMs = parseStartMs(r)
 	if v.StartMs > 0 {
 		// A ?t= goes through the same rule as a saved position: a stale link at (or
@@ -679,14 +645,7 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		if video.Caption != "" {
 			v.Title = CleanText(video.Caption, 80)
 		}
-		v.TopTitle = "@" + v.Handle
-		if handle, ok := ValidHandle(v.Handle); ok {
-			v.BookmarkKind = "creator"
-			v.BookmarkKey = handle
-			v.BookmarkLabel = "@" + handle
-			v.BookmarkSubtitle = CleanText(video.Caption, 100)
-			v.Saved = s.creatorSaved(handle)
-		}
+		v.TopTitle = "Watch"
 	}
 	s.render(w, "watch", v, http.StatusOK)
 }
@@ -714,7 +673,6 @@ func resumePositionMs(p Progress, durationSec int) int64 {
 
 func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {
 	v := MyListView{Title: "My List"}
-	v.LoginBadge, v.LoginClass = s.loginBadgeFor()
 	ctx := r.Context()
 	marks, err := s.st.BookmarkList()
 	if err != nil {
@@ -737,10 +695,6 @@ func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {
 			if reSeriesID.MatchString(b.Key) {
 				v.Other = append(v.Other, BookmarkView{Label: b.Label, Subtitle: b.Subtitle, Href: "/series/" + b.Key, Kind: "Drama queue"})
 			}
-		case "creator":
-			if h, ok := ValidHandle(b.Key); ok {
-				v.Other = append(v.Other, BookmarkView{Label: b.Label, Subtitle: b.Subtitle, Href: "/resolve?url=%40" + h, Kind: "@" + h})
-			}
 		}
 	}
 	if progs, perr := s.st.ProgressList(12); perr == nil {
@@ -748,7 +702,7 @@ func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {
 			if _, ok := CanonicalVideoID(p.VideoID); !ok {
 				continue
 			}
-			pv := ProgressView{VideoID: p.VideoID, Handle: p.Handle, Caption: CleanText(p.Caption, 120), Cover: LocalCoverRoute(p.VideoID), PositionLabel: formatTimeMs(p.PositionMs), Part: p.Part}
+			pv := ProgressView{VideoID: p.VideoID, Caption: CleanText(p.Caption, 120), Cover: LocalCoverRoute(p.VideoID), PositionLabel: formatTimeMs(p.PositionMs), Part: p.Part}
 			pv.Href = "/watch/" + p.VideoID
 			if p.PositionMs > 0 {
 				pv.Href += "?t=" + strconv.FormatInt(p.PositionMs, 10)

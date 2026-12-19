@@ -46,33 +46,32 @@
 {{define "feed"}}<!doctype html>
 <html lang="en">
 <head>{{template "head" .}}</head>
-<body class="feedpage" data-kind="{{.Kind}}" data-series-id="{{if .Series}}{{.Series.ID}}{{end}}" data-start-ms="{{.StartMs}}">
+<body class="feedpage"{{if .Admin}} data-admin="1"{{end}} data-kind="{{.Kind}}" data-series-id="{{if .Series}}{{.Series.ID}}{{end}}" data-start-ms="{{.StartMs}}">
   <header class="topbar overlay">
     <button id="menuBtn" class="iconbtn" type="button" aria-label="Library">☰</button>
     <span class="brand">TokLib</span>
     <a class="modeswitch" href="/discover">Discover</a>
     <span class="spacer"></span>
-    {{if .LoginBadge}}<a class="modeswitch {{.LoginClass}}" href="/login">{{.LoginBadge}}</a>{{end}}
-    {{if .Series}}<a class="modeswitch" href="/resolve?url=%40{{.Series.Handle}}">Creator feed</a>{{end}}
+    {{if .Admin}}{{if .Series}}<a class="modeswitch" href="/resolve?url=%40{{.Series.Handle}}">Creator feed</a>{{end}}{{end}}
     {{if .Series}}{{if .Series.NeedsEarlier}}<a class="modeswitch" href="/series/{{.Series.ID}}?earlier=1">Load earlier parts</a>{{end}}{{end}}
     {{if .SwitchHref}}<a class="modeswitch" href="{{.SwitchHref}}">{{.SwitchLabel}}</a>{{end}}
   </header>
   <main id="feed" class="feed" data-count="{{len .Items}}" data-more="{{.More}}">
     {{range .Items}}
     {{if .Video.Paid}}
-    <article class="slide paidslide" data-paid="1" data-id="{{.Video.ID}}" data-index="{{.Index}}" data-label="{{.PartLabel}}" data-handle="{{.Video.Creator.Handle}}" data-series="{{.SeriesID}}" data-part="{{.PartNumber}}" data-drama="{{.Video.DramaID}}" data-drama-title="{{.Video.DramaTitle}}" data-episode="{{.Video.EpisodeNumber}}" data-episode-total="{{.Video.EpisodeTotal}}">
+    <article class="slide paidslide" data-paid="1" data-id="{{.Video.ID}}" data-index="{{.Index}}" data-label="{{.PartLabel}}"{{if $.Admin}} data-handle="{{.Video.Creator.Handle}}"{{end}} data-series="{{.SeriesID}}" data-part="{{.PartNumber}}" data-drama="{{.Video.DramaID}}" data-drama-title="{{.Video.DramaTitle}}" data-episode="{{.Video.EpisodeNumber}}" data-episode-total="{{.Video.EpisodeTotal}}">
       <div class="meta">
-        <div class="byline"><strong>@{{.Video.Creator.Handle}}</strong>{{if .PartLabel}} <span class="pill">{{.PartLabel}}</span>{{end}}</div>
+        <div class="byline">{{if $.Admin}}<strong>@{{.Video.Creator.Handle}}</strong> {{end}}{{if .PartLabel}}<span class="pill">{{.PartLabel}}</span>{{end}}</div>
         <p class="caption">Paid episode — skipped</p>
         {{if and .Video.DramaID (gt .Video.EpisodeTotal 1)}}<button class="ctl episodesbtn" data-act="episodes" type="button">Episodes</button><button class="ctl nextbtn" data-act="next" type="button">Next</button>{{end}}
       </div>
     </article>
     {{else}}
-    <article class="slide" data-id="{{.Video.ID}}" data-index="{{.Index}}" data-play="{{.Video.Play}}" data-cover="{{.Video.Cover}}" data-handle="{{.Video.Creator.Handle}}" data-nick="{{.Video.Creator.Nickname}}" data-caption="{{.Video.Caption}}" data-series="{{.SeriesID}}" data-part="{{.PartNumber}}" data-label="{{.PartLabel}}" data-drama="{{.Video.DramaID}}" data-drama-title="{{.Video.DramaTitle}}" data-episode="{{.Video.EpisodeNumber}}" data-episode-total="{{.Video.EpisodeTotal}}">
+    <article class="slide" data-id="{{.Video.ID}}" data-index="{{.Index}}" data-play="{{.Video.Play}}" data-cover="{{.Video.Cover}}"{{if $.Admin}} data-handle="{{.Video.Creator.Handle}}" data-nick="{{.Video.Creator.Nickname}}"{{end}} data-caption="{{.Video.Caption}}" data-series="{{.SeriesID}}" data-part="{{.PartNumber}}" data-label="{{.PartLabel}}" data-drama="{{.Video.DramaID}}" data-drama-title="{{.Video.DramaTitle}}" data-episode="{{.Video.EpisodeNumber}}" data-episode-total="{{.Video.EpisodeTotal}}">
       <img class="poster" src="{{.Video.Cover}}" alt="" loading="{{if eq .Index 0}}eager{{else}}lazy{{end}}">
       <div class="stage"></div>
       <div class="meta">
-        <div class="byline"><strong>@{{.Video.Creator.Handle}}</strong>{{if .PartLabel}} <span class="pill">{{.PartLabel}}</span>{{end}}</div>
+        <div class="byline">{{if $.Admin}}<strong>@{{.Video.Creator.Handle}}</strong> {{end}}{{if .PartLabel}}<span class="pill">{{.PartLabel}}</span>{{end}}</div>
         {{if .DramaHref}}<a class="dramalink" href="{{.DramaHref}}">{{.DramaLabel}}</a>{{end}}
         <p class="caption">{{.Video.Caption}}</p>
       </div>
@@ -82,7 +81,7 @@
           {{if and .Video.DramaID (gt .Video.EpisodeTotal 1)}}<button class="ctl episodesbtn" data-act="episodes" type="button">Episodes</button><button class="ctl nextbtn" data-act="next" type="button">Next</button>{{end}}
           <button class="ctl" data-act="speed" type="button">1x</button>
           <button class="ctl" data-act="mute" type="button">Mute</button>
-          <button class="ctl" data-act="creator" type="button">Creator</button>
+          {{if $.Admin}}<button class="ctl" data-act="creator" type="button">Creator</button>{{end}}
           <button class="ctl" data-act="bookmark" type="button">Save</button>
         </div>
       </div>
@@ -113,22 +112,22 @@
 <head>{{template "head" .}}</head>
 <body class="loginpage">
   <header class="topbar">
-    <a class="brand" href="/">TokLib</a>
+    <a class="brand" href="/admin">TokLib admin</a>
     <span class="spacer"></span>
-    {{if .LoginBadge}}<a class="modeswitch" href="/login">{{.LoginBadge}}</a>{{end}}
+    <a class="modeswitch" href="/admin/feed">Feed</a>
   </header>
   <main class="loginwrap">
-    <h1>Sign in to TikTok</h1>
+    <h1>TikTok account worker</h1>
     {{if not .Enabled}}
     <p class="error" role="alert">Sign-in is not enabled on this server (no persistent profile directory configured).</p>
-    <a class="modeswitch" href="/">Back to feed</a>
+    <a class="modeswitch" href="/admin/feed">Back to feed</a>
     {{else if .Active}}
     <p class="sub">Signed in. Your personal For You feed is active on this server.</p>
     <a class="modeswitch" href="/">Open your feed</a>
     {{else}}
     <p class="sub">Scan this QR code with your TikTok app. The session stays in the server's private browser profile; cookies are never sent to this page.</p>
     <div id="loginBadge" class="pill">{{.StateLabel}}</div>
-    <div id="qrBox"><img id="qrImg" class="qr" src="/login/qr.png" alt="TikTok login QR code" width="220" height="220"></div>
+    <div id="qrBox"><img id="qrImg" class="qr" src="/admin/login/qr.png" alt="TikTok login QR code" width="220" height="220"></div>
     <p id="loginMsg" class="sub">Waiting for scan…</p>
     <div class="pwauth">
       {{if .PasswordSaved}}
@@ -151,7 +150,7 @@
         <button type="submit">Submit code</button>
       </form>
     </div>
-    <a class="modeswitch" href="/">Back to feed</a>
+    <a class="modeswitch" href="/admin/feed">Back to feed</a>
     {{end}}
   </main>
   <script src="{{asset "app.js"}}" defer></script>
@@ -166,7 +165,6 @@
     <div class="discheadrow">
       <a class="brand discbrand" href="/discover"><span class="brandmark" aria-hidden="true">▶</span>TokLib</a>
       <span class="spacer"></span>
-      {{if .LoginBadge}}<a class="modeswitch {{.LoginClass}}" href="/login">{{.LoginBadge}}</a>{{end}}
     </div>
     <form class="dsearch" action="/discover" method="get" autocomplete="off">
       <span class="dsearchicon" aria-hidden="true">⌕</span>
@@ -186,7 +184,7 @@
       </nav>
     {{end}}
     {{if .UpdatedLabel}}<p class="discupdated">{{.UpdatedLabel}}</p>{{end}}
-    {{if .Error}}<div class="discnotice error" role="alert"><p>{{.Error}}</p>{{if .LoginBadge}}<a class="pillbtn" href="/login">Open sign-in</a>{{end}}</div>{{end}}
+    {{if .Error}}<div class="discnotice error" role="alert"><p>{{.Error}}</p></div>{{end}}
     {{if .Notice}}<p class="discnotice">{{.Notice}}</p>{{end}}
     {{if and .SearchMode (not .Error) (eq (len .Items) 0)}}<p class="discnotice">No dramas came back for that search. Try another title.</p>{{end}}
     {{if and (eq .Tab "categories") (not .SearchMode)}}
@@ -236,7 +234,6 @@
   <header class="dramatop">
     <a class="roundback" href="/discover" aria-label="Back to Discover">‹</a>
     <span class="spacer"></span>
-    {{if .LoginBadge}}<a class="modeswitch {{.LoginClass}}" href="/login">{{.LoginBadge}}</a>{{end}}
   </header>
   {{if .Error}}
   <main class="dramaerr"><p class="error" role="alert">{{.Error}}</p><a class="pillbtn" href="/discover">Back to Discover</a></main>
@@ -249,7 +246,7 @@
           {{if .Drama.LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .Drama.LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .Drama.IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}
         </div>
         <h1>{{.Drama.Title}}</h1>
-        <p class="herometa">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}{{if .FirstSeenLabel}}<span class="dotsep">·</span><span>{{.FirstSeenLabel}}</span>{{end}}{{if .Drama.Author.Handle}}<span class="dotsep">·</span><a class="creatorlink" href="/resolve?url=%40{{.Drama.Author.Handle}}">@{{.Drama.Author.Handle}}</a>{{end}}</p>
+        <p class="herometa">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}{{if .FirstSeenLabel}}<span class="dotsep">·</span><span>{{.FirstSeenLabel}}</span>{{end}}</p>
       </div>
     </section>
     <div class="dramabody">
@@ -257,7 +254,6 @@
       <div class="dramaactions">
         <button class="actbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-kind="drama" data-key="{{.Drama.ID}}" data-label="{{.Drama.Title}}" data-subtitle="{{.EPLabel}}" aria-pressed="{{.Saved}}"><span class="actico" aria-hidden="true">♡</span><span class="actlabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>
         <button class="actbtn js-share" type="button" data-title="{{.Drama.Title}}"><span class="actico" aria-hidden="true">↗</span><span class="actlabel">Share</span></button>
-        {{if .Drama.Author.Handle}}<a class="actbtn" href="/resolve?url=%40{{.Drama.Author.Handle}}"><span class="actico" aria-hidden="true">@</span><span class="actlabel">Creator</span></a>{{end}}
       </div>
       {{if .Drama.Description}}
       <div class="descbox">
@@ -313,7 +309,7 @@
   <header class="dramatop"><a class="roundback" href="{{.BackHref}}" aria-label="Back">‹</a><div class="watchtoptext"><strong>{{if .DramaTitle}}{{.DramaTitle}}{{else}}Paid episode{{end}}</strong><small>Paid episode</small></div><span class="spacer"></span></header>
   <main class="dramaerr lockedpage"><div class="lockedbadge">Paid</div><p class="error" role="alert">{{.LockedMsg}}</p><p class="sub">Paid or locked episodes are skipped in TokLib and never streamed.</p><a class="pillbtn" href="{{.BackHref}}">Back to {{.BackLabel}}</a></main>
   {{else}}
-  <main id="watchRoot" class="watchroot" data-id="{{.Video.ID}}" data-drama="{{.DramaID}}" data-series="{{.SeriesID}}" data-episode="{{.Episode}}" data-total="{{.EpisodeTotal}}" data-prev-href="{{.PrevHref}}" data-handle="{{.Handle}}" data-title="{{.DramaTitle}}" data-caption="{{.Video.Caption}}" data-duration="{{.Video.Duration}}" data-start-ms="{{.StartMs}}" data-saved="{{.Saved}}" data-bookmark-kind="{{.BookmarkKind}}" data-bookmark-key="{{.BookmarkKey}}" data-bookmark-label="{{.BookmarkLabel}}" data-bookmark-subtitle="{{.BookmarkSubtitle}}">
+  <main id="watchRoot" class="watchroot" data-id="{{.Video.ID}}" data-drama="{{.DramaID}}" data-series="{{.SeriesID}}" data-episode="{{.Episode}}" data-total="{{.EpisodeTotal}}" data-prev-href="{{.PrevHref}}" data-title="{{.DramaTitle}}" data-caption="{{.Video.Caption}}" data-duration="{{.Video.Duration}}" data-start-ms="{{.StartMs}}" data-saved="{{.Saved}}" data-bookmark-kind="{{.BookmarkKind}}" data-bookmark-key="{{.BookmarkKey}}" data-bookmark-label="{{.BookmarkLabel}}" data-bookmark-subtitle="{{.BookmarkSubtitle}}">
     <header class="watchtop overlay">
       <a class="roundback" href="{{.BackHref}}" aria-label="Back to {{.BackLabel}}">‹</a>
       <div class="watchtoptext"><strong>{{.TopTitle}}</strong><small>{{if .EpisodeLabel}}{{.EpisodeLabel}}{{else}}{{.BackLabel}}{{end}}</small></div>
@@ -326,7 +322,6 @@
       <div id="watchPauseFlash" class="pauseflash" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.4" height="16" rx="1.2"/><rect x="14.1" y="4" width="4.4" height="16" rx="1.2"/></svg></div>
       <div class="watchrail" aria-label="Video actions">
         <button class="railhandle" type="button" data-act="railtoggle" aria-label="Hide controls" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></button>
-        {{if .Handle}}<a class="railbtn" href="/resolve?url=%40{{.Handle}}" aria-label="Creator @{{.Handle}}"><span class="railico" aria-hidden="true">@</span><span>Creator</span></a>{{end}}
         {{if .Episodes}}<button class="railbtn" type="button" data-act="episodes" aria-label="Episodes"><span class="railico" aria-hidden="true">☰</span><span>Episodes</span></button>{{end}}
         <button class="railbtn js-share" type="button" data-act="share" data-title="{{.Title}}" aria-label="Share"><span class="railico" aria-hidden="true">↗</span><span>Share</span></button>
         {{if .BookmarkKey}}<button class="railbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-act="mylist" data-kind="{{.BookmarkKind}}" data-key="{{.BookmarkKey}}" data-label="{{.BookmarkLabel}}" data-subtitle="{{.BookmarkSubtitle}}" aria-pressed="{{.Saved}}" aria-label="My List"><span class="railico" aria-hidden="true">♡</span><span class="raillabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>{{end}}
@@ -407,13 +402,13 @@
 <html lang="en">
 <head>{{template "head" .}}</head>
 <body class="mylistpage">
-  <header class="dramatop simple"><a class="brand" href="/discover">TokLib</a><span class="spacer"></span>{{if .LoginBadge}}<a class="modeswitch {{.LoginClass}}" href="/login">{{.LoginBadge}}</a>{{end}}</header>
+  <header class="dramatop simple"><a class="brand" href="/discover">TokLib</a><span class="spacer"></span></header>
   <main class="listwrap">
     <div class="listhead"><h1>My List</h1><a class="pillbtn ghost" href="/discover">Discover</a></div>
     {{if .Empty}}<div class="listempty"><p class="sub">Nothing saved yet. Open a drama and tap My List, or start watching to keep your place here.</p><a class="pillbtn" href="/discover">Discover dramas</a></div>{{end}}
     {{if .Continue}}
     <section><div class="secheadrow"><h2>Continue watching</h2></div><div class="contlist">
-      {{range .Continue}}<a class="controw" href="{{.Href}}"><span class="contposter"><img src="{{.Cover}}" alt="" loading="lazy"></span><span class="continfo"><strong>{{if .Handle}}@{{.Handle}}{{else}}Video{{end}}{{if .Part}} · Episode {{.Part}}{{end}}</strong><small>{{.Caption}}</small><small class="pos">Resume at {{.PositionLabel}}</small></span></a>{{end}}
+      {{range .Continue}}<a class="controw" href="{{.Href}}"><span class="contposter"><img src="{{.Cover}}" alt="" loading="lazy"></span><span class="continfo"><strong>{{if .Part}}Episode {{.Part}}{{else}}Episode{{end}}</strong><small>{{.Caption}}</small><small class="pos">Resume at {{.PositionLabel}}</small></span></a>{{end}}
     </div></section>{{end}}
     {{if .Saved}}
     <section><div class="secheadrow"><h2>Saved dramas</h2><span class="sub smallnote">{{len .Saved}} saved</span></div><div class="moregrid savedgrid">

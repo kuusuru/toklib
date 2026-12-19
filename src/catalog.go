@@ -78,26 +78,24 @@ type CatalogSummary struct {
 }
 
 type HomeDrama struct {
-	ID             string     `json:"id"`
-	Title          string     `json:"title"`
-	Description    string     `json:"description,omitempty"`
-	Cover          string     `json:"cover,omitempty"`
-	Href           string     `json:"href"`
-	EPLabel        string     `json:"ep_label,omitempty"`
-	NumVideos      int        `json:"num_videos,omitempty"`
-	Views          int64      `json:"views,omitempty"`
-	ViewsLabel     string     `json:"views_label,omitempty"`
-	AuthorHandle   string     `json:"author_handle,omitempty"`
-	AuthorNickname string     `json:"author_nickname,omitempty"`
-	Themes         []DramaTag `json:"themes,omitempty"`
-	LabelHot       bool       `json:"label_hot,omitempty"`
-	LabelNew       bool       `json:"label_new,omitempty"`
-	IsLimitedFree  bool       `json:"is_limited_free,omitempty"`
-	Rank           int        `json:"rank,omitempty"`
-	FirstSeen      int64      `json:"first_seen,omitempty"`
-	DateLabel      string     `json:"date_label,omitempty"`
-	Quality        string     `json:"quality,omitempty"`
-	QualityScore   int        `json:"quality_score,omitempty"`
+	ID            string     `json:"id"`
+	Title         string     `json:"title"`
+	Description   string     `json:"description,omitempty"`
+	Cover         string     `json:"cover,omitempty"`
+	Href          string     `json:"href"`
+	EPLabel       string     `json:"ep_label,omitempty"`
+	NumVideos     int        `json:"num_videos,omitempty"`
+	Views         int64      `json:"views,omitempty"`
+	ViewsLabel    string     `json:"views_label,omitempty"`
+	Themes        []DramaTag `json:"themes,omitempty"`
+	LabelHot      bool       `json:"label_hot,omitempty"`
+	LabelNew      bool       `json:"label_new,omitempty"`
+	IsLimitedFree bool       `json:"is_limited_free,omitempty"`
+	Rank          int        `json:"rank,omitempty"`
+	FirstSeen     int64      `json:"first_seen,omitempty"`
+	DateLabel     string     `json:"date_label,omitempty"`
+	Quality       string     `json:"quality,omitempty"`
+	QualityScore  int        `json:"quality_score,omitempty"`
 }
 
 type HomeThemeSection struct {
@@ -107,10 +105,6 @@ type HomeThemeSection struct {
 
 type HomeDataResp struct {
 	OK          bool               `json:"ok"`
-	LoggedIn    bool               `json:"logged_in"`
-	LoginState  string             `json:"login_state"`
-	LoginLabel  string             `json:"login_label"`
-	LoginHref   string             `json:"login_href"`
 	Notice      string             `json:"notice,omitempty"`
 	Hero        []HomeDrama        `json:"hero"`
 	Hot         []HomeDrama        `json:"hot"`
@@ -151,17 +145,6 @@ func (s *Service) CatalogSyncing() bool {
 	s.catalogMu.Lock()
 	defer s.catalogMu.Unlock()
 	return s.catalogSyncing
-}
-
-func homeLoginLabel(st string) string {
-	switch st {
-	case loginActive:
-		return "Signed in"
-	case loginExpired:
-		return "Sign in again"
-	default:
-		return "Sign in"
-	}
 }
 
 // catalogRecordList stores a real drama listing returned by Discover/Search endpoint calls into
@@ -500,7 +483,6 @@ func homeDramaFromRow(row CatalogRow, rank int) HomeDrama {
 	hd := HomeDrama{
 		ID: d.ID, Title: d.Title, Description: d.Description, Cover: d.Cover,
 		Href: "/drama/" + d.ID, NumVideos: d.NumVideos, Views: d.Views,
-		AuthorHandle: d.Author.Handle, AuthorNickname: d.Author.Nickname,
 		Themes: d.Themes, LabelHot: d.LabelHot, LabelNew: d.LabelNew,
 		IsLimitedFree: d.IsLimitedFree, Rank: rank,
 	}
@@ -669,13 +651,8 @@ func buildThemeSections(rows []CatalogRow, maxSections, maxItems int) []HomeThem
 // performs the bounded quick seed synchronously; full category coverage refreshes in background.
 func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 	s.EnsureCatalogSeed(ctx)
-	st := loginAnonymous
-	if s.up != nil {
-		st = s.up.LoginState()
-	}
 	resp := HomeDataResp{
-		OK: true, LoggedIn: st == loginActive, LoginState: st, LoginHref: "/login",
-		LoginLabel: homeLoginLabel(st), HotSource: "none",
+		OK: true, HotSource: "none",
 		Hero: []HomeDrama{}, Hot: []HomeDrama{}, New: []HomeDrama{}, Century: []HomeDrama{},
 		Categories: []DramaCategory{}, Themes: []HomeThemeSection{},
 		GeneratedAt: time.Now().Unix(),
@@ -739,13 +716,10 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 	}
 
 	if summary.Total == 0 {
-		switch {
-		case st != loginActive:
-			resp.Notice = "Sign in to TikTok in TokLib to load live dramas from TikTok."
-		case summary.Refreshing:
+		if summary.Refreshing {
 			resp.Notice = "Building the live TikTok drama catalog…"
-		default:
-			resp.Notice = "No free TikTok dramas are in the catalog yet. Try again shortly."
+		} else {
+			resp.Notice = "The drama catalog is still loading. Try again shortly."
 		}
 	}
 	return resp

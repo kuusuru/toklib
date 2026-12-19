@@ -80,18 +80,21 @@ func TestEdgeCachePageAndAPIBoundaries(t *testing.T) {
 	}
 
 	// Every page that embeds session state, personal lists or progress stays no-store.
-	for _, path := range []string{"/discover", "/drama/7715233405928641556", "/watch/" + fakeEpisodeID(1), "/mylist", "/for-you"} {
+	for _, path := range []string{"/discover", "/drama/7715233405928641556", "/watch/" + fakeEpisodeID(1), "/mylist"} {
 		resp, _ := getBody(t, env.app.URL+path, nil)
 		if got := resp.Header.Get("Cache-Control"); got != "no-store" {
 			t.Fatalf("%s Cache-Control=%q, want no-store", path, got)
 		}
 	}
 
-	// /api/home embeds login state, so it stays private; catalog APIs are shared briefly with a
-	// cache tag for the catalog purge hook.
+	// /api/home stays private, and it no longer carries any TikTok account state.
 	apiHomeResp, apiHome := getBody(t, env.app.URL+"/api/home", nil)
-	if apiHomeResp.Header.Get("Cache-Control") != "no-store" || !strings.Contains(string(apiHome), `"login_state"`) {
+	if apiHomeResp.Header.Get("Cache-Control") != "no-store" || strings.Contains(string(apiHome), `"login_state"`) {
 		t.Fatalf("/api/home cache=%q has_login=%v", apiHomeResp.Header.Get("Cache-Control"), strings.Contains(string(apiHome), `"login_state"`))
+	}
+	// The For You page is gone from the user app.
+	if resp, _ := getBody(t, env.app.URL+"/for-you", nil); resp.StatusCode != 404 {
+		t.Fatalf("/for-you status=%d, want 404", resp.StatusCode)
 	}
 	for _, path := range []string{"/api/catalog?limit=2", "/api/catalog/search?q=love&limit=2"} {
 		resp, body := getBody(t, env.app.URL+path, nil)

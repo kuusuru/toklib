@@ -10,11 +10,9 @@ import (
 )
 
 type HomeView struct {
-	Title      string
-	Notice     string
-	Error      string
-	LoginBadge string
-	LoginClass string
+	Title  string
+	Notice string
+	Error  string
 }
 
 func (s *Server) handleDramaHome(w http.ResponseWriter, r *http.Request) {
@@ -96,7 +94,7 @@ func (s *Server) handleCatalogSearchAPI(w http.ResponseWriter, r *http.Request) 
 // handleCatalogSyncAPI triggers one explicit quick/full catalog refresh for a signed-in session.
 func (s *Server) handleCatalogSyncAPI(w http.ResponseWriter, r *http.Request) {
 	if s.svc.up == nil || s.svc.up.LoginState() != loginActive {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "Sign in to TikTok in TokLib first.", "catalog": s.svc.catalogSummary()})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "The catalog collector session is not available.", "catalog": s.svc.catalogSummary()})
 		return
 	}
 	full := r.URL.Query().Get("full") == "1"

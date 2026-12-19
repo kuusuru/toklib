@@ -149,8 +149,8 @@ func TestCatalogHubHomeBuildsRealCatalogAndFiltersPaid(t *testing.T) {
 		t.Fatalf("/api/home status=%d cache=%q", resp.StatusCode, resp.Header.Get("Cache-Control"))
 	}
 	home := decodeHome(t, body)
-	if !home.OK || !home.LoggedIn || home.LoginState != "active" || home.LoginLabel != "Signed in" {
-		t.Fatalf("home login state = %+v", home)
+	if !home.OK {
+		t.Fatalf("home = %+v", home)
 	}
 	if home.Catalog.Total != 5 {
 		t.Fatalf("catalog total = %d, want 5 real free dramas (paid filtered)", home.Catalog.Total)
@@ -277,10 +277,9 @@ func TestCatalogHubHomeBuildsRealCatalogAndFiltersPaid(t *testing.T) {
 		t.Fatalf("/drama catalog status=%d title=%v episodes=%v", status, strings.Contains(detail, "Catalog Page Two Drama"), strings.Contains(detail, `data-episode="3"`))
 	}
 
-	// The old feed still works in its own For You tab, not on the landing page.
-	status, forYou := env.get(t, "/for-you")
-	if status != 200 || !strings.Contains(forYou, `class="feed"`) || !strings.Contains(forYou, `data-id="7715280724953156885"`) || strings.Contains(forYou, `id="toklib-root"`) {
-		t.Fatalf("/for-you status=%d feed=%v hub=%v", status, strings.Contains(forYou, `class="feed"`), strings.Contains(forYou, `id="toklib-root"`))
+	// Pure drama app: the For You feed is no longer a user page.
+	if status, _ := env.get(t, "/for-you"); status != 404 {
+		t.Fatalf("/for-you status=%d, want 404", status)
 	}
 }
 
@@ -288,11 +287,8 @@ func TestCatalogLoggedOutNeverTouchesWorker(t *testing.T) {
 	env := newStage2TestEnvWorker(t, "awaiting", catalogWorkerScript)
 	resp, body := getBody(t, env.app.URL+"/api/home", nil)
 	home := decodeHome(t, body)
-	if resp.StatusCode != 200 || home.LoggedIn || home.Catalog.Total != 0 || len(home.Hot) != 0 || len(home.Hero) != 0 {
+	if resp.StatusCode != 200 || home.Catalog.Total != 0 || len(home.Hot) != 0 || len(home.Hero) != 0 {
 		t.Fatalf("logged-out home = %d %+v", resp.StatusCode, home)
-	}
-	if !strings.Contains(home.Notice, "Sign in to TikTok") {
-		t.Fatalf("logged-out notice = %q", home.Notice)
 	}
 	status, html := env.get(t, "/")
 	if status != 200 || !strings.Contains(html, `id="toklib-root"`) {

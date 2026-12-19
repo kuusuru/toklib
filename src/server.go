@@ -2,13 +2,16 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
 	"io"
 	"log"
+	"net"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -48,9 +51,10 @@ type FeedView struct {
 	Note        string
 	Error       string
 	StartMs     int64
-	More        string
-	LoginBadge  string
-	LoginClass  string
+	// Admin keeps creator handles and the TikTok feed inside the token-gated admin
+	// view; every user-facing render leaves it false.
+	Admin bool
+	More  string
 }
 
 type LoginView struct {
@@ -58,7 +62,6 @@ type LoginView struct {
 	Enabled       bool
 	Active        bool
 	StateLabel    string
-	LoginBadge    string
 	PasswordSaved bool
 }
 
@@ -88,7 +91,6 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) routes() {
 	f := s.mux.HandleFunc
 	f("GET /{$}", s.handleDramaHome)
-	f("GET /for-you", s.handleHome)
 	f("GET /api/home", s.handleHomeJSON)
 	f("GET /api/catalog", s.handleCatalogAPI)
 	f("GET /api/catalog/search", s.handleCatalogSearchAPI)
@@ -101,14 +103,17 @@ func (s *Server) routes() {
 	f("GET /mylist", s.handleMyListPage)
 	f("GET /resolve", s.handleResolvePage)
 	f("GET /series/{id}", s.handleSeriesPage)
-	f("GET /api/feed", s.handleAPIFeed)
 	f("GET /api/prefetch/{id}", s.handleAPIPrefetch)
 	f("GET /api/video/{id}", s.handleAPIVideo)
 	f("GET /api/episodes/{id}", s.handleAPIEpisodes)
-	f("GET /login", s.handleLoginPage)
-	f("GET /login/qr.png", s.handleLoginQR)
-	f("GET /api/login/status", s.handleAPILoginStatus)
-	f("POST /api/login/password", s.handleAPIPasswordLogin)
+	// Admin surface: the TikTok account worker and the raw feed with creator handles.
+	// Every admin route goes through the gate (token, or direct loopback when no token).
+	f("GET /admin", s.adminOnly(s.handleAdminPage))
+	f("GET /admin/feed", s.adminOnly(s.handleAdminFeed))
+	f("GET /admin/login/qr.png", s.adminOnly(s.handleLoginQR))
+	f("GET /admin/api/login/status", s.adminOnly(s.handleAPILoginStatus))
+	f("POST /admin/api/login/password", s.adminOnly(s.handleAPIPasswordLogin))
+	f("GET /admin/api/feed", s.adminOnly(s.handleAPIFeed))
 	f("GET /api/library", s.handleAPILibrary)
 	f("POST /api/progress", s.handlePostProgress)
 	f("POST /api/bookmark", s.handlePostBookmark)
@@ -260,26 +265,6 @@ func feedSlides(videos []Video, startMs int64) FeedView {
 	return v
 }
 
-func (s *Server) loginBadge() (label, cls string) {
-	if s.svc.up == nil || !s.svc.up.LoginEnabled() {
-		return "", ""
-	}
-	switch s.svc.up.LoginState() {
-	case loginActive:
-		return "Signed in", ""
-	case loginExpired:
-		return "Session expired — sign in again", "warn"
-	case loginAwaiting:
-		return "Scan QR to sign in", ""
-	}
-	return "Sign in", ""
-}
-
-func (s *Server) withLogin(v FeedView) FeedView {
-	v.LoginBadge, v.LoginClass = s.loginBadge()
-	return v
-}
-
 func loginStateLabel(st string) string {
 	switch st {
 	case loginActive:
@@ -292,16 +277,73 @@ func loginStateLabel(st string) string {
 	return "Not signed in"
 }
 
-func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 	st := loginAnonymous
 	enabled := s.svc.up != nil && s.svc.up.LoginEnabled()
 	if s.svc.up != nil {
 		st = s.svc.up.LoginState()
 	}
-	// The page polls /api/login/status itself; never queue the page render behind the collector.
-	label, _ := s.loginBadge()
+	// The page polls /admin/api/login/status itself; never queue the page render behind the collector.
 	saved := s.svc.up != nil && s.svc.up.PasswordLoginSaved()
-	s.render(w, "login", LoginView{Title: "Sign in", Enabled: enabled, Active: st == loginActive, StateLabel: loginStateLabel(st), LoginBadge: label, PasswordSaved: saved}, http.StatusOK)
+	s.render(w, "login", LoginView{Title: "Admin", Enabled: enabled, Active: st == loginActive, StateLabel: loginStateLabel(st), PasswordSaved: saved}, http.StatusOK)
+}
+
+// Admin gate for Phase 1, replaced by Clerk in Phase 2. With TOKLIB_ADMIN_TOKEN set,
+// admin routes need that token (cookie set once from ?token=, constant-time compare).
+// With no token, only a direct loopback request may use them: anything through the
+// Cloudflare tunnel carries CF-Connecting-IP and is refused. Everything else gets a
+// plain 404 so the admin surface is not even advertised.
+const adminCookie = "toklib_admin"
+
+func adminTokenConfigured() bool {
+	return strings.TrimSpace(os.Getenv("TOKLIB_ADMIN_TOKEN")) != ""
+}
+
+func adminAllowed(r *http.Request) bool {
+	tok := strings.TrimSpace(os.Getenv("TOKLIB_ADMIN_TOKEN"))
+	if tok != "" {
+		if c, err := r.Cookie(adminCookie); err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(tok)) == 1 {
+			return true
+		}
+		if q := r.URL.Query().Get("token"); q != "" && subtle.ConstantTimeCompare([]byte(q), []byte(tok)) == 1 {
+			return true
+		}
+		return false
+	}
+	if r.Header.Get("CF-Connecting-IP") != "" || r.Header.Get("X-Forwarded-For") != "" {
+		return false
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func (s *Server) adminOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !adminAllowed(r) {
+			http.NotFound(w, r)
+			return
+		}
+		// ?token= auth: keep the token out of later URLs and subresources.
+		if tok := strings.TrimSpace(os.Getenv("TOKLIB_ADMIN_TOKEN")); tok != "" {
+			if q := r.URL.Query().Get("token"); q != "" && subtle.ConstantTimeCompare([]byte(q), []byte(tok)) == 1 {
+				http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+				if r.Method == http.MethodGet {
+					u := *r.URL
+					qv := u.Query()
+					qv.Del("token")
+					u.RawQuery = qv.Encode()
+					http.Redirect(w, r, u.String(), http.StatusFound)
+					return
+				}
+			}
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		next(w, r)
+	}
 }
 
 func (s *Server) handleLoginQR(w http.ResponseWriter, r *http.Request) {
@@ -400,20 +442,21 @@ func (s *Server) handleAPIPasswordLogin(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// handleHome renders the ad-filtered For You feed as the home screen. If the collector is
-// missing or fails, it falls back to the paste page instead of an empty feed.
-func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
+// handleAdminFeed renders the ad-filtered For You feed, with creator handles, inside the
+// admin view only: the TikTok feed is a collector input, not a user surface.
+func (s *Server) handleAdminFeed(w http.ResponseWriter, r *http.Request) {
 	videos, err := s.svc.HomeFeed(r.Context(), false, nil)
 	if err != nil {
-		log.Printf("home feed: %v", err)
-		s.render(w, "index", IndexView{Title: "Home", Error: friendlyFeedError(err)}, http.StatusOK)
+		log.Printf("admin feed: %v", err)
+		v := feedSlides(nil, parseStartMs(r))
+		v.Admin = true
+		v.Error = friendlyFeedError(err)
+		s.render(w, "feed", v, http.StatusOK)
 		return
 	}
-	if len(videos) == 0 {
-		s.render(w, "index", IndexView{Title: "Home", Error: "No feed videos came back just now. Try again, or paste a link or @handle below."}, http.StatusOK)
-		return
-	}
-	s.render(w, "feed", s.withLogin(feedSlides(videos, parseStartMs(r))), http.StatusOK)
+	v := feedSlides(videos, parseStartMs(r))
+	v.Admin = true
+	s.render(w, "feed", v, http.StatusOK)
 }
 
 type feedAPIItem struct {
@@ -473,7 +516,7 @@ func (s *Server) handleResolvePage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.render(w, "feed", s.withLogin(viewFromResult(res, parseStartMs(r))), http.StatusOK)
+	s.render(w, "feed", viewFromResult(res, parseStartMs(r)), http.StatusOK)
 }
 
 func (s *Server) handleSeriesPage(w http.ResponseWriter, r *http.Request) {
@@ -494,7 +537,7 @@ func (s *Server) handleSeriesPage(w http.ResponseWriter, r *http.Request) {
 			log.Printf("deepen series %s: %v", id, derr)
 		}
 	}
-	s.render(w, "feed", s.withLogin(viewFromResult(&ResolveResult{Kind: "series", Series: ds}, parseStartMs(r))), http.StatusOK)
+	s.render(w, "feed", viewFromResult(&ResolveResult{Kind: "series", Series: ds}, parseStartMs(r)), http.StatusOK)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -568,7 +611,7 @@ func episodeFriendlyError(err error) string {
 	case errors.Is(err, ErrLoginUnavailable):
 		return "Episode lists need the browser collector on this server."
 	case errors.Is(err, ErrNotLoggedIn), errors.Is(err, ErrSessionExpired):
-		return "Sign in to TikTok to load the episode list."
+		return "The episode list is not available right now. Try again shortly."
 	default:
 		return "Could not load the episode list right now. Try again."
 	}
@@ -634,12 +677,18 @@ func (s *Server) handleAPILibrary(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 		}
+		// The creator handle stays in the admin backend; user rows never carry it.
+		p.Handle = ""
 		cont = append(cont, ContinueItem{Progress: p, Title: s.dramaTitleFor(p)})
 	}
-	if marks == nil {
-		marks = []Bookmark{}
+	// Creator bookmarks stay in the admin backend too.
+	userMarks := make([]Bookmark, 0, len(marks))
+	for _, b := range marks {
+		if b.Kind != "creator" {
+			userMarks = append(userMarks, b)
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"continue": cont, "bookmarks": marks})
+	writeJSON(w, http.StatusOK, map[string]any{"continue": cont, "bookmarks": userMarks})
 }
 
 // continueKey groups Continue cards: normalised drama title first, then series id, then
