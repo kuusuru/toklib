@@ -163,6 +163,61 @@
 </body>
 </html>{{end}}
 
+{{define "signin"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="loginpage">
+  <header class="topbar">
+    <a class="brand" href="/">TokLib</a>
+    <span class="spacer"></span>
+    <a class="modeswitch" href="/">Browse</a>
+  </header>
+  <main class="loginwrap">
+    <h1>Sign in</h1>
+    {{if not .Enabled}}
+    <p class="error" role="alert">Sign-in is not configured on this server.</p>
+    {{else if .SignedIn}}
+    <p class="sub">Signed in{{if .DisplayName}} as {{.DisplayName}}{{end}}.</p>
+    <a class="modeswitch" href="/profiles">Choose a profile</a>
+    {{else}}
+    <p class="sub">Sign in to keep your progress and My List across devices.</p>
+    <div id="clerkSignIn" class="clerkbox" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}"><p class="muted">Loading sign-in…</p></div>
+    {{end}}
+  </main>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "profiles"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="loginpage"{{if .PublishableKey}} data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}"{{end}}>
+  <header class="topbar">
+    <a class="brand" href="/">TokLib</a>
+    <span class="spacer"></span>
+    <button id="signOutBtn" class="modeswitch" type="button">Sign out</button>
+  </header>
+  <main class="loginwrap">
+    <h1>Who is watching?</h1>
+    <div class="profilegrid" id="profileGrid">
+      {{range .Profiles}}
+      <button class="profilecard" type="button" data-profile-id="{{.ID}}">
+        <span class="profileavatar" aria-hidden="true">{{.Initial}}</span>
+        <span class="profilename">{{.Name}}</span>
+      </button>
+      {{end}}
+    </div>
+    {{if lt (len .Profiles) .MaxProfiles}}
+    <form id="newProfileForm" class="pwform">
+      <input id="newProfileName" type="text" maxlength="20" placeholder="New profile name" required aria-label="New profile name">
+      <button type="submit" class="modeswitch">Add profile</button>
+    </form>
+    {{end}}
+  </main>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
 {{define "discover"}}<!doctype html>
 <html lang="en">
 <head>{{template "head" .}}</head>

@@ -291,6 +291,15 @@ type Profile struct {
 	CreatedAt int64
 }
 
+// Initial is the first rune of the profile name, for the avatar circle.
+func (p Profile) Initial() string {
+	r := []rune(p.Name)
+	if len(r) == 0 {
+		return "?"
+	}
+	return string(r[0])
+}
+
 // UpsertUser records a Clerk subject on first sight and returns the row.
 func (s *Store) UpsertUser(clerkID string) (User, error) {
 	if _, err := s.db.Exec(`INSERT INTO users(clerk_id,role,created_at) VALUES(?, 'user', ?) ON CONFLICT(clerk_id) DO NOTHING`, clerkID, time.Now().Unix()); err != nil {

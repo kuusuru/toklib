@@ -2488,6 +2488,71 @@
     window.addEventListener('pagehide', () => linkPrefetch.stop(), { once: true });
   }
 
+  // Clerk sign-in (server pages): the SDK comes from the instance's own frontend
+  // origin, which the CSP allows only when sign-in is configured.
+  const clerkRoot = document.getElementById('clerkSignIn');
+  const clerkPk = (clerkRoot && clerkRoot.dataset.clerkPk) || document.body.dataset.clerkPk || '';
+  const clerkScript = (clerkRoot && clerkRoot.dataset.clerkScript) || document.body.dataset.clerkScript || '';
+  if (clerkPk && clerkScript) {
+    const loadClerk = () => {
+      if (window.Clerk) return window.Clerk.load({ publishableKey: clerkPk }).then(() => window.Clerk);
+      return new Promise((resolve, reject) => {
+        const sc = document.createElement('script');
+        sc.src = clerkScript;
+        sc.async = true;
+        sc.onload = () => window.Clerk
+          ? window.Clerk.load({ publishableKey: clerkPk }).then(() => resolve(window.Clerk))
+          : reject(new Error('clerk missing'));
+        sc.onerror = () => reject(new Error('clerk load failed'));
+        document.head.append(sc);
+      });
+    };
+    loadClerk().then((clerk) => {
+      if (clerkRoot) {
+        if (clerk.user) { location.href = '/profiles'; return; }
+        clerk.mountSignIn(clerkRoot);
+      }
+      const out = document.getElementById('signOutBtn');
+      if (out) out.addEventListener('click', () => clerk.signOut().then(() => { location.href = '/signin'; }));
+    }).catch(() => flash('Sign-in could not load. Try again in a moment.'));
+  }
+
+  // Profile picker: the choice lives in localStorage and rides along as X-Profile-Id.
+  const profileGrid = document.getElementById('profileGrid');
+  if (profileGrid) {
+    profileGrid.addEventListener('click', (ev) => {
+      const card = ev.target.closest('[data-profile-id]');
+      if (!card) return;
+      localStorage.setItem('toklibProfile', card.dataset.profileId);
+      location.href = '/';
+    });
+    const newForm = document.getElementById('newProfileForm');
+    if (newForm) newForm.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const name = document.getElementById('newProfileName').value.trim();
+      if (!name) return;
+      fetch('/api/profiles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+        .then((res) => { if (res.ok) location.reload(); else flash('Could not add the profile.'); })
+        .catch(() => flash('Could not add the profile.'));
+    });
+  }
+
+  // Every same-origin API call carries the picked profile.
+  const pickedProfile = localStorage.getItem('toklibProfile');
+  if (pickedProfile) {
+    const plainFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (url.startsWith('/') || url.startsWith(location.origin)) {
+        init = Object.assign({}, init);
+        const h = new Headers(init.headers || (typeof input !== 'string' ? input.headers : undefined));
+        h.set('X-Profile-Id', pickedProfile);
+        init.headers = h;
+      }
+      return plainFetch(input, init);
+    };
+  }
+
   const watchRootEl = document.getElementById('watchRoot');
   if (watchRootEl) initWatch(watchRootEl);
 })();

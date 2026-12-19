@@ -176,7 +176,7 @@ func getBody(t *testing.T, url string, hdr map[string]string) (*http.Response, [
 
 func assertCSP(t *testing.T, resp *http.Response) {
 	t.Helper()
-	if got := resp.Header.Get("Content-Security-Policy"); got != cspHeader {
+	if got := resp.Header.Get("Content-Security-Policy"); got != cspBase {
 		t.Fatalf("CSP mismatch: %q", got)
 	}
 	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {

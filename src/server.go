@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"strconv"
@@ -93,11 +94,31 @@ func NewServer(_ *Config, svc *Service, st *Store) (*Server, error) {
 
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", cspHeader)
+		if r.Method == http.MethodPost && crossSite(r) {
+			http.Error(w, "cross-site request refused", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Security-Policy", s.csp())
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		s.mux.ServeHTTP(w, r)
+		s.mux.ServeHTTP(w, withViewerCache(r))
 	})
+}
+
+// crossSite reports a state-changing request a browser sent from another origin.
+// Requests without Origin or Referer (curl, apps) are not browser cross-site posts.
+func crossSite(r *http.Request) bool {
+	for _, h := range []string{"Origin", "Referer"} {
+		v := r.Header.Get(h)
+		if v == "" {
+			continue
+		}
+		u, err := url.Parse(v)
+		if err != nil || !strings.EqualFold(u.Host, r.Host) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) routes() {
@@ -113,6 +134,11 @@ func (s *Server) routes() {
 	f("GET /drama/{id}", s.handleDramaPage)
 	f("GET /watch/{id}", s.handleWatchPage)
 	f("GET /mylist", s.handleMyListPage)
+	f("GET /signin", s.handleSignInPage)
+	f("GET /profiles", s.handleProfilesPage)
+	f("GET /api/config", s.handleAPIConfig)
+	f("GET /api/profiles", s.handleAPIProfilesList)
+	f("POST /api/profiles", s.handleAPIProfilesCreate)
 	f("GET /resolve", s.handleResolvePage)
 	f("GET /series/{id}", s.handleSeriesPage)
 	f("GET /api/prefetch/{id}", s.handleAPIPrefetch)
@@ -821,6 +847,11 @@ func (s *Server) dramaTitleFor(p Progress) string {
 }
 
 func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {
+	profile, ok := s.viewer(r).DataProfile()
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to save progress"})
+		return
+	}
 	var p Progress
 	if json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&p) != nil {
 		writeJSONError(w, ErrBadInput)
@@ -847,11 +878,6 @@ func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {
 	if p.Part < 0 || p.Part > 9999 {
 		p.Part = 0
 	}
-	profile, ok := s.viewer(r).DataProfile()
-	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to save progress"})
-		return
-	}
 	if err := s.st.ProgressPut(p, profile); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not save progress"})
 		return
@@ -860,6 +886,11 @@ func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePostBookmark(w http.ResponseWriter, r *http.Request) {
+	profile, ok := s.viewer(r).DataProfile()
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to use My List"})
+		return
+	}
 	var b Bookmark
 	if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&b) != nil {
 		writeJSONError(w, ErrBadInput)
@@ -897,11 +928,6 @@ func (s *Server) handlePostBookmark(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		writeJSONError(w, ErrBadInput)
-		return
-	}
-	profile, ok := s.viewer(r).DataProfile()
-	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to use My List"})
 		return
 	}
 	added, err := s.st.BookmarkToggle(b, profile)

@@ -438,3 +438,11 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* Sign-in and profile picker */
+.clerkbox { display: grid; place-items: center; min-height: 4rem; }
+.profilegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.9rem; margin: 1.2rem 0; }
+.profilecard { display: grid; justify-items: center; gap: 0.5rem; padding: 1rem 0.6rem; border: 1px solid var(--line, #2a2a33); border-radius: 14px; background: var(--card, #14141a); color: inherit; cursor: pointer; }
+.profilecard:hover, .profilecard:focus-visible { border-color: #fe2c55; }
+.profileavatar { display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: 12px; background: #fe2c55; color: #fff; font-size: 1.5rem; font-weight: 700; }
+.profilename { font-weight: 600; }

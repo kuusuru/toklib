@@ -16,7 +16,18 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const cspHeader = "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'"
+const cspBase = "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'"
+
+// csp adds the Clerk frontend origin (script, API, avatars, frames) only when sign-in is
+// configured. Everything else stays on 'self'.
+func (s *Server) csp() string {
+	api := clerkFrontendAPI()
+	if s.clerk == nil || api == "" {
+		return cspBase
+	}
+	origin := "https://" + api
+	return "default-src 'self'; media-src 'self' blob:; img-src 'self' data: " + origin + " https://img.clerk.com; style-src 'self' 'unsafe-inline'; script-src 'self' " + origin + "; connect-src 'self' " + origin + "; frame-src " + origin
+}
 
 const swVersionPlaceholder = "__SW_VERSION__"
 

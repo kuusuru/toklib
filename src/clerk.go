@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -47,7 +48,17 @@ type jwksDoc struct {
 const (
 	jwksTTL      = time.Hour
 	jwksMinRetry = 30 * time.Second
+	// clerkJSVersion pins the browser SDK served from the instance frontend API.
+	clerkJSVersion = "6.50.6"
 )
+
+// clerkScriptURL is the pinned browser SDK for the instance, or "" when not configured.
+func clerkScriptURL() string {
+	if api := clerkFrontendAPI(); api != "" {
+		return "https://" + api + "/npm/@clerk/clerk-js@" + clerkJSVersion + "/dist/clerk.browser.js"
+	}
+	return ""
+}
 
 type jwksCache struct {
 	mu      sync.Mutex
@@ -239,10 +250,35 @@ func (v Viewer) DataProfile() (int64, bool) {
 	return 0, false
 }
 
-// viewer verifies the Clerk session (cookie or Bearer) if one is present and resolves the
-// profile: the X-Profile-Id header only counts when that profile belongs to the user,
-// otherwise the user's first profile (created on first sign-in) is used.
+// viewerCache memoises the resolved viewer for one request: verification and the
+// profile lookup run once, not once per call site.
+type viewerCache struct {
+	v    Viewer
+	done bool
+}
+
+type viewerKey struct{}
+
+// withViewerCache seeds the per-request cache; Handler installs it on every request.
+func withViewerCache(r *http.Request) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), viewerKey{}, &viewerCache{}))
+}
+
 func (s *Server) viewer(r *http.Request) Viewer {
+	if c, ok := r.Context().Value(viewerKey{}).(*viewerCache); ok {
+		if c.done {
+			return c.v
+		}
+		c.v, c.done = s.resolveViewer(r), true
+		return c.v
+	}
+	return s.resolveViewer(r)
+}
+
+// resolveViewer verifies the Clerk session (cookie or Bearer) if one is present and
+// resolves the profile: the X-Profile-Id header only counts when that profile belongs to
+// the user, otherwise the user's first profile (created on first sign-in) is used.
+func (s *Server) resolveViewer(r *http.Request) Viewer {
 	tok := ""
 	if c, err := r.Cookie("__session"); err == nil {
 		tok = c.Value
