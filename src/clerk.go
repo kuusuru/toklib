@@ -207,13 +207,13 @@ func (c *jwksCache) verify(token string) (*clerkClaims, error) {
 		return nil, errClerkUnauthorized
 	}
 	now := time.Now().Unix()
-	if claims.Exp != 0 && now >= claims.Exp {
+	if claims.Exp == 0 || now >= claims.Exp {
 		return nil, errClerkUnauthorized
 	}
 	if claims.Nbf != 0 && now+60 < claims.Nbf {
 		return nil, errClerkUnauthorized
 	}
-	if c.issuer != "" && claims.Iss != "" && claims.Iss != c.issuer {
+	if c.issuer != "" && claims.Iss != c.issuer {
 		return nil, errClerkUnauthorized
 	}
 	return &claims, nil
@@ -229,6 +229,15 @@ type Viewer struct {
 }
 
 func (v Viewer) SignedIn() bool { return v.ClerkID != "" }
+
+// DataProfile is the profile a request may read or write. Anonymous requests have
+// none: profile 0 holds legacy rows and is never served to signed-out visitors.
+func (v Viewer) DataProfile() (int64, bool) {
+	if v.SignedIn() && v.ProfileID > 0 {
+		return v.ProfileID, true
+	}
+	return 0, false
+}
 
 // viewer verifies the Clerk session (cookie or Bearer) if one is present and resolves the
 // profile: the X-Profile-Id header only counts when that profile belongs to the user,

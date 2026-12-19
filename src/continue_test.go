@@ -12,7 +12,7 @@ import (
 // ordering is deterministic (ProgressPut would stamp every row with the same second).
 func seedProgress(t *testing.T, env *stage2TestEnv, p Progress, updatedAt int64) {
 	t.Helper()
-	if err := env.st.ProgressPut(p); err != nil {
+	if err := env.st.ProgressPut(p, env.profileID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.st.db.Exec(`UPDATE progress SET updated_at=? WHERE video_id=?`, updatedAt, p.VideoID); err != nil {
@@ -47,7 +47,7 @@ func continueByTitle(t *testing.T, env *stage2TestEnv) map[string]map[string]any
 // episode at ?t=duration. It prefers the newest unfinished row of the series, else the
 // next free episode from the local series cache, and drops a series with nothing left.
 func TestLibraryContinueSkipsFinishedEpisodes(t *testing.T) {
-	env := newStage2TestEnv(t, "active")
+	env := newSignedInStage2TestEnv(t, "active")
 
 	// Alpha: episode 1 finished more recently than episode 3 at 10 s. The card must be ep3.
 	alpha := "s_alpha000000000001"

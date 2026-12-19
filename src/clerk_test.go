@@ -91,6 +91,14 @@ func TestClerkJWTVerify(t *testing.T) {
 	if _, err := c.verify("not.a.jwt"); err == nil {
 		t.Fatal("garbage accepted")
 	}
+	noExp := signTestJWT(t, key, "k1", map[string]any{"sub": "user_abc", "iss": "https://clerk.test"})
+	if _, err := c.verify(noExp); err == nil {
+		t.Fatal("token without exp accepted")
+	}
+	noIss := signTestJWT(t, key, "k1", map[string]any{"sub": "user_abc", "exp": time.Now().Add(time.Hour).Unix()})
+	if _, err := c.verify(noIss); err == nil {
+		t.Fatal("token without iss accepted while the issuer is pinned")
+	}
 }
 
 // TestProfileScopedProgress: a signed-in user's saves are per profile; X-Profile-Id only

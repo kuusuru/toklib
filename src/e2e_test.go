@@ -210,6 +210,7 @@ func assertNoExternal(t *testing.T, label string, body []byte) {
 var reProtoRelURL = regexp.MustCompile(`(?i)//[a-z0-9-]+\.[a-z]{2,}`)
 
 func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
+	cookie := testClerkSetup(t, "user_test")
 	m, _ := newMockUp(t)
 	env := newTestEnv(t, m.base)
 
@@ -339,7 +340,13 @@ func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
 	}
 	// 5. progress + bookmark library
 	post := func(path, payload string) []byte {
-		resp, err := http.Post(env.app.URL+path, "application/json", strings.NewReader(payload))
+		req, err := http.NewRequest(http.MethodPost, env.app.URL+path, strings.NewReader(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(cookie)
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -351,7 +358,7 @@ func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
 	// Creator bookmarks stay in the admin backend; a drama bookmark is the user-visible one.
 	post("/api/bookmark", `{"kind":"creator","key":"drama_queen","label":"@drama_queen"}`)
 	post("/api/bookmark", `{"kind":"drama","key":"7715233405928641556","label":"Fake Drama"}`)
-	resp, body = getBody(t, env.app.URL+"/api/library", nil)
+	resp, body = getBody(t, env.app.URL+"/api/library", map[string]string{"Cookie": cookie.String()})
 	assertCSP(t, resp)
 	assertNoExternal(t, "library", body)
 	var lib struct {

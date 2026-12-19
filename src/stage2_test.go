@@ -116,6 +116,33 @@ type stage2TestEnv struct {
 	st       *Store
 	app      *httptest.Server
 	upstream *httptest.Server
+	// cookie and profileID are set by newSignedInStage2TestEnv: requests carry the
+	// session cookie and seeded rows go to that profile.
+	cookie    *http.Cookie
+	profileID int64
+}
+
+// newSignedInStage2TestEnv is the ordinary env plus a signed-in viewer, so tests that
+// need personal data (progress, library, mylist) exercise the real auth path.
+func newSignedInStage2TestEnv(t *testing.T, initialState string) *stage2TestEnv {
+	t.Helper()
+	cookie := testClerkSetup(t, "user_test")
+	env := newStage2TestEnv(t, initialState)
+	env.cookie = cookie
+	env.profileID = testProfile(t, env.st, "user_test")
+	return env
+}
+
+// req builds a request with the env's session cookie when one is set.
+func (e *stage2TestEnv) req(method, path string, body io.Reader) *http.Request {
+	r, err := http.NewRequest(method, path, body)
+	if err != nil {
+		panic(err)
+	}
+	if e.cookie != nil {
+		r.AddCookie(e.cookie)
+	}
+	return r
 }
 
 func newStage2TestEnv(t *testing.T, initialState string) *stage2TestEnv {
@@ -190,7 +217,7 @@ func newStage2TestEnvWorkerTweak(t *testing.T, initialState, workerScript string
 
 func (e *stage2TestEnv) get(t *testing.T, path string) (int, string) {
 	t.Helper()
-	resp, err := http.Get(e.app.URL + path)
+	resp, err := http.DefaultClient.Do(e.req(http.MethodGet, e.app.URL+path, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +229,9 @@ func (e *stage2TestEnv) get(t *testing.T, path string) (int, string) {
 func (e *stage2TestEnv) postJSON(t *testing.T, path string, body any) map[string]any {
 	t.Helper()
 	b, _ := json.Marshal(body)
-	resp, err := http.Post(e.app.URL+path, "application/json", bytes.NewReader(b))
+	req := e.req(http.MethodPost, e.app.URL+path, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,7 +553,7 @@ func TestStage2WatchSheetOmitsMoreDramasWhenEmpty(t *testing.T) {
 }
 
 func TestStage2MyListProgressAndBookmark(t *testing.T) {
-	env := newStage2TestEnv(t, "active")
+	env := newSignedInStage2TestEnv(t, "active")
 	_, html := env.get(t, "/drama/7715233405928641556")
 	_ = html
 	res := env.postJSON(t, "/api/bookmark", map[string]any{"kind": "drama", "key": "7715233405928641556", "label": "My GOD Only Says Yes", "subtitle": "116 EP"})
@@ -572,7 +601,7 @@ func TestStage2MyListProgressAndBookmark(t *testing.T) {
 
 func (e *stage2TestEnv) getJSON(t *testing.T, path string) map[string]any {
 	t.Helper()
-	resp, err := http.Get(e.app.URL + path)
+	resp, err := http.DefaultClient.Do(e.req(http.MethodGet, e.app.URL+path, nil))
 	if err != nil {
 		t.Fatal(err)
 	}

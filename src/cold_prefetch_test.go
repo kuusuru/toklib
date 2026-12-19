@@ -195,7 +195,9 @@ func TestDramaColdPrefetchSkipsExisting(t *testing.T) {
 // TestBookmarkDramaPreWarmsColdTier proves watch-later: saving a drama, without watching
 // anything, enqueues the whole drama through the same enqueue-on-start path.
 func TestBookmarkDramaPreWarmsColdTier(t *testing.T) {
+	cookie := testClerkSetup(t, "user_test")
 	env, _ := coldTestEnv(t, nil)
+	env.cookie = cookie
 	if env.svc.coldPre == nil {
 		t.Fatal("cold prefetcher not wired despite an enabled cold tier")
 	}
@@ -255,7 +257,9 @@ func TestDramaColdPrefetchReportsDrops(t *testing.T) {
 	for {
 		st := p.Stats()
 		if st.Dropped > 0 {
-			if st.Enqueued != 2 {
+			// The bound is queue capacity plus the one worker; the exact count at the
+			// first snapshot with drops depends on worker timing, so only the bound is asserted.
+			if st.Enqueued > 2 {
 				t.Fatalf("queue bound not respected: %+v", st)
 			}
 			break

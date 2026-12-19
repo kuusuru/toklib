@@ -237,7 +237,7 @@ func episodeViews(ds *DramaSeries, current int) []EpisodeView {
 // episode list can draw a thin progress line per episode. Best effort: no progress rows
 // simply means no lines.
 func (s *Server) applyEpisodeProgress(eps []EpisodeView, seriesID string, profile int64) {
-	if len(eps) == 0 {
+	if len(eps) == 0 || profile <= 0 {
 		return
 	}
 	byID := make(map[string]int, len(eps))
@@ -284,6 +284,9 @@ func friendlyDramaError(err error) string {
 }
 
 func (s *Server) dramaSaved(id string, profile int64) bool {
+	if profile <= 0 {
+		return false
+	}
 	marks, err := s.st.BookmarkList(profile)
 	if err != nil {
 		return false
@@ -428,7 +431,11 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 			epNumbers[p.Video.ID] = p.Number
 		}
 	}
-	if list, perr := s.st.ProgressList(60, s.viewer(r).ProfileID); perr == nil {
+	if profile, ok := s.viewer(r).DataProfile(); ok {
+		list, perr := s.st.ProgressList(60, profile)
+		if perr != nil {
+			list = nil
+		}
 		for i := range list {
 			p := list[i]
 			num, isEp := epNumbers[p.VideoID]
@@ -533,8 +540,10 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 	// Resume: a direct /watch/{id} open with no ?t= picks up the saved position for this
 	// episode, so closing the app and coming back does not restart the episode.
 	if v.StartMs == 0 {
-		if p, ok, perr := s.st.ProgressGet(id, s.viewer(r).ProfileID); perr == nil && ok {
-			v.StartMs = resumePositionMs(p, video.Duration)
+		if profile, signedIn := s.viewer(r).DataProfile(); signedIn {
+			if p, ok, perr := s.st.ProgressGet(id, profile); perr == nil && ok {
+				v.StartMs = resumePositionMs(p, video.Duration)
+			}
 		}
 	}
 	if video.DramaID != "" {
@@ -674,7 +683,11 @@ func resumePositionMs(p Progress, durationSec int) int64 {
 func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {
 	v := MyListView{Title: "My List"}
 	ctx := r.Context()
-	marks, err := s.st.BookmarkList(s.viewer(r).ProfileID)
+	var marks []Bookmark
+	var err error
+	if profile, ok := s.viewer(r).DataProfile(); ok {
+		marks, err = s.st.BookmarkList(profile)
+	}
 	if err != nil {
 		log.Printf("mylist bookmarks: %v", err)
 	}
@@ -697,7 +710,11 @@ func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if progs, perr := s.st.ProgressList(12, s.viewer(r).ProfileID); perr == nil {
+	if profile, ok := s.viewer(r).DataProfile(); ok {
+		progs, perr := s.st.ProgressList(12, profile)
+		if perr != nil {
+			progs = nil
+		}
 		for _, p := range progs {
 			if _, ok := CanonicalVideoID(p.VideoID); !ok {
 				continue

@@ -693,9 +693,14 @@ func (s *Server) handleAPIEpisodes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAPILibrary(w http.ResponseWriter, r *http.Request) {
-	pv := s.viewer(r)
-	prog, err := s.st.ProgressList(20, pv.ProfileID)
-	marks, merr := s.st.BookmarkList(pv.ProfileID)
+	profile, ok := s.viewer(r).DataProfile()
+	if !ok {
+		// Signed-out visitors get nothing: no legacy profile 0 rows.
+		writeJSON(w, http.StatusOK, map[string]any{"continue": []any{}, "bookmarks": []any{}})
+		return
+	}
+	prog, err := s.st.ProgressList(20, profile)
+	marks, merr := s.st.BookmarkList(profile)
 	if err != nil || merr != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "library unavailable"})
 		return
@@ -842,8 +847,12 @@ func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {
 	if p.Part < 0 || p.Part > 9999 {
 		p.Part = 0
 	}
-	pv := s.viewer(r)
-	if err := s.st.ProgressPut(p, pv.ProfileID); err != nil {
+	profile, ok := s.viewer(r).DataProfile()
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to save progress"})
+		return
+	}
+	if err := s.st.ProgressPut(p, profile); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not save progress"})
 		return
 	}
@@ -890,7 +899,12 @@ func (s *Server) handlePostBookmark(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, ErrBadInput)
 		return
 	}
-	added, err := s.st.BookmarkToggle(b, s.viewer(r).ProfileID)
+	profile, ok := s.viewer(r).DataProfile()
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to use My List"})
+		return
+	}
+	added, err := s.st.BookmarkToggle(b, profile)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not update bookmark"})
 		return

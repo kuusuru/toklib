@@ -66,7 +66,7 @@ func TestProgressGetRoundTrip(t *testing.T) {
 // TestWatchPageResumesPageLevel proves the whole round trip on the real page: a saved
 // position comes back as data-start-ms, and a near-finished one does not.
 func TestWatchPageResumesPageLevel(t *testing.T) {
-	env := newStage2TestEnv(t, "active")
+	env := newSignedInStage2TestEnv(t, "active")
 	id := fakeEpisodeID(1)
 	if status, _ := env.get(t, "/watch/"+id); status != 200 {
 		t.Fatalf("watch page status=%d", status)
@@ -107,12 +107,13 @@ func TestEpisodeProgressLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if err := st.ProgressPut(Progress{VideoID: "111", PositionMs: 30_000, DurationMs: 120_000}); err != nil {
+	profile := testProfile(t, st, "user_test")
+	if err := st.ProgressPut(Progress{VideoID: "111", PositionMs: 30_000, DurationMs: 120_000}, profile); err != nil {
 		t.Fatal(err)
 	}
 	s := &Server{st: st}
 	eps := []EpisodeView{{ID: "111"}, {ID: "222"}}
-	s.applyEpisodeProgress(eps, "", 0)
+	s.applyEpisodeProgress(eps, "", profile)
 	if eps[0].WatchedPct != 25 || eps[0].PositionMs != 30_000 {
 		t.Fatalf("episode 1 line: %+v", eps[0])
 	}
@@ -142,15 +143,17 @@ func TestLibraryContinueCarriesDramaTitle(t *testing.T) {
 	if err := st.CachePut("series:s_0123456789", DramaSeries{ID: "s_0123456789", Title: "The Heiress He Divorced"}, 7*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ProgressPut(Progress{VideoID: "111", Handle: "kelliezhe005", SeriesID: "s_0123456789", Part: 80, PositionMs: 5000}); err != nil {
+	s, cookie, profile := signedInServer(t, st)
+	if err := st.ProgressPut(Progress{VideoID: "111", Handle: "kelliezhe005", SeriesID: "s_0123456789", Part: 80, PositionMs: 5000}, profile); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ProgressPut(Progress{VideoID: "222", Handle: "someone", SeriesID: "s_uncached", Part: 2, PositionMs: 5000}); err != nil {
+	if err := st.ProgressPut(Progress{VideoID: "222", Handle: "someone", SeriesID: "s_uncached", Part: 2, PositionMs: 5000}, profile); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{st: st}
 	rec := httptest.NewRecorder()
-	s.handleAPILibrary(rec, httptest.NewRequest("GET", "/api/library", nil))
+	req := httptest.NewRequest("GET", "/api/library", nil)
+	req.AddCookie(cookie)
+	s.handleAPILibrary(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("status %d", rec.Code)
 	}
@@ -188,6 +191,7 @@ func TestLibraryContinueOneCardPerSeries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	s, cookie, profile := signedInServer(t, st)
 	puts := []Progress{
 		{VideoID: "111", SeriesID: "s_aaa", Part: 80, PositionMs: 1000},
 		{VideoID: "222", SeriesID: "s_aaa", Part: 81, PositionMs: 2000},
@@ -195,7 +199,7 @@ func TestLibraryContinueOneCardPerSeries(t *testing.T) {
 		{VideoID: "444", SeriesID: "s_ccc", Part: 2, PositionMs: 4000},
 	}
 	for _, p := range puts {
-		if err := st.ProgressPut(p); err != nil {
+		if err := st.ProgressPut(p, profile); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -206,9 +210,10 @@ func TestLibraryContinueOneCardPerSeries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := &Server{st: st}
 	rec := httptest.NewRecorder()
-	s.handleAPILibrary(rec, httptest.NewRequest("GET", "/api/library", nil))
+	req := httptest.NewRequest("GET", "/api/library", nil)
+	req.AddCookie(cookie)
+	s.handleAPILibrary(rec, req)
 	var body struct {
 		Continue []ContinueItem `json:"continue"`
 	}
