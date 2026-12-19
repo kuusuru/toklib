@@ -606,30 +606,100 @@ func (s *Server) handleAPILibrary(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "library unavailable"})
 		return
 	}
-	// One Continue card per series: episodes of the same drama collapse to the most recent
-	// save, and re-listings under another id collapse by their normalised title.
-	cont := make([]ContinueItem, 0, len(prog))
-	seen := make(map[string]bool, len(prog))
+	// One Continue card per series, never on a finished episode: the card points at the
+	// newest unfinished save, else at the next free episode of the same series when the
+	// local series cache knows it. A drama with nothing left to watch leaves the shelf.
+	firstByKey := make(map[string]Progress, len(prog))
+	unfinishedByKey := make(map[string]Progress, len(prog))
+	order := make([]string, 0, len(prog))
 	for _, p := range prog {
-		title := s.dramaTitleFor(p)
-		key := ""
-		if k := canonicalTitleKey(title); k != "" {
-			key = "t:" + k
-		} else if p.SeriesID != "" {
-			key = "s:" + p.SeriesID
-		} else {
-			key = "v:" + p.VideoID
+		key := continueKey(p, s.dramaTitleFor(p))
+		if _, ok := firstByKey[key]; !ok {
+			firstByKey[key] = p
+			order = append(order, key)
 		}
-		if seen[key] {
-			continue
+		if _, ok := unfinishedByKey[key]; !ok && !progressFinished(p) {
+			unfinishedByKey[key] = p
 		}
-		seen[key] = true
-		cont = append(cont, ContinueItem{Progress: p, Title: title})
+	}
+	cont := make([]ContinueItem, 0, len(order))
+	for _, key := range order {
+		p := firstByKey[key]
+		if progressFinished(p) {
+			if u, ok := unfinishedByKey[key]; ok {
+				p = u
+			} else if np, ok := s.nextEpisodeProgress(p); ok {
+				p = np
+			} else {
+				continue
+			}
+		}
+		cont = append(cont, ContinueItem{Progress: p, Title: s.dramaTitleFor(p)})
 	}
 	if marks == nil {
 		marks = []Bookmark{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"continue": cont, "bookmarks": marks})
+}
+
+// continueKey groups Continue cards: normalised drama title first, then series id, then
+// the video itself.
+func continueKey(p Progress, title string) string {
+	if k := canonicalTitleKey(title); k != "" {
+		return "t:" + k
+	}
+	if p.SeriesID != "" {
+		return "s:" + p.SeriesID
+	}
+	return "v:" + p.VideoID
+}
+
+// progressFinished mirrors resumePositionMs: a row at (or within 2 s / 5% of) its
+// duration is finished, so it must never anchor a Continue card.
+func progressFinished(p Progress) bool {
+	if p.DurationMs <= 0 {
+		return false
+	}
+	return p.PositionMs >= p.DurationMs-2000 || p.PositionMs > p.DurationMs*95/100
+}
+
+// nextEpisodeProgress finds the first free, playable episode after p in the cached
+// series, so a finished episode hands the Continue card to the next one.
+func (s *Server) nextEpisodeProgress(p Progress) (Progress, bool) {
+	if p.SeriesID == "" || p.Part <= 0 {
+		return Progress{}, false
+	}
+	var ds DramaSeries
+	if _, _, ok, err := s.st.CacheGet("series:"+p.SeriesID, &ds); err != nil || !ok {
+		return Progress{}, false
+	}
+	var next *Part
+	for i := range ds.Parts {
+		part := &ds.Parts[i]
+		if part.Number <= p.Part || part.Video.Paid || !part.Video.HasPlay || part.Video.ID == "" {
+			continue
+		}
+		if next == nil || part.Number < next.Number {
+			next = part
+		}
+	}
+	if next == nil {
+		return Progress{}, false
+	}
+	h := next.Video.Creator.Handle
+	if h == "" {
+		h = ds.Handle
+	}
+	return Progress{
+		VideoID:    next.Video.ID,
+		Handle:     h,
+		Caption:    next.Video.Caption,
+		Cover:      LocalCoverRoute(next.Video.ID),
+		SeriesID:   p.SeriesID,
+		Part:       next.Number,
+		DurationMs: int64(next.Video.Duration) * 1000,
+		UpdatedAt:  p.UpdatedAt,
+	}, true
 }
 
 // dramaTitleFor names a resumed episode by its drama title, from the cached series only so

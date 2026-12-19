@@ -306,6 +306,9 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .watchstage { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; background: #000; }
 .watchvideo { width: 100%; height: 100%; object-fit: contain; background: #000; transition: opacity .18s ease; }
 .watchvideo.fading { opacity: 0; }
+/* Dual-video standby: both elements keep their decoded frames, visibility is a class. */
+.watchvideo.standby { position: absolute; inset: 0; z-index: 1; opacity: 0; pointer-events: none; transition: opacity 140ms linear; }
+.watchvideo.active { z-index: 2; opacity: 1; transition: opacity 140ms linear; }
 .playcircle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 12; width: 3.7rem; height: 3.7rem; border-radius: 50%; border: 0; background: rgba(0,0,0,.5); color: #fff; font-size: 1.25rem; display: grid; place-items: center; cursor: pointer; backdrop-filter: blur(8px); box-shadow: 0 4px 20px rgba(0,0,0,.4); padding-left: .1rem; transition: opacity .15s ease; }
 .watchstage.playing .playcircle { opacity: 0; pointer-events: none; }
 .playcircle svg { width: 1.3rem; height: 1.3rem; display: block; }
@@ -366,6 +369,7 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .watchtime { display: flex; justify-content: space-between; align-items: center; color: #e8dce0; font-size: .74rem; font-variant-numeric: tabular-nums; }
 .watchctlrow { display: flex; align-items: center; gap: .45rem; margin-top: .1rem; }
 .wctl { appearance: none; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; color: #fff; text-decoration: none; padding: .34rem .72rem; font-size: .74rem; font-weight: 650; cursor: pointer; }
+.wctl.on { background: #fe2c55; border-color: #fe2c55; }
 /* The hide/fullscreen button carries only an SVG glyph; without an explicit size the
    icon collapses on WebKit/Safari (Mikaeel's phone, 18 Dec) while other engines size it
    by their own defaults, so the pill renders empty there. Pin it like every other icon. */

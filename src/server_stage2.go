@@ -544,6 +544,11 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 	v.Video = *video
 	v.Handle = video.Creator.Handle
 	v.StartMs = parseStartMs(r)
+	if v.StartMs > 0 {
+		// A ?t= goes through the same rule as a saved position: a stale link at (or
+		// near) the end must not seek to the last quarter second and auto-advance.
+		v.StartMs = resumePositionMs(Progress{PositionMs: v.StartMs}, video.Duration)
+	}
 	v.DurationLabel = formatDuration(video.Duration)
 	v.Title = "Watch"
 	if video.Paid {

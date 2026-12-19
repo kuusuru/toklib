@@ -31,8 +31,10 @@ func TestWatchUnavailableWiringAndServedSource(t *testing.T) {
 		`// WATCH_UNAVAIL_BEGIN`, `// WATCH_UNAVAIL_END`,
 		`function createWatchUnavailable(opts)`,
 		`panel.className = 'unavailpanel'`,
-		`video.addEventListener('playing', () => watchUnavailable.hide())`,
-		`video.addEventListener('error', () => { setPlayIcon(false); watchUnavailable.show(); })`,
+		`function onPlayingActive() { watchUnavailable.hide(); }`,
+		`function onMediaError() { setPlayIcon(false); watchUnavailable.show(); }`,
+		`['playing', onPlayingActive],`,
+		`['error', onMediaError],`,
 	} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("served app.js missing %q", want)

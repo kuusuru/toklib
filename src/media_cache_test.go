@@ -221,6 +221,73 @@ func TestMediaCacheRangeSeekingFromCommittedFile(t *testing.T) {
 	}
 }
 
+// TestMediaCacheOpenRangeStreamsFromGrowingFill is the cold-start fix: a browser asks for
+// the whole episode as bytes=0-, and the answer must start streaming from the growing fill
+// instead of waiting until every byte is written. The /slow/ upstream needs ~512 ms for the
+// file, so first bytes in well under that prove the request is not waiting for the end.
+func TestMediaCacheOpenRangeStreamsFromGrowingFill(t *testing.T) {
+	env := newMediaCacheEnv(t, 1<<20, true)
+	id := "7800000000000000031"
+	env.addMedia(id, "slow")
+	t0 := time.Now()
+	req, err := http.NewRequest(http.MethodGet, env.app.URL+"/s/v/"+id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Range", "bytes=0-")
+	resp, err := (&http.Client{}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("open range status=%d, want 200", resp.StatusCode)
+	}
+	if resp.ContentLength != int64(len(env.content)) {
+		t.Fatalf("open range Content-Length=%d, want %d", resp.ContentLength, len(env.content))
+	}
+	if got := resp.Header.Get("Accept-Ranges"); got != "bytes" {
+		t.Fatalf("open range Accept-Ranges=%q", got)
+	}
+	first := make([]byte, 4096)
+	if _, err := io.ReadFull(resp.Body, first); err != nil {
+		t.Fatal(err)
+	}
+	if ms := time.Since(t0).Milliseconds(); ms >= 250 {
+		t.Fatalf("first 4096 bytes took %d ms; open range still waits for the whole fill (~512 ms)", ms)
+	}
+	rest, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(append(first, rest...), env.content) {
+		t.Fatal("streamed open-range body differs from the source")
+	}
+}
+
+// TestMediaCacheOpenRangeFromOffset: bytes=X- answers 206 with the right Content-Range and
+// streams the tail byte-identically.
+func TestMediaCacheOpenRangeFromOffset(t *testing.T) {
+	env := newMediaCacheEnv(t, 1<<20, true)
+	id := "7800000000000000032"
+	env.addMedia(id, "media")
+	const start = 65536
+	total := int64(len(env.content))
+	resp, body := env.do(http.MethodGet, id, map[string]string{"Range": fmt.Sprintf("bytes=%d-", start)})
+	if resp.StatusCode != http.StatusPartialContent {
+		t.Fatalf("status=%d, want 206", resp.StatusCode)
+	}
+	if got, want := resp.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-%d/%d", start, total-1, total); got != want {
+		t.Fatalf("Content-Range=%q, want %q", got, want)
+	}
+	if got, want := resp.Header.Get("Content-Length"), strconv.FormatInt(total-start, 10); got != want {
+		t.Fatalf("Content-Length=%q, want %q", got, want)
+	}
+	if !bytes.Equal(body, env.content[start:]) {
+		t.Fatal("open range from offset is not byte-identical")
+	}
+}
+
 func TestMediaCacheSingleFlightServesGrowingFile(t *testing.T) {
 	env := newMediaCacheEnv(t, 1<<20, true)
 	id := "7800000000000000002"

@@ -33,7 +33,7 @@ func TestWatchPreloadAndLinkPrefetchWiring(t *testing.T) {
 		"fetchMedia('/s/v/' + nextId, { headers: { Range: 'bytes=0-1' }, priority: 'low'",
 		"fetchPage(nextHref, { priority: 'low'",
 		"watchPreload.abort('pagehide')",
-		"video.currentTime / video.duration",
+		"watchPreload.maybeStart(video.currentTime / dur)",
 		"window.__toklibWatchPerf",
 		// Link prefetch
 		"// LINK_PREFETCH_BEGIN", "function createLinkPrefetch(opts)",

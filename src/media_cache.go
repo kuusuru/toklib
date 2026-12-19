@@ -567,6 +567,11 @@ func (c *MediaCache) serveFill(w http.ResponseWriter, r *http.Request, f *mediaF
 		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
 		return true
 	}
+	// Open-ended ranges reach EOF by definition: stream them from the growing fill.
+	// Bounded and suffix ranges stay on the waitFor(end+1) path below.
+	if br.Open {
+		return c.serveOpenRange(w, r, f, start, total)
+	}
 	var fr *fillReader
 	if !isHead {
 		fr = newFillReader(ctx, c.store, f, start, end)
@@ -582,6 +587,43 @@ func (c *MediaCache) serveFill(w http.ResponseWriter, r *http.Request, f *mediaF
 	h.Set("Content-Length", strconv.FormatInt(end-start+1, 10))
 	h.Set("Cache-Control", videoCacheControl(http.StatusPartialContent))
 	w.WriteHeader(http.StatusPartialContent)
+	if isHead {
+		return true
+	}
+	_, _ = io.Copy(w, fr)
+	return true
+}
+
+// serveOpenRange streams an open-ended range (bytes=0- or bytes=X-) from the growing fill
+// instead of waiting for the last byte. Browsers ask for a whole episode this way, so the
+// old waitFor(end+1) path sent no headers until the entire file had downloaded. A range
+// from 0 answers 200 with the full length (a legal answer to a range request), a range
+// from X answers 206 with the matching Content-Range. Only the first requested byte is
+// waited for; the rest streams as the fill writes it.
+func (c *MediaCache) serveOpenRange(w http.ResponseWriter, r *http.Request, f *mediaFill, start, total int64) bool {
+	ctx := r.Context()
+	isHead := r.Method == http.MethodHead
+	var fr *fillReader
+	if !isHead {
+		fr = newFillReader(ctx, c.store, f, start, -1)
+		defer fr.Close()
+		if err := f.waitFor(ctx, start+1); err != nil {
+			return false
+		}
+	}
+	h := w.Header()
+	h.Set("Content-Type", mediaContentType(f.content()))
+	h.Set("Accept-Ranges", "bytes")
+	if start == 0 {
+		h.Set("Content-Length", strconv.FormatInt(total, 10))
+		h.Set("Cache-Control", videoCacheControl(http.StatusOK))
+		w.WriteHeader(http.StatusOK)
+	} else {
+		h.Set("Content-Range", "bytes "+strconv.FormatInt(start, 10)+"-"+strconv.FormatInt(total-1, 10)+"/"+strconv.FormatInt(total, 10))
+		h.Set("Content-Length", strconv.FormatInt(total-start, 10))
+		h.Set("Cache-Control", videoCacheControl(http.StatusPartialContent))
+		w.WriteHeader(http.StatusPartialContent)
+	}
 	if isHead {
 		return true
 	}

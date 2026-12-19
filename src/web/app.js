@@ -1230,6 +1230,8 @@
     const nav = opts.nav || ((href) => { location.href = href; });
     const now = opts.now || (() => Date.now());
     const schedule = opts.schedule || ((fn, ms) => setTimeout(fn, ms));
+    // A prepared standby advances immediately; the page-navigation path keeps 250 ms.
+    const delayMs = opts.delayMs == null ? 250 : Math.max(0, Number(opts.delayMs) || 0);
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     let playing = false, lastPauseAt = -Infinity, lastSeekedAt = -Infinity, autoAdvanced = false, tip = null, timer = 0;
     video.addEventListener('play', () => { playing = true; });
@@ -1290,7 +1292,7 @@
       if (natural && href && href.indexOf('/watch/') === 0) {
         autoAdvanced = true;
         try { store && store.setItem(KEY, String(getEpisode() + 1)); } catch (e) {}
-        schedule(() => nav(href), 250);
+        schedule(() => nav(href), delayMs);
         return true;
       }
       return false;
@@ -1317,7 +1319,9 @@
     const SPINNER_MS = 300;
     const FADE_MS = 180;
     const root = opts.root;
-    const video = opts.video;
+    // The active <video> can change when continuous playback hands over to its
+    // prepared buffer, so every touch goes through getVideo, never a captured element.
+    const getVideo = opts.getVideo || (() => opts.video);
     const stage = opts.stage;
     const fetchPage = opts.fetchPage || ((u, i) => fetch(u, i));
     const parse = opts.parse || ((html) => new DOMParser().parseFromString(html, 'text/html'));
@@ -1341,11 +1345,13 @@
       }
     }
 
-    function apply(freshRoot, doc) {
-      const wasPlaying = !video.paused && !video.ended;
+    function apply(freshRoot, doc, o) {
+      o = o || {};
+      const video = getVideo();
+      const wasPlaying = !!(video && !video.paused && !video.ended);
       mirrorAttrs(root, freshRoot, ['data-id', 'data-drama', 'data-series', 'data-episode', 'data-total', 'data-prev-href', 'data-start-ms', 'data-duration', 'data-caption', 'data-handle']);
       const freshVideo = freshRoot.querySelector('video');
-      if (freshVideo) mirrorAttrs(video, freshVideo, ['src', 'poster']);
+      if (freshVideo && !o.skipVideoSrc) mirrorAttrs(video, freshVideo, o.skipPoster ? ['src'] : ['src', 'poster']);
       const pairs = [
         [doc.querySelector('.watchtoptext strong'), root.querySelector('.watchtoptext strong')],
         [doc.querySelector('.watchtoptext small'), root.querySelector('.watchtoptext small')],
@@ -1366,6 +1372,7 @@
 
     function fade() {
       if (reducedMotion()) return false;
+      const video = getVideo();
       video.classList.add('fading');
       fadeTimer = schedule(() => { video.classList.remove('fading'); }, FADE_MS);
       return true;
@@ -1390,9 +1397,11 @@
             const doc = parse(html);
             const freshRoot = doc.getElementById('watchRoot');
             if (!freshRoot) throw new Error('swap: no watch root');
-            const wasPlaying = apply(freshRoot, doc);
+            const wasPlaying = apply(freshRoot, doc, { skipPoster: !!opt.autoplay });
             if (!opt.pop) push(target);
-            fade();
+            // A natural advance must not fade to black: the next frame is already
+            // decoded by the time this runs (dual-video path or a fast fill).
+            if (!opt.autoplay) fade();
             onSwap({ id: root.getAttribute('data-id'), episode: Number(root.getAttribute('data-episode')) || 0, wasPlaying: wasPlaying || !!opt.autoplay });
             return true;
           });
@@ -1411,13 +1420,300 @@
       });
     }
 
+    // prepare fetches and parses a watch page without touching the live DOM. The caller
+    // loads its local media URL into the standby element and later commits this page.
+    function prepare(href) {
+      const m = String(href || '').match(/^(?:https?:\/\/[^/]+)?(\/watch\/[0-9]{5,25})(?:[?#].*)?$/);
+      if (!m) return Promise.reject(new Error('prepare: bad href'));
+      const target = m[1];
+      return Promise.resolve(fetchPage(target, { credentials: 'same-origin' }))
+        .then((r) => { if (!r || !r.ok) throw new Error('prepare status'); return r.text(); })
+        .then((html) => {
+          const doc = parse(html);
+          const freshRoot = doc.getElementById('watchRoot');
+          if (!freshRoot) throw new Error('prepare: no watch root');
+          const freshVideo = freshRoot.querySelector('video');
+          return {
+            href: target,
+            doc: doc,
+            freshRoot: freshRoot,
+            src: freshVideo ? freshVideo.getAttribute('src') || '' : '',
+            poster: freshVideo ? freshVideo.getAttribute('poster') || '' : '',
+            drama: freshRoot.getAttribute('data-drama') || '',
+            id: freshRoot.getAttribute('data-id') || '',
+            episode: Number(freshRoot.getAttribute('data-episode')) || 0,
+            startMs: Number(freshRoot.getAttribute('data-start-ms')) || 0,
+            duration: Number(freshRoot.getAttribute('data-duration')) || 0,
+          };
+        });
+    }
+
+    // commit mirrors a prepared page into the live DOM and pushes its URL. It never
+    // writes the video src: in the dual-video path the standby already has it, and in
+    // the single path the caller sets it once.
+    function commit(prep, opt) {
+      opt = opt || {};
+      if (!prep) return false;
+      apply(prep.freshRoot, prep.doc, { skipVideoSrc: true });
+      if (!opt.pop) push(prep.href);
+      onSwap({ id: root.getAttribute('data-id'), episode: Number(root.getAttribute('data-episode')) || 0, wasPlaying: true, continuous: true });
+      return true;
+    }
+
     return {
       swap,
+      prepare,
+      commit,
       isBusy: () => busy,
       constants: { SPINNER_MS, FADE_MS },
     };
   }
   // WATCH_SWAP_END
+
+  // WATCH_CONTINUOUS_BEGIN
+  // Seamless episode-to-episode playback (member, 19 Dec via Soren; plan
+  // SEAMLESS-PLAYBACK-PLAN-2026-12-19.md). While the active episode plays, the next one
+  // is warmed into a standby <video>: the next watch page is parsed, its local media URL
+  // is written to the standby once (muted, preload auto) and the server fill is warmed.
+  // At the boundary the standby already has HAVE_FUTURE_DATA, so its first played frame
+  // flips the roles with a short opacity crossfade: no src reload, no poster, no black
+  // frame. One go() path serves natural end, manual jumps and Back. The natural-end seek
+  // guard stays in createWatchAutoAdvance. End of drama keeps the asking end card, and a
+  // standby that cannot play falls back to the single-element swap and the unavailable
+  // panel.
+  function createWatchContinuous(opts) {
+    const SETTINGS_KEY = 'toklib:continuous';
+    const START_AT = 0.10;       // warm at 10% progress...
+    const REMAINING_S = 15;      // ...or 15 s left, whichever comes first
+    const READY_STATE = 3;       // HAVE_FUTURE_DATA: a frame can be presented
+    const DEADLINE_MS = 12000;   // standby must be ready within this
+    const root = opts.root;
+    const getActive = opts.getActive;
+    const getStandby = opts.getStandby;
+    const preparePage = opts.preparePage;
+    const commitPage = opts.commitPage;
+    const fetchMedia = opts.fetchMedia || ((u, i) => fetch(u, i));
+    const getNextHref = opts.getNextHref || (() => '');
+    const getCurrentId = opts.getCurrentId || (() => '');
+    const saveStarted = opts.saveStarted || (() => {});
+    const bindVideo = opts.bindVideo || (() => {});
+    const unbindVideo = opts.unbindVideo || (() => {});
+    const onActive = opts.onActive || (() => {});
+    const onFlip = opts.onFlip || (() => {});
+    const onFallback = opts.onFallback || (() => {});
+    const onFail = opts.onFail || (() => {});
+    const activeMuted = opts.activeMuted || (() => true);
+    const storage = opts.storage !== undefined ? opts.storage : (typeof localStorage !== 'undefined' ? localStorage : null);
+    const schedule = opts.schedule || ((fn, ms) => setTimeout(fn, ms));
+    const cancel = opts.cancel || ((id) => clearTimeout(id));
+    const now = opts.now || (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+    const connectionBlocked = opts.connectionBlocked || (() => {
+      try {
+        const c = typeof navigator !== 'undefined' ? navigator.connection : null;
+        return !!(c && (c.saveData || /(^|-)2g$/.test(String(c.effectiveType || ''))));
+      } catch (e) { return false; }
+    });
+    let enabled = readEnabled();
+    let phase = 'idle'; // idle | fetching | loading | ready | promoting | flipping | failed
+    let prep = null;    // { href, page, src }
+    let pending = null;  // { href, opt }: a go() waiting for readiness
+    let started = false; // the active episode has played at least once
+    let failedHref = '';
+    let deadline = 0;
+    let token = 0;
+    const record = {};
+
+    function readEnabled() {
+      try { const v = storage && storage.getItem(SETTINGS_KEY); return v === null || v === undefined ? true : v === '1'; } catch (e) { return true; }
+    }
+    function setEnabled(on) {
+      enabled = !!on;
+      try { storage && storage.setItem(SETTINGS_KEY, enabled ? '1' : '0'); } catch (e) {}
+      if (!enabled) abort('disabled');
+      return enabled;
+    }
+    function mark(k, v) { record[k] = v; }
+    function state() { return { phase, enabled, href: prep ? prep.href : '', ready: phase === 'ready', record: Object.assign({}, record) }; }
+    function clearDeadline() { if (deadline) { cancel(deadline); deadline = 0; } }
+    function release(el) {
+      if (!el) return;
+      try { el.pause(); } catch (e) {}
+      try { el.removeAttribute('src'); el.load(); } catch (e) {}
+    }
+    function abort(reason) {
+      token++;
+      clearDeadline();
+      if (prep || phase !== 'idle') {
+        release(getStandby());
+        mark('aborted', reason || true);
+      }
+      prep = null;
+      pending = null;
+      phase = 'idle';
+    }
+    function fail(reason) {
+      const p = prep;
+      const wait = pending;
+      token++;
+      clearDeadline();
+      release(getStandby());
+      mark('failed', reason || true);
+      failedHref = p ? p.href : '';
+      prep = null;
+      pending = null;
+      phase = 'failed';
+      onFail(reason, p && p.href);
+      if (wait) onFallback(wait.href, wait.opt);
+      return false;
+    }
+    function markReady(my, readyT0) {
+      if (my !== token || phase !== 'loading') return false;
+      clearDeadline();
+      phase = 'ready';
+      mark('ready_ms', now() - readyT0);
+      if (pending) promoteNow();
+      return true;
+    }
+    function start(href, opt) {
+      if (!enabled || !preparePage) return false;
+      if (phase !== 'idle' && phase !== 'failed') return false;
+      const m = String(href || '').match(/^\/watch\/([0-9]{5,25})(?:[?#].*)?$/);
+      if (!m || m[1] === String(getCurrentId() || '')) return false;
+      const target = '/watch/' + m[1];
+      const my = ++token;
+      phase = 'fetching';
+      prep = { href: target, page: null, src: '' };
+      mark('href', target);
+      const t0 = now();
+      Promise.resolve(preparePage(target)).then((page) => {
+        if (my !== token || !enabled) return false;
+        if (!page || !page.src) { fail('no_src'); return false; }
+        const b = getStandby();
+        if (!b) { fail('no_standby'); return false; }
+        prep.page = page;
+        prep.src = page.src;
+        const active = getActive();
+        b.muted = true; // hidden standby is always muted, so autoplay is allowed
+        b.playbackRate = (active && active.playbackRate) || 1;
+        b.removeAttribute('poster');
+        b.setAttribute('src', page.src); // the one and only src write for this episode
+        mark('src_set', true);
+        mark('page_ms', now() - t0);
+        try { b.load(); } catch (e) {}
+        phase = 'loading';
+        const readyT0 = now();
+        deadline = schedule(() => { if (my === token && phase === 'loading') fail('deadline'); }, DEADLINE_MS);
+        b.addEventListener('canplay', () => {
+          if (b.readyState >= READY_STATE) markReady(my, readyT0);
+        }, { once: true });
+        b.addEventListener('error', () => {
+          if (my === token && (phase === 'loading' || phase === 'ready' || phase === 'promoting')) fail('standby_error');
+        }, { once: true });
+        if (b.readyState >= READY_STATE) markReady(my, readyT0);
+        // Warm the server fill while the current episode plays: this resolves the
+        // episode metadata when the row is missing, fills the disk cache, and starts
+        // the drama's Telegram cold upload on the same server request.
+        try {
+          Promise.resolve(fetchMedia(page.src, { headers: { Range: 'bytes=0-1' }, priority: 'low', credentials: 'same-origin' }))
+            .then((res) => { mark('media_status', res && res.status); if (res && res.body && res.body.cancel) res.body.cancel().catch(() => {}); })
+            .catch((e) => mark('media_error', String((e && e.name) || e)));
+        } catch (e) { mark('media_error', String((e && e.name) || e)); }
+        return true;
+      }).catch((e) => { if (my === token) fail(String((e && e.name) || e)); });
+      return true;
+    }
+    function maybeWarm(progress, remaining) {
+      if (!enabled || phase !== 'idle') return false;
+      const active = getActive();
+      if (!started && !(active && active.currentTime > 1)) return false;
+      const p = Number(progress), rem = Number(remaining);
+      if (!((isFinite(p) && p >= START_AT) || (isFinite(rem) && rem > 0 && rem <= REMAINING_S))) return false;
+      if (connectionBlocked()) { mark('skipped', 'connection'); return false; }
+      const href = getNextHref();
+      if (!href) return false;
+      const m = String(href).match(/^\/watch\/([0-9]{5,25})(?:[?#].*)?$/);
+      if (!m) return false;
+      const target = '/watch/' + m[1];
+      if (target === failedHref) return false;
+      return start(target, { natural: true });
+    }
+    function promoteNow() {
+      if (phase !== 'ready' || !prep) return false;
+      const b = getStandby();
+      if (!b) { fail('no_standby'); return false; }
+      phase = 'promoting';
+      mark('promote', true);
+      try { b.currentTime = 0; } catch (e) {}
+      b.addEventListener('playing', () => { if (phase === 'promoting') flip(); }, { once: true });
+      let p = null;
+      try { p = b.play(); } catch (e) { fail('play_threw'); return false; }
+      if (p && p.catch) p.catch(() => { if (phase === 'promoting') fail('play_rejected'); });
+      return true;
+    }
+    function promote(href, opt) {
+      opt = opt || {};
+      if (!enabled) return false;
+      const m = String(href || '').match(/^\/watch\/([0-9]{5,25})(?:[?#].*)?$/);
+      if (!m) return false;
+      const target = '/watch/' + m[1];
+      if (target === '/watch/' + String(getCurrentId() || '')) return false;
+      if (!prep || prep.href !== target) {
+        // Not the warmed episode (Back, sheet jump, Prev): drop the warm and let the
+        // caller use the normal in-place swap.
+        if (phase !== 'idle' && phase !== 'failed') abort('navigated');
+        return false;
+      }
+      pending = { href: href, opt: opt };
+      if (phase === 'ready') { promoteNow(); return true; }
+      if (phase === 'fetching' || phase === 'loading') { mark('waiting', true); return true; }
+      return false;
+    }
+    function flip() {
+      if (phase !== 'promoting' || !prep) return false;
+      const old = getActive();
+      const next = getStandby();
+      const page = prep.page;
+      const wait = pending || {};
+      clearDeadline();
+      phase = 'flipping';
+      // The ending episode is silent before the standby is unmuted, so there is no
+      // double audio; its pause handler still sees it as the active element.
+      try { old.pause(); } catch (e) {}
+      onActive(next);
+      commitPage(page, { pop: !!(wait.opt && wait.opt.pop) });
+      bindVideo(next);
+      unbindVideo(old);
+      next.classList.add('active');
+      next.classList.remove('standby');
+      old.classList.remove('active');
+      old.classList.add('standby');
+      next.muted = activeMuted();
+      saveStarted(prep);
+      release(old);
+      mark('flipped', true);
+      prep = null;
+      pending = null;
+      failedHref = '';
+      started = true;
+      phase = 'idle';
+      onFlip();
+      return true;
+    }
+    function onPlaying() { started = true; }
+    function retry() {
+      if (!enabled) return false;
+      failedHref = '';
+      phase = 'idle';
+      const href = getNextHref();
+      if (!href) return false;
+      if (!start(href, { retry: true })) return false;
+      pending = { href: href, opt: {} };
+      return true;
+    }
+    function isPromoting() { return phase === 'promoting' || phase === 'flipping'; }
+    return { maybeWarm, onPlaying, promote, setEnabled, isEnabled: () => enabled, retry, abort, state, isPromoting, constants: { SETTINGS_KEY, START_AT, REMAINING_S, READY_STATE, DEADLINE_MS } };
+  }
+  // WATCH_CONTINUOUS_END
 
   // WATCH_UNAVAIL_BEGIN
   // Honest failure state for an episode whose media cannot be served: instead of a dead
@@ -1429,12 +1725,13 @@
     const video = opts.video;
     const getNextHref = opts.getNextHref || (() => '');
     const doc = opts.doc || document;
+    const onRetry = opts.onRetry || (() => { try { video.load(); } catch (e) {} });
     let panel = null;
     let retryEl = null;
     let nextEl = null;
     function retry() {
       hide();
-      try { video.load(); } catch (e) {}
+      onRetry();
     }
     function ensure() {
       if (panel) return panel;
@@ -1642,8 +1939,12 @@
   // LINK_PREFETCH_END
 
   function initWatch(root) {
-    const video = document.getElementById('watchVideo');
-    if (!video) return;
+    const videoA = document.getElementById('watchVideo');
+    if (!videoA) return;
+    const videoB = document.getElementById('watchVideoB');
+    // The active element changes when continuous playback promotes its standby.
+    let video = videoA;
+    const standbyEl = () => (video === videoA ? videoB : videoA);
     const stage = document.getElementById('watchStage');
     const playBtn = document.getElementById('watchPlayBtn');
     const playIcon = document.getElementById('watchPlayIcon');
@@ -1713,50 +2014,77 @@
       if (scrub && document.activeElement !== scrub && dur > 0) scrub.value = String(Math.round((video.currentTime / dur) * 1000));
     }
     setDuration(durationHint);
-    video.addEventListener('loadedmetadata', () => {
+    function onLoadedMeta() {
       setDuration(video.duration);
       if (startMs > 0 && !unlocked) {
-        try { video.currentTime = Math.min(startMs / 1000, Math.max(0, video.duration - 0.25)); } catch {}
+        try { video.currentTime = Math.min(startMs / 1000, Math.max(0, video.duration - 0.25)); } catch (e) {}
         unlocked = true;
       }
       updateTime();
-    });
-    video.addEventListener('timeupdate', () => {
+    }
+    function onTimeUpdate() {
       updateTime();
-      const now = Date.now();
-      if (now - saveTimer > 5000) { saveTimer = now; saveProgress(); }
-    });
-    video.addEventListener('play', () => { setPlayIcon(true); if (endCard) endCard.hidden = true; hidePauseFlash(); });
-    video.addEventListener('pause', () => {
+      const t = Date.now();
+      if (t - saveTimer > 5000) { saveTimer = t; saveProgress(); }
+      const dur = video.duration;
+      if (dur > 0 && isFinite(dur)) {
+        watchPreload.maybeStart(video.currentTime / dur);
+        watchContinuous.maybeWarm(video.currentTime / dur, dur - video.currentTime);
+      }
+    }
+    function onPlay() {
+      setPlayIcon(true);
+      if (endCard) endCard.hidden = true;
+      hidePauseFlash();
+      watchContinuous.onPlaying();
+    }
+    function onPause() {
       setPlayIcon(false);
       saveProgress();
       // Transient pause indicator: flash the pause glyph, then fade it out. Skip the
-      // flash on natural end (the end card / auto-advance owns that moment) and during
-      // an episode swap (the src change fires a spurious pause while busy).
+      // flash on natural end (the end card / auto-advance owns that moment), during
+      // an episode swap (the src change fires a spurious pause while busy) and during
+      // a continuous flip (the standby takes over).
       const dur = currentDur();
       const atEnd = video.ended || (dur > 0 && video.currentTime >= dur - 0.35);
-      if (!atEnd && !watchSwap.isBusy()) flashPause();
-    });
+      if (!atEnd && !watchSwap.isBusy() && !watchContinuous.isPromoting()) flashPause();
+    }
+    function onEnded() {
+      setPlayIcon(false);
+      saveProgress();
+      if (watchAutoAdv.handleEnded()) return;
+      if (endCard) endCard.hidden = false;
+    }
+    function onPlayingActive() { watchUnavailable.hide(); }
+    function onMediaError() { setPlayIcon(false); watchUnavailable.show(); }
+    function onRateChange() { if (video.playbackRate !== speeds[speedIdx]) applySpeed(); }
+    const videoHandlers = [
+      ['loadedmetadata', onLoadedMeta],
+      ['timeupdate', onTimeUpdate],
+      ['play', onPlay],
+      ['pause', onPause],
+      ['ended', onEnded],
+      ['playing', onPlayingActive],
+      ['error', onMediaError],
+      ['ratechange', onRateChange],
+    ];
+    function bindVideo(el) { if (el) for (const h of videoHandlers) el.addEventListener(h[0], h[1]); }
+    function unbindVideo(el) { if (el) for (const h of videoHandlers) el.removeEventListener(h[0], h[1]); }
     // Auto-advance to the next episode on natural playback end (Mikaeel 18 Dec, via
     // Tariq); see createWatchAutoAdvance for the seek guard and one-advance rule.
     const watchAutoAdv = createWatchAutoAdvance({
       root,
       video,
       episode,
+      delayMs: 0,
       getEpisode: () => episode,
-      nav: (href) => { watchSwap.swap(href, { autoplay: true }); },
+      nav: (href) => { go(href, { autoplay: true, natural: true }); },
       getNextHref: () => {
         const n = root.querySelector('a[data-act="next"][href]');
         return n ? n.getAttribute('href') : '';
       },
     });
     watchAutoAdv.pendingTip();
-    video.addEventListener('ended', () => {
-      setPlayIcon(false);
-      saveProgress();
-      if (watchAutoAdv.handleEnded()) return;
-      if (endCard) endCard.hidden = false;
-    });
     // A failed media request shows a persistent unavailable panel (with Retry and Next)
     // instead of a dead player; playing again hides it.
     const watchUnavailable = createWatchUnavailable({
@@ -1766,9 +2094,11 @@
         const n = root.querySelector('a[data-act="next"][href]');
         return n ? n.getAttribute('href') : '';
       },
+      onRetry: () => {
+        if (watchContinuous && watchContinuous.retry()) return;
+        try { video.load(); } catch (e) {}
+      },
     });
-    video.addEventListener('playing', () => watchUnavailable.hide());
-    video.addEventListener('error', () => { setPlayIcon(false); watchUnavailable.show(); });
     function togglePlay() {
       if (video.paused || video.ended) {
         if (video.ended) { video.currentTime = 0; if (endCard) endCard.hidden = true; }
@@ -1882,9 +2212,6 @@
       video.playbackRate = speeds[speedIdx];
       if (speedBtn) speedBtn.textContent = speeds[speedIdx] === 1 ? '1x' : speeds[speedIdx] + 'x';
     }
-    video.addEventListener('ratechange', () => {
-      if (video.playbackRate !== speeds[speedIdx]) applySpeed();
-    });
     if (speedBtn) speedBtn.addEventListener('click', () => {
       speedIdx = (speedIdx + 1) % speeds.length;
       applySpeed();
@@ -1924,6 +2251,7 @@
     const watchSwap = createWatchSwap({
       root,
       video,
+      getVideo: () => video,
       stage,
       getSpinner: () => spinEl,
       reducedMotion: () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
@@ -1934,22 +2262,39 @@
         caption = root.dataset.caption || '';
         handle = root.dataset.handle || '';
         series = root.dataset.series || '';
-        if (startMs > 0) unlocked = false;
+        if (startMs > 0 && !info.continuous) unlocked = false;
+        if (info.continuous) unlocked = true;
         setDuration(durationHint);
         updateTime();
         watchPreload.reset();
         watchAutoAdv.reset();
-        watchAutoAdv.pendingTip();
+        // The post-flip toast belongs to the old page-navigation path only.
+        if (!info.continuous) watchAutoAdv.pendingTip();
         if (epNote && sheet && !sheet.hidden) epNote.textContent = episode > 0 ? ('Episode ' + episode + ' · ' + sheet.querySelectorAll('#episodeList .epbtn').length + ' episodes') : '';
         applySpeed();
+        // Ride-along: the scrub preview follows the episode that is actually active.
+        pvReady = false;
+        pvVideo.src = video.currentSrc || video.src || '';
+        if (info.continuous) setPlayIcon(true);
         if (info.wasPlaying) {
           const p = video.play();
           if (p && p.catch) p.catch(() => { setPlayIcon(false); });
         }
       },
     });
+    // One path for every episode change: natural end, rail/sheet/end-card jumps and
+    // Back. The continuous engine takes over when the standby is ready; otherwise the
+    // existing single-element swap runs unchanged.
+    function go(href, opt) {
+      opt = opt || {};
+      const took = watchContinuous.promote(href, opt);
+      if (!took) watchSwap.swap(href, opt);
+      // No "Moved to episode N" pill on an in-place move.
+      try { sessionStorage.removeItem('toklib:autoadv'); } catch (e) {}
+      return took;
+    }
     window.addEventListener('popstate', () => {
-      watchSwap.swap(location.pathname + location.search, { pop: true });
+      go(location.pathname + location.search, { pop: true });
     });
     // Collapsible control rail (Mikaeel 18 Dec, via Soren): the chevron handle collapses
     // the rail off-screen (tap or iOS-style edge drag) and leaves an edge tab to bring it
@@ -1999,7 +2344,7 @@
       const t = ev.target.closest('a[data-act="prev"][href], a[data-act="next"][href], a.epbtn[href^="/watch/"], #endCard a.bigplay[href^="/watch/"]');
       if (t) {
         ev.preventDefault();
-        watchSwap.swap(t.getAttribute('href'));
+        go(t.getAttribute('href'));
         return;
       }
       const rt = ev.target.closest('[data-act="railtoggle"]');
@@ -2041,7 +2386,7 @@
       const t = ev.target.closest('a.epbtn[href^="/watch/"]');
       if (t) {
         ev.preventDefault();
-        watchSwap.swap(t.getAttribute('href'));
+        go(t.getAttribute('href'));
       }
     });
     document.addEventListener('keydown', (ev) => {
@@ -2079,17 +2424,51 @@
     }
     video.addEventListener('loadeddata', () => { watchMarks.loadeddata = performance.now(); });
     video.addEventListener('playing', () => { watchMarks.playing = performance.now(); });
-    video.addEventListener('timeupdate', () => {
-      if (video.duration > 0 && isFinite(video.duration)) watchPreload.maybeStart(video.currentTime / video.duration);
-    });
     window.addEventListener('pagehide', () => watchPreload.abort('pagehide'), { once: true });
+    // Continuous playback: warm standby episode, frame-true flip, one toggle.
+    function saveProgressStarted() {
+      const dur = isFinite(video.duration) && video.duration > 0 ? video.duration : durationHint;
+      const payload = { video_id: root.dataset.id, handle, caption, series_id: series, part: episode, position_ms: 0, duration_ms: Math.round((dur || 0) * 1000) };
+      fetch('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), keepalive: true }).catch(() => {});
+    }
+    const watchContinuous = createWatchContinuous({
+      root,
+      getActive: () => video,
+      getStandby: standbyEl,
+      preparePage: (href) => watchSwap.prepare(href),
+      commitPage: (prep, o) => watchSwap.commit(prep, o),
+      fetchMedia: (u, i) => fetch(u, i),
+      getNextHref: () => {
+        const n = root.querySelector('a[data-act="next"][href]');
+        return n ? n.getAttribute('href') : '';
+      },
+      getCurrentId: () => root.dataset.id || '',
+      saveStarted: saveProgressStarted,
+      bindVideo: bindVideo,
+      unbindVideo: unbindVideo,
+      onActive: (el) => { video = el; },
+      onFallback: (href, opt) => watchSwap.swap(href, opt),
+      activeMuted: () => muted,
+    });
+    const contBtn = document.getElementById('watchContinuous');
+    function paintContinuous() {
+      if (!contBtn) return;
+      const on = watchContinuous.isEnabled();
+      contBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      contBtn.classList.toggle('on', on);
+      contBtn.textContent = on ? 'Autoplay' : 'Autoplay off';
+    }
+    if (contBtn) contBtn.addEventListener('click', () => { watchContinuous.setEnabled(!watchContinuous.isEnabled()); paintContinuous(); });
+    paintContinuous();
     window.__toklibWatchPerf = () => {
       const nav = performance.getEntriesByType('navigation')[0];
       return Object.assign(watchPreload.state(), {
         marks: Object.assign({}, watchMarks),
         nav_ttfb_ms: nav ? nav.responseStart - nav.requestStart : null,
+        continuous: watchContinuous.state(),
       });
     };
+    bindVideo(video);
     try {
       unlocked = true;
       video.muted = muted;

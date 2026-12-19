@@ -34,9 +34,10 @@ func TestWatchSwapWiringAndServedSource(t *testing.T) {
 		`const FADE_MS = 180;`,
 		`history.pushState({ toklibWatch: true }, '', href)`,
 		`window.addEventListener('popstate'`,
-		`watchSwap.swap(location.pathname + location.search, { pop: true })`,
+		`go(location.pathname + location.search, { pop: true })`,
 		`a[data-act="prev"][href], a[data-act="next"][href], a.epbtn[href^="/watch/"], #endCard a.bigplay[href^="/watch/"]`,
-		`watchSwap.swap(href, { autoplay: true })`,
+		`const took = watchContinuous.promote(href, opt);`,
+		`if (!took) watchSwap.swap(href, opt);`,
 	} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("served app.js missing %q", want)
