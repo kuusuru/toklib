@@ -114,6 +114,7 @@
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
     <span class="spacer"></span>
+    <a class="modeswitch" href="/admin/genres">Genres</a>
     <a class="modeswitch" href="/admin/feed">Feed</a>
   </header>
   <main class="loginwrap">
@@ -158,6 +159,77 @@
       {{range .Users}}<p class="sub"><strong>{{.ClerkID}}</strong> · {{.Role}}{{if .Profiles}} · {{range $i, $n := .Profiles}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</p>{{end}}
     </section>
     {{end}}
+  </main>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "admin_genres"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="loginpage">
+  <header class="topbar">
+    <a class="brand" href="/admin">TokLib admin</a>
+    <span class="spacer"></span>
+    <a class="modeswitch" href="/admin/feed">Feed</a>
+  </header>
+  <main class="loginwrap">
+    <h1>Genres</h1>
+    {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <p class="sub">Browse tags come from real TikTok themes. Rename one to fix its label, or merge a synonym into the genre it belongs to. Merged slugs keep resolving to the target.</p>
+    {{if .Genres}}
+    <section aria-label="All genres">
+      {{range .Genres}}
+      <div class="genreline">
+        <p><strong>{{.Name}}</strong> <span class="sub">/genre/{{.Slug}} · {{.Count}} drama{{if ne .Count 1}}s{{end}}</span></p>
+        <form class="pwform" action="/admin/genres/rename" method="post">
+          <input type="hidden" name="slug" value="{{.Slug}}">
+          <input name="name" type="text" value="{{.Name}}" maxlength="60" required aria-label="New name for {{.Name}}">
+          <button type="submit">Rename</button>
+        </form>
+        <form class="pwform" action="/admin/genres/merge" method="post">
+          <input type="hidden" name="from" value="{{.Slug}}">
+          <select name="into" aria-label="Merge {{.Name}} into">
+            {{$g := .}}{{range $.Genres}}{{if ne .Slug $g.Slug}}<option value="{{.Slug}}">{{.Name}}</option>{{end}}{{end}}
+          </select>
+          <button type="submit">Merge</button>
+        </form>
+      </div>
+      {{end}}
+    </section>
+    {{else}}<p class="sub">No genres yet. They appear as catalog dramas carry themes.</p>{{end}}
+    <section aria-label="Edit one drama">
+      <h2>Edit a drama's genres</h2>
+      <form class="pwform" action="/admin/genres" method="get">
+        <input name="drama" type="text" value="{{.DramaID}}" placeholder="Drama id" inputmode="numeric" aria-label="Drama id" required>
+        <button type="submit">Open</button>
+      </form>
+      {{if .DramaID}}
+      <p class="sub"><strong>{{if .DramaTitle}}{{.DramaTitle}}{{else}}{{.DramaID}}{{end}}</strong> · {{.DramaID}}</p>
+      {{if .DramaGenres}}
+      <ul>
+        {{range .DramaGenres}}
+        <li>
+          <a href="/genre/{{.Slug}}">{{.Name}}</a>
+          <form class="inlineform" action="/admin/genres/remove" method="post">
+            <input type="hidden" name="drama" value="{{$.DramaID}}">
+            <input type="hidden" name="slug" value="{{.Slug}}">
+            <button type="submit">Remove</button>
+          </form>
+        </li>
+        {{end}}
+      </ul>
+      {{else}}<p class="sub">This drama has no genres yet.</p>{{end}}
+      <form class="pwform" action="/admin/genres/assign" method="post">
+        <input type="hidden" name="drama" value="{{.DramaID}}">
+        <select name="slug" aria-label="Genre to add">
+          {{range .Genres}}<option value="{{.Slug}}">{{.Name}}</option>{{end}}
+        </select>
+        <button type="submit">Add genre</button>
+      </form>
+      {{end}}
+    </section>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
 </body>
@@ -288,6 +360,55 @@
 </body>
 </html>{{end}}
 
+{{define "genre"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="discoverpage">
+  <header class="dischead">
+    <div class="discheadrow">
+      <a class="brand discbrand" href="/"><span class="brandmark" aria-hidden="true">▶</span>TokLib</a>
+      <span class="spacer"></span>
+    </div>
+  </header>
+  <main class="discwrap">
+    {{if not .Genre.Slug}}
+      <div class="discheadline"><a class="backchip" href="/">← Home</a><h1>Genre not found</h1></div>
+      <p class="discnotice">That genre does not exist. <a href="/">Browse the hub</a> for the real ones.</p>
+    {{else}}
+      <div class="discheadline"><a class="backchip" href="/">← Home</a><h1>{{.Genre.Name}}</h1></div>
+      <p class="discupdated">{{.Total}} drama{{if ne .Total 1}}s{{end}}</p>
+      {{if .Items}}
+      <ol class="dramalist">
+        {{range .Items}}
+        <li class="dramarow">
+          {{if .Rank}}<span class="ranknum {{if le .Rank 3}}top{{end}}" aria-label="Rank {{.Rank}}">{{.Rank}}</span>{{end}}
+          <a class="dramacard" href="{{.Href}}">
+            <span class="dramaposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span>
+            <span class="dramainfo">
+              <span class="badgerow">{{if .LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}</span>
+              <strong class="dramatitle">{{.Title}}</strong>
+              <span class="dramameta">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}</span>
+              {{if .Themes}}<span class="minitags">{{range .Themes}}<span>{{.Name}}</span>{{end}}</span>{{end}}
+            </span>
+          </a>
+        </li>
+        {{end}}
+      </ol>
+      {{else}}
+      <p class="discnotice">No dramas are filed under this genre yet.</p>
+      {{end}}
+      {{if .HasMore}}<p class="discnotice"><a class="pillbtn" href="/genre/{{.Genre.Slug}}?offset={{.NextOffset}}">Load more</a></p>{{end}}
+    {{end}}
+  </main>
+  <nav class="bottomnav" aria-label="Main">
+    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
+    <a href="/discover"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a>
+    <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
+  </nav>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
 {{define "drama"}}<!doctype html>
 <html lang="en">
 <head>{{template "head" .}}</head>
@@ -322,7 +443,7 @@
         {{if .ShowMore}}<button id="descToggle" class="showmore js-desc-toggle" type="button" aria-expanded="false">Show more</button>{{end}}
       </div>
       {{end}}
-      {{if .Drama.Themes}}<div class="taglist">{{range .Drama.Themes}}<span class="tag">{{.Name}}</span>{{end}}</div>{{end}}
+      {{if .Genres}}<div class="taglist">{{range .Genres}}<a class="tag" href="/genre/{{.Slug}}">{{.Name}}</a>{{end}}</div>{{else if .Drama.Themes}}<div class="taglist">{{range .Drama.Themes}}<span class="tag">{{.Name}}</span>{{end}}</div>{{end}}
       {{if .Note}}<p class="dramanote" role="status">{{.Note}}{{if .RefreshURL}} <a href="{{.RefreshURL}}">Retry</a>{{end}}</p>{{end}}
       <section class="dramaeps" aria-labelledby="epsHeading">
         <div class="secheadrow"><h2 id="epsHeading">Episodes</h2>{{if .EpisodeCount}}<span class="sub">{{.EpisodeCount}} episodes</span>{{end}}</div>

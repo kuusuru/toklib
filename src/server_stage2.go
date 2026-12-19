@@ -60,6 +60,7 @@ type DramaPageView struct {
 	Episodes        []EpisodeView
 	EpisodeCount    int
 	ShowMore        bool
+	Genres          []Genre
 	Recommendations []DramaItemView
 	RecNote         string
 	Note            string
@@ -410,6 +411,7 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.ShowMore = len([]rune(d.Description)) > 180
 	v.Saved = s.dramaSaved(id, s.viewer(r).ProfileID)
+	v.Genres, _ = s.st.GenresForDrama(id)
 
 	ds, serr := s.svc.DramaSeriesByID(ctx, id, d, force)
 	if serr != nil {

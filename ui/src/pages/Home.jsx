@@ -103,6 +103,10 @@ export function Home() {
   const keep = (list) => (highOnly ? list.filter((it) => it.quality === 'high') : list);
   const categories = (data && data.categories) || [];
   const themes = (data && data.themes) || [];
+  const genres = (data && data.genres) || [];
+  // Genre rails are the canonical browse tags; raw theme rails are only a fallback for an
+  // older catalog that has themes but no derived genres yet.
+  const rails = genres.length ? genres : themes;
   const catalog = data && data.catalog;
   const isEmpty = data && !hero.length && !hot.length && !fresh.length && !(catalog && catalog.total);
 
@@ -171,9 +175,9 @@ export function Home() {
                 </ScrollRow>
               </section>
             ) : null}
-            {themes.map((sec) => (
-              <section key={sec.name} aria-labelledby={'theme-' + sec.name}>
-                <SectionHead title={sec.name} subtitle="Theme" href="/discover" icon="▤" />
+            {rails.map((sec) => (
+              <section key={(sec.slug || sec.name)} aria-labelledby={'genre-' + (sec.slug || sec.name)}>
+                <SectionHead title={sec.name} subtitle={sec.slug ? 'Genre' : 'Theme'} href={sec.slug ? '/genre/' + sec.slug : '/discover'} icon="▤" />
                 <ScrollRow label={sec.name}>
                   {sec.items.map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
                 </ScrollRow>

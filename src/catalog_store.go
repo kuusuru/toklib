@@ -177,10 +177,16 @@ func (s *Store) CatalogPut(d Drama, source string, rank int) (bool, error) {
 	if inserted {
 		_, err = s.db.Exec(`INSERT INTO drama_catalog(id,title,data,sources,rank,views,limited_free,label_hot,label_new,episodes,first_seen,release_at,last_seen,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			id, d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, d.NumVideos, now, d.ReleaseAt, now, now)
+		if err == nil {
+			err = s.SyncDramaGenres(d)
+		}
 		return true, err
 	}
 	_, err = s.db.Exec(`UPDATE drama_catalog SET title=?, data=?, sources=?, rank=?, views=?, limited_free=?, label_hot=?, label_new=?, episodes=?, release_at=CASE WHEN ?>0 THEN ? ELSE release_at END, last_seen=?, updated_at=? WHERE id=?`,
 		d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, d.NumVideos, d.ReleaseAt, d.ReleaseAt, now, now, id)
+	if err == nil {
+		err = s.SyncDramaGenres(d)
+	}
 	return false, err
 }
 

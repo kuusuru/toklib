@@ -100,6 +100,7 @@ type HomeDrama struct {
 
 type HomeThemeSection struct {
 	Name  string      `json:"name"`
+	Slug  string      `json:"slug,omitempty"`
 	Items []HomeDrama `json:"items"`
 }
 
@@ -113,6 +114,7 @@ type HomeDataResp struct {
 	Century     []HomeDrama        `json:"century"`
 	Categories  []DramaCategory    `json:"categories"`
 	Themes      []HomeThemeSection `json:"themes"`
+	Genres      []HomeThemeSection `json:"genres"`
 	Catalog     CatalogSummary     `json:"catalog"`
 	GeneratedAt int64              `json:"generated_at"`
 }
@@ -654,7 +656,7 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 	resp := HomeDataResp{
 		OK: true, HotSource: "none",
 		Hero: []HomeDrama{}, Hot: []HomeDrama{}, New: []HomeDrama{}, Century: []HomeDrama{},
-		Categories: []DramaCategory{}, Themes: []HomeThemeSection{},
+		Categories: []DramaCategory{}, Themes: []HomeThemeSection{}, Genres: []HomeThemeSection{},
 		GeneratedAt: time.Now().Unix(),
 	}
 	summary := s.catalogSummary()
@@ -713,6 +715,16 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 	resp.Themes = buildThemeSections(rows, 6, 10)
 	for i := range resp.Themes {
 		resp.Themes[i].Items = dedupeHomeDramas(resp.Themes[i].Items)
+	}
+	// Genre rails: canonical browse tags derived from the same real themes, so admins can
+	// merge synonyms into one rail and each rail links to its /genre page.
+	if sections, err := s.st.GenreSections(6, 10); err == nil {
+		for _, sec := range sections {
+			sec.Items = dedupeHomeDramas(sec.Items)
+			if len(sec.Items) > 0 {
+				resp.Genres = append(resp.Genres, sec)
+			}
+		}
 	}
 
 	if summary.Total == 0 {

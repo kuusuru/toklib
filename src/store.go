@@ -47,7 +47,22 @@ CREATE TABLE IF NOT EXISTS profiles (
   is_kids INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_profiles_user ON profiles(user_id);`
+CREATE INDEX IF NOT EXISTS idx_profiles_user ON profiles(user_id);
+CREATE TABLE IF NOT EXISTS genres (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  merged_into INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS drama_genres (
+  drama_id TEXT NOT NULL,
+  genre_id INTEGER NOT NULL,
+  source TEXT NOT NULL DEFAULT 'theme',
+  PRIMARY KEY (drama_id, genre_id)
+);
+CREATE INDEX IF NOT EXISTS idx_drama_genres_genre ON drama_genres(genre_id);`
 
 func OpenStore(path string) (*Store, error) {
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")
@@ -92,6 +107,36 @@ func OpenStore(path string) (*Store, error) {
 	}
 	for _, p := range pending {
 		_, _ = db.Exec(`UPDATE drama_catalog SET episodes=? WHERE id=?`, p.count, p.id)
+	}
+	// Backfill browse genres once for catalogs written before the genre tables existed.
+	// Later drama upserts keep their genre rows in step, so this scan runs only while the
+	// genre table is still empty.
+	var genreRows int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM genres`).Scan(&genreRows); err == nil && genreRows == 0 {
+		type staged struct{ id, data string }
+		var all []staged
+		if rows, err := db.Query(`SELECT id,data FROM drama_catalog`); err == nil {
+			for rows.Next() {
+				var st staged
+				if err := rows.Scan(&st.id, &st.data); err != nil {
+					continue
+				}
+				all = append(all, st)
+			}
+			rows.Close()
+		}
+		if len(all) > 0 {
+			if tx, err := db.Begin(); err == nil {
+				for _, st := range all {
+					var d Drama
+					if json.Unmarshal([]byte(st.data), &d) == nil {
+						d.ID = st.id
+						_ = syncDramaGenresTx(tx, d)
+					}
+				}
+				_ = tx.Commit()
+			}
+		}
 	}
 	return &Store{db: db}, nil
 }

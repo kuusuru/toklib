@@ -1,6 +1,7 @@
-// Hub browser proof: Continue Watching cards show the drama title + episode (no @handle,
-// no duplicate EP line), the New dramas section is newest first with a first-seen date, and
-// the Century Club holds only 100+ episode dramas, biggest first, with their EP count shown.
+// Hub browser proof: signed-out visitors get no Continue Watching row or saved history
+// (P2.9), the New dramas section is newest first with a first-seen date, and the Century
+// Club holds only 100+ episode dramas, biggest first, with their EP count shown. A genre
+// rail links to its browse page, which lists the same real dramas with no creator handle.
 // Usage: node hub_browser_test.js <url>   (or reads /tmp/opencode/hub-url)
 const fs = require('fs');
 const { chromium } = require('/usr/local/lib/hermes-agent/.build/webapp-workspace/node_modules/playwright-core');
@@ -21,7 +22,6 @@ const viewports = [
     const errs = [];
     page.on('pageerror', (e) => errs.push(String(e).slice(0, 120)));
     await page.goto(url + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForFunction(() => /continue watching/i.test(document.body.innerText), null, { timeout: 30000 });
     await page.waitForFunction(() => /new dramas/i.test(document.body.innerText), null, { timeout: 30000 });
     await page.waitForFunction(() => /century club/i.test(document.body.innerText), null, { timeout: 30000 });
     const data = await page.evaluate(() => {
@@ -35,7 +35,9 @@ const viewports = [
       const hot = section("what's hot");
       const hotCards = hot ? Array.from(hot.querySelectorAll('a[data-drama-id]')).map((a) => a.innerText.replace(/\s+/g, ' ').trim()) : [];
       const hotRanks = hot ? Array.from(hot.querySelectorAll('[aria-label^="Rank "]')).map((el) => el.getAttribute('aria-label')) : [];
-      return { contCards, newCards: cards('new dramas'), centuryCards: cards('century club'), hotCards, hotRanks, themeCards: cards('twin flame saga') };
+      const twinSec = section('twin flame saga');
+      const genreLinks = twinSec ? Array.from(twinSec.querySelectorAll('a[href^="/genre/"]')).map((a) => a.getAttribute('href')) : [];
+      return { contCards, newCards: cards('new dramas'), centuryCards: cards('century club'), hotCards, hotRanks, themeCards: cards('twin flame saga'), genreLinks };
     });
     const c = data.contCards[0] || '';
     const centuryEps = data.centuryCards.map((card) => {
@@ -43,10 +45,8 @@ const viewports = [
       return m ? Number(m[1]) : 0;
     });
     const checks = {
-      continueHasTitle: c.includes('The Heiress He Divorced'),
-      continueHasEpisode: c.includes('Ep 80'),
-      continueNoHandle: !c.includes('@kelliezhe005'),
-      continueNoDuplicateEp: !/EP80/i.test(c),
+      // P2.9: signed-out visitors get no Continue watching row and no saved history.
+      continueHiddenSignedOut: data.contCards.length === 0,
       newIsNewestFirst: (data.newCards[0] || '').includes('Newer Drama'),
       newHasRelease: (data.newCards[0] || '').includes('Released'),
       newHasFirstSeenFallback: data.newCards.some((c) => c.includes('First seen')),
@@ -60,6 +60,7 @@ const viewports = [
       hotRanksClosed: JSON.stringify(data.hotRanks) === JSON.stringify(['Rank 1', 'Rank 2']),
       centuryTwinOnce: data.centuryCards.filter((card) => /twin flame/i.test(card)).length === 1,
       themeTwinOnce: data.themeCards.length === 1 && /twin flame/i.test(data.themeCards[0]),
+      genreRailLinks: data.genreLinks.includes('/genre/twin-flame-saga'),
     };
     // High quality filter hides the non-HQ card.
     await page.getByRole('button', { name: 'High quality' }).click();
@@ -75,6 +76,19 @@ const viewports = [
     checks.highFilterKeepsOnlyHQ = filtered.length > 0 && filtered.every((c) => c.includes('HQ'));
     checks.highFilterHidesOthers = !filtered.some((c) => c.includes('Older Drama'));
     checks.highFilterCenturyKeepsHQ = filteredCentury.length === 1 && filteredCentury[0].includes('Saga Master');
+    // The genre rail's Show all link opens the browse page, which lists the same real dramas
+    // and no creator handle.
+    if (data.genreLinks.length) {
+      await page.goto(url + data.genreLinks[0], { waitUntil: 'domcontentloaded', timeout: 60000 });
+      const genre = await page.evaluate(() => ({
+        text: document.body.innerText,
+        cards: Array.from(document.querySelectorAll('a.dramacard')).map((a) => a.getAttribute('href')),
+      }));
+      checks.genrePageListsDramas = genre.cards.length >= 2 && /twin flame/i.test(genre.text);
+      checks.genrePageNoHandle = !/@/.test(genre.text);
+    } else {
+      checks.genrePageListsDramas = false;
+    }
     const ok = Object.values(checks).every(Boolean) && errs.length === 0;
     failed = failed || !ok;
     results.push({ viewport: vp.name, ok, checks, firstContinueCard: c, firstNewCard: data.newCards[0] || '', centuryCards: data.centuryCards, hotCards: data.hotCards, hotRanks: data.hotRanks, themeCards: data.themeCards, filteredNew: filtered, filteredCentury, errs });
