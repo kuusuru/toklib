@@ -360,6 +360,49 @@
 </body>
 </html>{{end}}
 
+{{define "trending"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="discoverpage">
+  <header class="dischead">
+    <div class="discheadrow">
+      <a class="brand discbrand" href="/"><span class="brandmark" aria-hidden="true">▶</span>TokLib</a>
+      <span class="spacer"></span>
+    </div>
+  </header>
+  <main class="discwrap">
+    <div class="discheadline"><a class="backchip" href="/">← Home</a><h1>Trending</h1></div>
+    <p class="discupdated">{{.Subtitle}}</p>
+    {{if .Items}}
+    <ol class="dramalist isrank">
+      {{range .Items}}
+      <li class="dramarow">
+        <span class="ranknum {{if le .Rank 3}}top{{end}}" aria-label="Rank {{.Rank}}">{{.Rank}}</span>
+        <a class="dramacard" href="{{.Href}}">
+          <span class="dramaposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span>
+          <span class="dramainfo">
+            <span class="badgerow">{{if .LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}</span>
+            <strong class="dramatitle">{{.Title}}</strong>
+            <span class="dramameta">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}</span>
+            {{if .Themes}}<span class="minitags">{{range .Themes}}<span>{{.Name}}</span>{{end}}</span>{{end}}
+          </span>
+        </a>
+      </li>
+      {{end}}
+    </ol>
+    {{else}}
+    <p class="discnotice">Nothing to rank yet. The trending list fills as the catalog loads.</p>
+    {{end}}
+  </main>
+  <nav class="bottomnav" aria-label="Main">
+    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
+    <a href="/discover"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a>
+    <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
+  </nav>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
 {{define "genre"}}<!doctype html>
 <html lang="en">
 <head>{{template "head" .}}</head>

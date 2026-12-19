@@ -147,6 +147,7 @@ func (s *Server) routes() {
 	f("POST /api/cache/purge", s.adminOnly(s.handleCachePurge))
 	f("GET /discover", s.handleDiscoverPage)
 	f("GET /genre/{slug}", s.handleGenrePage)
+	f("GET /trending", s.handleTrendingPage)
 	f("GET /drama/{id}", s.handleDramaPage)
 	f("GET /watch/{id}", s.handleWatchPage)
 	f("GET /mylist", s.handleMyListPage)

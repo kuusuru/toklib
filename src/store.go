@@ -62,7 +62,14 @@ CREATE TABLE IF NOT EXISTS drama_genres (
   source TEXT NOT NULL DEFAULT 'theme',
   PRIMARY KEY (drama_id, genre_id)
 );
-CREATE INDEX IF NOT EXISTS idx_drama_genres_genre ON drama_genres(genre_id);`
+CREATE INDEX IF NOT EXISTS idx_drama_genres_genre ON drama_genres(genre_id);
+CREATE TABLE IF NOT EXISTS play_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  drama_id TEXT NOT NULL,
+  video_id TEXT NOT NULL,
+  played_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_play_events_drama ON play_events(drama_id, played_at);`
 
 func OpenStore(path string) (*Store, error) {
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")

@@ -548,6 +548,8 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// A real watch-page open is one play for the trending rail; prefetch is not.
+	s.recordPlay(r, *video)
 	if video.DramaID != "" {
 		v.DramaID = video.DramaID
 		v.DramaTitle = video.DramaTitle

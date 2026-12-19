@@ -115,6 +115,8 @@ type HomeDataResp struct {
 	Categories  []DramaCategory    `json:"categories"`
 	Themes      []HomeThemeSection `json:"themes"`
 	Genres      []HomeThemeSection `json:"genres"`
+	Trending    []HomeDrama        `json:"trending"`
+	TrendingSrc string             `json:"trending_source"`
 	Catalog     CatalogSummary     `json:"catalog"`
 	GeneratedAt int64              `json:"generated_at"`
 }
@@ -657,6 +659,7 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 		OK: true, HotSource: "none",
 		Hero: []HomeDrama{}, Hot: []HomeDrama{}, New: []HomeDrama{}, Century: []HomeDrama{},
 		Categories: []DramaCategory{}, Themes: []HomeThemeSection{}, Genres: []HomeThemeSection{},
+		Trending:    []HomeDrama{},
 		GeneratedAt: time.Now().Unix(),
 	}
 	summary := s.catalogSummary()
@@ -716,6 +719,17 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 	for i := range resp.Themes {
 		resp.Themes[i].Items = dedupeHomeDramas(resp.Themes[i].Items)
 	}
+	// Trending rail: real plays from the last seven days first, then TikTok views as the
+	// fallback. The source field says which one actually decided the order.
+	plays7d, _ := s.st.PlayCountsSince(time.Now().Add(-playWindow))
+	resp.TrendingSrc = "tiktok_views"
+	if len(plays7d) > 0 {
+		resp.TrendingSrc = "plays_7d"
+	}
+	for i, r := range rankTrending(rows, plays7d, 12) {
+		resp.Trending = append(resp.Trending, withQuality(homeDramaFromRow(r, i+1), s.qualityForCatalogRow(r)))
+	}
+	resp.Trending = dedupeHomeDramas(resp.Trending)
 	// Genre rails: canonical browse tags derived from the same real themes, so admins can
 	// merge synonyms into one rail and each rail links to its /genre page.
 	if sections, err := s.st.GenreSections(6, 10); err == nil {

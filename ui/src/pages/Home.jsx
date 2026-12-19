@@ -107,6 +107,8 @@ export function Home() {
   // Genre rails are the canonical browse tags; raw theme rails are only a fallback for an
   // older catalog that has themes but no derived genres yet.
   const rails = genres.length ? genres : themes;
+  const trending = (data && data.trending) || [];
+  const trendingSrc = (data && data.trending_source) || '';
   const catalog = data && data.catalog;
   const isEmpty = data && !hero.length && !hot.length && !fresh.length && !(catalog && catalog.total);
 
@@ -157,6 +159,14 @@ export function Home() {
                     <a key={c.id} href={'/discover?tab=categories&cat=' + c.id} className="rounded-full border border-white/10 bg-white/[.06] px-3 py-1.5 text-xs font-semibold no-underline hover:bg-white/10">{c.name}</a>
                   ))}
                 </div>
+              </section>
+            ) : null}
+            {keep(trending).length ? (
+              <section aria-labelledby="trending-heading">
+                <SectionHead title="Trending" subtitle={trendingSrc === 'plays_7d' ? 'Most played this week' : 'Most watched on TikTok'} href="/trending" icon="▲" />
+                <ScrollRow label="Trending">
+                  {keep(trending).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
+                </ScrollRow>
               </section>
             ) : null}
             {keep(fresh).length ? (
