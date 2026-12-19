@@ -127,4 +127,31 @@ func TestCrossSitePostRefused(t *testing.T) {
 	if st := post(env.app.URL); st == http.StatusForbidden {
 		t.Fatal("same-origin POST was refused")
 	}
+	// The scheme must match too: behind the tunnel (X-Forwarded-Proto https) an http
+	// Origin on the same host is a downgrade and is refused; the https Origin passes.
+	postProto := func(origin, proto string) int {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, env.app.URL+"/api/progress", strings.NewReader(`{"video_id":"x"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", origin)
+		if proto != "" {
+			req.Header.Set("X-Forwarded-Proto", proto)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	host := strings.TrimPrefix(env.app.URL, "http://")
+	if st := postProto("http://"+host, "https"); st != http.StatusForbidden {
+		t.Fatalf("http Origin on an https request = %d, want 403", st)
+	}
+	if st := postProto("https://"+host, "https"); st == http.StatusForbidden {
+		t.Fatal("https Origin on an https request was refused")
+	}
 }

@@ -107,7 +107,17 @@ func (s *Server) Handler() http.Handler {
 
 // crossSite reports a state-changing request a browser sent from another origin.
 // Requests without Origin or Referer (curl, apps) are not browser cross-site posts.
+// The scheme must match the scheme the browser used: behind the tunnel that is
+// X-Forwarded-Proto (Cloudflare sends https), so an http Origin on the https site is
+// refused as well as a different host.
 func crossSite(r *http.Request) bool {
+	proto := "http"
+	if r.TLS != nil {
+		proto = "https"
+	}
+	if p := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])); p == "https" || p == "http" {
+		proto = p
+	}
 	for _, h := range []string{"Origin", "Referer"} {
 		v := r.Header.Get(h)
 		if v == "" {
@@ -115,6 +125,11 @@ func crossSite(r *http.Request) bool {
 		}
 		u, err := url.Parse(v)
 		if err != nil || !strings.EqualFold(u.Host, r.Host) {
+			return true
+		}
+		if s := strings.ToLower(u.Scheme); s != "http" && s != "https" {
+			return true
+		} else if proto == "https" && s != "https" {
 			return true
 		}
 	}
@@ -128,7 +143,7 @@ func (s *Server) routes() {
 	f("GET /api/catalog", s.handleCatalogAPI)
 	f("GET /api/catalog/search", s.handleCatalogSearchAPI)
 	f("POST /api/catalog/sync", s.adminOnly(s.handleCatalogSyncAPI))
-	f("GET /api/cache/stats", s.handleCacheStats)
+	f("GET /api/cache/stats", s.adminOnly(s.handleCacheStats))
 	f("POST /api/cache/purge", s.adminOnly(s.handleCachePurge))
 	f("GET /discover", s.handleDiscoverPage)
 	f("GET /genre/{slug}", s.handleGenrePage)

@@ -126,18 +126,15 @@ func (s *Server) handleAPIProfilesCreate(w http.ResponseWriter, r *http.Request)
 		writeJSONError(w, ErrBadInput)
 		return
 	}
-	profs, err := s.st.ProfilesForUser(pv.UserID)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "profiles unavailable"})
-		return
-	}
-	if len(profs) >= maxProfilesPerUser {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "profile limit reached"})
-		return
-	}
-	p, err := s.st.CreateProfile(pv.UserID, name)
+	// The cap is enforced inside the insert, so two parallel requests cannot both pass a
+	// count check and end up with seven profiles.
+	p, ok, err := s.st.CreateProfileIfUnderCap(pv.UserID, name, maxProfilesPerUser)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create profile"})
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "profile limit reached"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"profile": profileJSON(p)})

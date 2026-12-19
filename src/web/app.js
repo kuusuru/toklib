@@ -2542,8 +2542,16 @@
   if (pickedProfile) {
     const plainFetch = window.fetch.bind(window);
     window.fetch = (input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
-      if (url.startsWith('/') || url.startsWith(location.origin)) {
+      // Resolve the real target first: startsWith('/') would also match protocol-relative
+      // URLs, and a URL object has no .url.
+      let target = null;
+      try {
+        const raw = typeof input === 'string' ? input : (input && input.url) || String(input);
+        target = new URL(raw, location.href);
+      } catch (_) {
+        target = null;
+      }
+      if (target && target.origin === location.origin) {
         init = Object.assign({}, init);
         const h = new Headers(init.headers || (typeof input !== 'string' ? input.headers : undefined));
         h.set('X-Profile-Id', pickedProfile);

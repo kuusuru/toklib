@@ -423,3 +423,20 @@ func (s *Store) CreateProfile(userID int64, name string) (Profile, error) {
 	id, _ := res.LastInsertId()
 	return Profile{ID: id, UserID: userID, Name: name}, nil
 }
+
+// CreateProfileIfUnderCap inserts a profile only while the user is under the cap, as one
+// statement, so parallel requests cannot push the count past it. ok is false at the cap.
+func (s *Store) CreateProfileIfUnderCap(userID int64, name string, cap int) (Profile, bool, error) {
+	res, err := s.db.Exec(`INSERT INTO profiles(user_id,name,created_at)
+		SELECT ?,?,? WHERE (SELECT COUNT(*) FROM profiles WHERE user_id=?) < ?`,
+		userID, name, time.Now().Unix(), userID, cap)
+	if err != nil {
+		return Profile{}, false, err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return Profile{}, false, nil
+	}
+	id, _ := res.LastInsertId()
+	return Profile{ID: id, UserID: userID, Name: name}, true, nil
+}

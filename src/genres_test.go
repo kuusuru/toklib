@@ -257,6 +257,20 @@ func TestCatalogAdminEndpointsGated(t *testing.T) {
 			t.Fatalf("%s through the tunnel status=%d, want 404", path, resp.StatusCode)
 		}
 	}
+	// The cache stats endpoint names cache paths and counts, so it is admin-only too.
+	req, _ := http.NewRequest(http.MethodGet, env.app.URL+"/api/cache/stats", nil)
+	req.Header.Set("CF-Connecting-IP", "203.0.113.9")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("/api/cache/stats through the tunnel status=%d, want 404", resp.StatusCode)
+	}
+	if st, _ := env.get(t, "/api/cache/stats"); st != 200 {
+		t.Fatalf("loopback /api/cache/stats status=%d, want 200", st)
+	}
 	t.Setenv("TOKLIB_ADMIN_TOKEN", "correct-horse")
 	for _, path := range []string{"/api/cache/purge", "/api/catalog/sync"} {
 		resp, err := http.Post(env.app.URL+path, "application/json", nil)
@@ -267,6 +281,14 @@ func TestCatalogAdminEndpointsGated(t *testing.T) {
 		if resp.StatusCode != 404 {
 			t.Fatalf("%s without token status=%d, want 404", path, resp.StatusCode)
 		}
+	}
+	resp, err = http.Get(env.app.URL + "/api/cache/stats")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("/api/cache/stats without token status=%d, want 404", resp.StatusCode)
 	}
 }
 
