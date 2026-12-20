@@ -366,17 +366,18 @@ func (s *Store) CatalogSearch(q string, offset, limit int) ([]CatalogRow, int, e
 }
 
 type CatalogCounts struct {
-	Total       int `json:"total"`
-	LimitedFree int `json:"limited_free"`
-	Hot         int `json:"hot"`
-	New         int `json:"new"`
-	Ranked      int `json:"ranked"`
+	Total       int   `json:"total"`
+	LimitedFree int   `json:"limited_free"`
+	Hot         int   `json:"hot"`
+	New         int   `json:"new"`
+	Ranked      int   `json:"ranked"`
+	ViewsTotal  int64 `json:"views_total"`
 }
 
 func (s *Store) CatalogCounts() (CatalogCounts, error) {
 	var c CatalogCounts
 	err := s.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(limited_free),0), COALESCE(SUM(label_hot),0), COALESCE(SUM(label_new),0),
-		COALESCE(SUM(CASE WHEN rank>0 THEN 1 ELSE 0 END),0) FROM drama_catalog`).Scan(&c.Total, &c.LimitedFree, &c.Hot, &c.New, &c.Ranked)
+		COALESCE(SUM(CASE WHEN rank>0 THEN 1 ELSE 0 END),0), COALESCE(SUM(views),0) FROM drama_catalog`).Scan(&c.Total, &c.LimitedFree, &c.Hot, &c.New, &c.Ranked, &c.ViewsTotal)
 	return c, err
 }
 

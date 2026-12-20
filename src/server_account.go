@@ -38,6 +38,7 @@ type ProfilesView struct {
 	Title          string
 	Profiles       []Profile
 	MaxProfiles    int
+	IsAdmin        bool
 	PublishableKey string
 	FrontendAPI    string
 	ClerkScript    string
@@ -107,7 +108,7 @@ func (s *Server) handleProfilesPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not load profiles", http.StatusInternalServerError)
 		return
 	}
-	v := ProfilesView{Title: "Who is watching?", Profiles: profs, MaxProfiles: maxProfilesPerUser}
+	v := ProfilesView{Title: "Who is watching?", Profiles: profs, MaxProfiles: maxProfilesPerUser, IsAdmin: pv.Role == "admin"}
 	if clerkConfigured() {
 		v.PublishableKey = strings.TrimSpace(os.Getenv("CLERK_PUBLISHABLE_KEY"))
 		v.FrontendAPI = clerkFrontendAPI()

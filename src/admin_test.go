@@ -124,3 +124,18 @@ func TestUserPagesCarryNoCreatorOrAccountSurface(t *testing.T) {
 		t.Fatal("user feed template still shows the creator surface")
 	}
 }
+
+// TestAdminPanelOverview: /admin carries the dashboard overview and the
+// display-only configuration section, built from existing data only.
+func TestAdminPanelOverview(t *testing.T) {
+	env := newStage2TestEnv(t, "active")
+	_, page := env.get(t, "/admin")
+	for _, want := range []string{"Dashboard overview", "Configuration (display-only)", "total views", "plays (7 days)"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("/admin missing %q", want)
+		}
+	}
+	if strings.Contains(page, "CLERK_SECRET_KEY") || strings.Contains(page, "sk_test") {
+		t.Fatalf("/admin printed a secret")
+	}
+}

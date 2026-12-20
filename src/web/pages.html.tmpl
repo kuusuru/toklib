@@ -168,6 +168,15 @@
     {{if .Center.Flash}}<p class="sub" role="status">{{.Center.Flash}}</p>{{end}}
     <section aria-label="Admin Center">
       <h2>Admin Center</h2>
+      <section aria-label="Dashboard overview"><h3>Dashboard overview</h3>
+        <p class="sub">Users: {{.Center.UserCount}} · profiles: {{.Center.ProfileCount}} · active sessions: {{.Center.SessionCount}} · dramas: {{.Catalog.Total}} · total views: {{.Catalog.ViewsTotal}} · plays (7 days): {{.Center.Plays7d}}</p>
+        <p class="sub">Cache: {{if .Center.CacheEnabled}}enabled, {{.Center.CacheHits}} hits / {{.Center.CacheMisses}} misses, {{.Center.CacheUsedBytes}} of {{.Center.CacheCapacity}} bytes{{else}}not enabled{{end}} · database: {{.Center.DBBytes}} bytes</p>
+        <p class="sub">Genres: {{.Center.GenreCount}} ({{.Center.GenreLinks}} drama-genre links) · reviews: {{.Center.ReviewPending}} pending / {{.Center.ReviewApproved}} approved / {{.Center.ReviewRejected}} rejected · translations: {{.Translations.Pending}} pending / {{.Translations.Translated}} translated</p>
+      </section>
+      <section aria-label="Configuration (display-only)"><h3>Configuration (display-only)</h3>
+        <p class="sub">Clerk configured: {{if .Center.ClerkConfigured}}yes{{else}}no{{end}} · admin gate: {{.Center.AdminGateMode}}{{if .Center.PublicOrigin}} · public origin: {{.Center.PublicOrigin}}{{end}} · worker: {{if .Center.WorkerEnabled}}enabled{{else}}disabled{{end}} ({{.Center.WorkerState}}) · translator paused: {{if eq .Center.TranslatorPaused "1"}}yes{{else}}no{{end}} · trending source: {{.Center.TrendingSource}}</p>
+        <p class="sub">Settings below are editable from this page (admin_settings); everything else here is read-only from existing config, no secrets shown.</p>
+      </section>
       <nav aria-label="Admin sections">
         <a href="/admin">Dashboard</a> · <a href="/admin/genres">Genres</a> · <a href="/admin/reviews">Reviews</a> · <a href="/admin/feed">Feed</a> · <a href="/admin/api/translations">Translator API</a>
       </nav>
@@ -390,6 +399,7 @@
   <header class="topbar">
     <a class="brand" href="/">TokLib</a>
     <span class="spacer"></span>
+    {{if .IsAdmin}}<a class="modeswitch" href="/admin">Admin</a>{{end}}
     <button id="signOutBtn" class="modeswitch" type="button">Sign out</button>
   </header>
   <main class="loginwrap">
