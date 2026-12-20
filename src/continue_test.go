@@ -81,6 +81,9 @@ func TestLibraryContinueSkipsFinishedEpisodes(t *testing.T) {
 	if A["video_id"] != fakeEpisodeID(3) || A["part"] != float64(3) {
 		t.Fatalf("Alpha card = ep%v %v, want the unfinished ep3", A["part"], A["video_id"])
 	}
+	if A["episode_total"] != float64(2) {
+		t.Fatalf("Alpha card episode_total = %v, want 2 from the cached series", A["episode_total"])
+	}
 	if _, ok := byTitle["Beta Drama"]; !ok {
 		t.Fatal("Beta Drama missing from Continue")
 	}

@@ -800,7 +800,7 @@ func (s *Server) handleAPILibrary(w http.ResponseWriter, r *http.Request) {
 		}
 		// The creator handle stays in the admin backend; user rows never carry it.
 		p.Handle = ""
-		cont = append(cont, ContinueItem{Progress: p, Title: s.dramaTitleFor(p)})
+		cont = append(cont, ContinueItem{Progress: p, Title: s.dramaTitleFor(p), EpisodeTotal: s.dramaEpisodeTotal(p.SeriesID)})
 	}
 	// Creator bookmarks stay in the admin backend too.
 	userMarks := make([]Bookmark, 0, len(marks))
@@ -883,6 +883,18 @@ func (s *Server) dramaTitleFor(p Progress) string {
 		return ds.Title
 	}
 	return ""
+}
+
+// dramaEpisodeTotal reads the cached series only, so Continue stays a local read.
+func (s *Server) dramaEpisodeTotal(seriesID string) int {
+	if seriesID == "" {
+		return 0
+	}
+	var ds DramaSeries
+	if _, _, ok, err := s.st.CacheGet("series:"+seriesID, &ds); err == nil && ok {
+		return len(ds.Parts)
+	}
+	return 0
 }
 
 func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {
