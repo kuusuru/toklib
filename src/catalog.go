@@ -116,6 +116,7 @@ type HomeDataResp struct {
 	Categories  []DramaCategory    `json:"categories"`
 	Themes      []HomeThemeSection `json:"themes"`
 	Genres      []HomeThemeSection `json:"genres"`
+	Featured    *HomeThemeSection  `json:"featured,omitempty"`
 	ForYou      []HomeDrama        `json:"for_you,omitempty"`
 	Trending    []HomeDrama        `json:"trending"`
 	TrendingSrc string             `json:"trending_source"`
@@ -758,6 +759,10 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 	for i := range resp.Genres {
 		resp.Genres[i].Items = s.posterGated(resp.Genres[i].Items)
 	}
+	// Admin-configured seasonal shelf. It reuses the genre rail shape and is built
+	// from the same canonical data, so enabling it never changes For You or the
+	// ordinary rails. A missing/unknown genre simply yields no shelf.
+	resp.Featured = s.featuredShelf()
 	if summary.Total == 0 {
 		if summary.Refreshing {
 			resp.Notice = "Building the live drama catalog…"
@@ -766,6 +771,44 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 		}
 	}
 	return resp
+}
+
+// featuredShelf builds the admin-configured seasonal shelf: only when it is
+// enabled, the genre slug resolves to a real canonical genre, and that genre
+// still has poster-ready dramas. The label falls back to the genre name.
+func (s *Service) featuredShelf() *HomeThemeSection {
+	if s == nil || s.st == nil {
+		return nil
+	}
+	settings, err := s.st.AdminSettings()
+	if err != nil || settings[featuredShelfEnabledKey] != "1" {
+		return nil
+	}
+	slug := strings.TrimSpace(settings[featuredShelfGenreKey])
+	if slug == "" {
+		return nil
+	}
+	g, ok, err := s.st.GenreBySlug(slug)
+	if err != nil || !ok {
+		return nil
+	}
+	rows, _, err := s.st.GenreCatalog(g.Slug, 0, featuredShelfItemsMax)
+	if err != nil || len(rows) == 0 {
+		return nil
+	}
+	label := strings.TrimSpace(settings[featuredShelfLabelKey])
+	if label == "" {
+		label = g.Name
+	}
+	sec := &HomeThemeSection{Name: label, Slug: g.Slug}
+	for _, row := range rows {
+		sec.Items = append(sec.Items, homeDramaFromRow(row, row.Rank))
+	}
+	sec.Items = s.posterGated(dedupeHomeDramas(sec.Items))
+	if len(sec.Items) == 0 {
+		return nil
+	}
+	return sec
 }
 
 // posterGated drops items with no cover from a poster shelf, kicking a

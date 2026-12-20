@@ -5,13 +5,24 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+)
+
+// Featured / seasonal shelf keys. The shelf is admin-driven: once these exist, a
+// seasonal swap is a settings change, never a deploy.
+const (
+	featuredShelfEnabledKey = "featured_shelf_enabled"
+	featuredShelfGenreKey   = "featured_shelf_genre"
+	featuredShelfLabelKey   = "featured_shelf_label"
+	featuredShelfLabelMax   = 40
+	featuredShelfItemsMax   = 12
 )
 
 // adminSettingSpec is the single allow-list for admin_settings: key, kind, default
 // and (for integers) range. Nothing outside this list is ever stored or rendered.
 type adminSettingSpec struct {
 	key      string
-	kind     string // "bool" (0/1) or "int"
+	kind     string // "bool" (0/1), "int", "slug" or "text"
 	def      string
 	min, max int
 }
@@ -21,6 +32,11 @@ var adminSettingSpecs = []adminSettingSpec{
 	{key: "player_up_next_seconds", kind: "int", def: "5", min: 3, max: 10},
 	{key: "player_autoplay_default", kind: "bool", def: "1"},
 	{key: "translator_paused", kind: "bool", def: "0"},
+	// Seasonal shelf: off by default. The genre must be an existing canonical slug,
+	// and the label is short text (empty falls back to the genre name on render).
+	{key: featuredShelfEnabledKey, kind: "bool", def: "0"},
+	{key: featuredShelfGenreKey, kind: "slug", def: ""},
+	{key: featuredShelfLabelKey, kind: "text", def: "", max: featuredShelfLabelMax},
 }
 
 func adminSettingSpecFor(key string) (adminSettingSpec, bool) {
@@ -48,8 +64,43 @@ func ValidateAdminSetting(key, value string) error {
 		if err != nil || n < spec.min || n > spec.max {
 			return fmt.Errorf("%s must be %d..%d", key, spec.min, spec.max)
 		}
+	case "slug":
+		// Empty means "no shelf". Anything else must look like a genre slug; the
+		// store checks that the genre actually exists before saving.
+		if value != "" && !validAdminSlug(value) {
+			return fmt.Errorf("%s must be a genre slug", key)
+		}
+	case "text":
+		if len([]rune(value)) > spec.max {
+			return fmt.Errorf("%s must be at most %d characters", key, spec.max)
+		}
+		for _, r := range value {
+			if unicode.IsControl(r) {
+				return fmt.Errorf("%s contains an unsupported character", key)
+			}
+		}
 	}
 	return nil
+}
+
+// validAdminSlug mirrors the shape genreSlug produces: lowercase letters and
+// digits, single hyphens between groups, nothing else.
+func validAdminSlug(s string) bool {
+	if s == "" || len(s) > 60 {
+		return false
+	}
+	dash := false
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			dash = false
+		case r == '-' && !dash:
+			dash = true
+		default:
+			return false
+		}
+	}
+	return !dash
 }
 
 // AdminSettings returns effective values: stored values over allow-list defaults.
@@ -77,10 +128,26 @@ func (s *Store) AdminSettings() (map[string]string, error) {
 
 // SetAdminSetting validates then upserts one allow-listed setting.
 func (s *Store) SetAdminSetting(key, value string) error {
+	spec, ok := adminSettingSpecFor(key)
+	if !ok {
+		return fmt.Errorf("unknown setting %q", key)
+	}
+	if spec.kind == "text" || spec.kind == "slug" {
+		value = strings.TrimSpace(value)
+	}
 	if err := ValidateAdminSetting(key, value); err != nil {
 		return err
 	}
-	if spec, _ := adminSettingSpecFor(key); spec.kind == "int" {
+	// A slug is only useful when it resolves: reject a typo instead of storing a
+	// shelf that silently never renders.
+	if spec.kind == "slug" && value != "" {
+		if _, found, err := s.GenreBySlug(value); err != nil {
+			return err
+		} else if !found {
+			return fmt.Errorf("unknown genre %q", value)
+		}
+	}
+	if spec.kind == "int" {
 		value = strconv.Itoa(mustAtoi(value))
 	}
 	_, err := s.db.Exec(`INSERT INTO admin_settings(key,value,updated_at) VALUES(?,?,?)
