@@ -255,6 +255,9 @@ func TestSignInShellUsesServerSession(t *testing.T) {
 	if !strings.Contains(string(sw), "const shell = url.pathname === '/';") {
 		t.Fatal("sw.js does not restrict navigate caching to '/'")
 	}
+	if !strings.Contains(string(sw), "function offlineNav") {
+		t.Fatal("sw.js calls offlineNav without defining it")
+	}
 	if strings.Contains(string(sw), "toklib-shell-v4-") {
 		t.Fatal("sw.js cache version not bumped")
 	}

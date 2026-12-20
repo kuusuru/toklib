@@ -8,6 +8,18 @@ const SHELL = [
   '/icons/apple-touch-icon.png',
 ];
 
+// Offline navigation fallback for every page except the app shell at '/'. /signin and
+// /admin are never served from the '/' cache entry, so without a connection they get
+// this placeholder instead of a rejected promise.
+function offlineNav() {
+  return new Response(
+    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>TokLib is offline</title><h1>You are offline</h1>' +
+      '<p>TokLib needs a connection for this page. Reconnect and try again.</p>',
+    { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
+  );
+}
+
 async function cacheFresh(cache, url) {
   const res = await fetch(new Request(url, { cache: 'reload' }));
   if (!res || !res.ok) throw new Error('TokLib shell cache failed for ' + url);
