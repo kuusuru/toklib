@@ -42,6 +42,18 @@ export function installPromptVisible({ standalone, path, dismissedAt, now } = {}
   return true;
 }
 
+// Width-variant cover URL: /s/{kind}/{id} -> /s/{kind}/{id}?w=N (backend allowlist
+// 96/240/320/480/720/1080; missing/unknown w falls back to the full-size bytes).
+export function withWidth(url, w) {
+  if (!url || !w) return url;
+  return url + (url.includes('?') ? '&' : '?') + 'w=' + w;
+}
+
+export function coverSrcset(url, widths) {
+  if (!url || !widths || !widths.length) return undefined;
+  return widths.map((w) => withWidth(url, w) + ' ' + w + 'w').join(', ');
+}
+
 export function cx(...parts) {
   return parts.filter(Boolean).join(' ');
 }

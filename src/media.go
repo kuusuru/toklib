@@ -1,15 +1,20 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"image"
+	"image/jpeg"
 	"io"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/image/draw"
 )
 
 // mediaIsPaid reports whether cached video metadata marks this id paid/locked. It is checked
@@ -319,16 +324,89 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 // serveDiskImage serves a poster/avatar from the disk image cache, or fetches
 // it once on the image pool and caches it. It returns false only when there is
 // no disk cache configured, letting the generic path take over.
+// posterWidth returns an allowlisted ?w= variant, or 0 for missing/unknown w,
+// which keeps the current byte-for-byte behaviour.
+func posterWidth(r *http.Request) int {
+	w, err := strconv.Atoi(r.URL.Query().Get("w"))
+	if err != nil {
+		return 0
+	}
+	switch w {
+	case 96, 240, 320, 480, 720, 1080:
+		return w
+	}
+	return 0
+}
+
+// posterVariantQuality maps a variant width to its starting JPEG quality and
+// byte budget. Oversized encodes drop quality by 7 per retry, floor 45.
+func posterVariantQuality(w int) (quality, budget int) {
+	switch w {
+	case 96:
+		return 72, 8 << 10
+	case 240:
+		return 72, 32 << 10
+	case 320:
+		return 72, 40 << 10
+	case 480:
+		return 72, 60 << 10
+	case 720:
+		return 72, 150 << 10
+	case 1080:
+		return 78, 250 << 10
+	}
+	return 0, 0
+}
+
+// resizeJPEG downscales a JPEG to at most w wide (never upscales), re-encoding
+// until it fits the budget or quality hits the floor. Non-JPEG or undecodable
+// input falls back to the original bytes.
+func resizeJPEG(b []byte, w int) []byte {
+	src, err := jpeg.Decode(bytes.NewReader(b))
+	if err != nil {
+		return b
+	}
+	sb := src.Bounds()
+	if sb.Dx() <= w {
+		return b
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, w, sb.Dy()*w/sb.Dx()))
+	draw.CatmullRom.Scale(dst, dst.Bounds(), src, sb, draw.Over, nil)
+	quality, budget := posterVariantQuality(w)
+	var out []byte
+	for {
+		var buf bytes.Buffer
+		if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: quality}); err != nil {
+			return b
+		}
+		out = buf.Bytes()
+		if len(out) <= budget || quality <= 45 {
+			return out
+		}
+		quality -= 7
+	}
+}
+
 func (s *Server) serveDiskImage(w http.ResponseWriter, r *http.Request, kind, id, key string, row ProxyStream) bool {
 	ic := s.svc.imageCache
 	if ic == nil {
 		return false
 	}
-	if b := ic.get(key); b != nil {
-		serveImageBytes(w, r, kind, row.ContentType, b)
+	// A ?w= variant is a separate disk-cache entry for the same source id;
+	// the base (no-w) entry stays byte-for-byte as before.
+	cacheKey, variantW := key, 0
+	if w := posterWidth(r); w > 0 {
+		cacheKey, variantW = key+"?w="+strconv.Itoa(w), w
+	}
+	ct := row.ContentType
+	if variantW > 0 {
+		ct = "image/jpeg"
+	}
+	if b := ic.get(cacheKey); b != nil {
+		serveImageBytes(w, r, kind, ct, b)
 		return true
 	}
-	ch, lead := ic.begin(key)
+	ch, lead := ic.begin(cacheKey)
 	if !lead {
 		select {
 		case <-ch:
@@ -336,14 +414,14 @@ func (s *Server) serveDiskImage(w http.ResponseWriter, r *http.Request, kind, id
 			mediaNotFound(w)
 			return true
 		}
-		if b := ic.get(key); b != nil {
-			serveImageBytes(w, r, kind, row.ContentType, b)
+		if b := ic.get(cacheKey); b != nil {
+			serveImageBytes(w, r, kind, ct, b)
 			return true
 		}
 		mediaNotFound(w)
 		return true
 	}
-	defer ic.end(key, ch)
+	defer ic.end(cacheKey, ch)
 	resp, err := s.up.OpenMediaImageCookie(r.Context(), row.URL, http.MethodGet, "", row.Cookie)
 	if err != nil {
 		mediaNotFound(w)
@@ -401,11 +479,15 @@ func (s *Server) serveDiskImage(w http.ResponseWriter, r *http.Request, kind, id
 		mediaNotFound(w)
 		return true
 	}
-	ct := resp.Header.Get("Content-Type")
+	ct = resp.Header.Get("Content-Type")
+	if variantW > 0 {
+		ct = "image/jpeg"
+		b = resizeJPEG(b, variantW)
+	}
 	if ct == "" {
 		ct = "image/jpeg"
 	}
-	if perr := ic.put(key, b); perr != nil {
+	if perr := ic.put(cacheKey, b); perr != nil {
 		// Cache write failure still serves this request.
 	}
 	serveImageBytes(w, r, kind, ct, b)

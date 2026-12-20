@@ -141,7 +141,7 @@ export function Home() {
               <section aria-labelledby="hot-heading">
                 <SectionHead title="What's Hot" subtitle="Most-watched right now" href="/discover?tab=ranking" icon="◆" id="hot-heading" />
                 <ScrollRow label="What's Hot">
-                  {keep(hot).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact priority={i < 6} />)}
+                  {keep(hot).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
                 </ScrollRow>
               </section>
             ) : null}

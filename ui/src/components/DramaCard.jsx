@@ -1,8 +1,8 @@
 import React from 'react';
-import { coverPlaceholderClass, cx, labelsOf } from '../lib.js';
+import { coverPlaceholderClass, coverSrcset, cx, labelsOf, withWidth } from '../lib.js';
 
 // Plain anchor card (no JS click handler, no overlay) so a tap always navigates, with or without JS.
-export function DramaCard({ item, index = 0, rank = 0, compact = false, priority = false }) {
+export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
   const badges = labelsOf(item);
   return (
     <a
@@ -17,7 +17,7 @@ export function DramaCard({ item, index = 0, rank = 0, compact = false, priority
           item.cover ? 'bg-card' : coverPlaceholderClass(index)
         )}
       >
-        {item.cover ? <img src={item.cover} alt="" loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : 'auto'} decoding="async" className="h-full w-full object-cover" /> : <span aria-hidden="true" className="absolute inset-0 grid place-items-center text-2xl text-white/50">▶</span>}
+        {item.cover ? <img src={withWidth(item.cover, 320)} srcSet={coverSrcset(item.cover, [240, 320, 480])} sizes={compact ? '(max-width: 640px) 42vw, 134px' : '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 200px'} alt="" loading="lazy" fetchPriority="auto" decoding="async" className="h-full w-full object-cover" /> : <span aria-hidden="true" className="absolute inset-0 grid place-items-center text-2xl text-white/50">▶</span>}
         {item.quality === 'high' ? (
           <span className="absolute right-1.5 top-1.5 rounded-full bg-emerald-300/95 px-1.5 py-px text-[.56rem] font-extrabold tracking-wide text-emerald-950" title={'High quality' + (item.quality_score ? ' · score ' + item.quality_score : '')}>HQ</span>
         ) : null}
