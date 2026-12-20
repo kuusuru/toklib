@@ -111,11 +111,11 @@ test('natural ended shows a 5 s up-next countdown, then navigates once', () => {
   assert.strictEqual(card.hidden, false);
   assert.ok(card.children[0].textContent.includes('Up next: Episode 3'), 'card names the next episode');
   assert.strictEqual(card.children[1].attrs['aria-live'], 'polite');
-  assert.ok(card.children[1].textContent.includes('in 5 seconds'), 'countdown starts at 5');
+  assert.ok(card.children[1].textContent.includes('Next episode in 5s'), 'countdown starts at 5');
   assert.deepStrictEqual(env.navs, [], 'no instant jump');
   env.flush(4999);
   assert.deepStrictEqual(env.navs, [], 'still counting at 4.999 s');
-  assert.ok(card.children[1].textContent.includes('in 1 second'), 'countdown reaches 1');
+  assert.ok(card.children[1].textContent.includes('Next episode in 1s'), 'countdown reaches 1');
   env.advance(1000); env.flush(0);
   assert.deepStrictEqual(env.navs, ['/watch/ep3'], 'navigation must target the next watch URL');
   assert.strictEqual(env.engine.isCounting(), false);
@@ -200,7 +200,7 @@ test('countdownMs 8000 counts for eight seconds', () => {
   env.video.fire('play');
   env.engine.handleEnded();
   const card = env.root.children[env.root.children.length - 1];
-  assert.ok(card.children[1].textContent.includes('in 8 seconds'), 'countdown starts at 8');
+  assert.ok(card.children[1].textContent.includes('Next episode in 8s'), 'countdown starts at 8');
   env.flush(7999);
   assert.deepStrictEqual(env.navs, [], 'still counting at 7.999 s');
   env.advance(1000); env.flush(0);
@@ -288,6 +288,19 @@ test('paid/locked or last episode keeps the end card (no next href)', () => {
   // A non-watch href (defensive) is never treated as an episode.
   const odd = makeEnv({ episode: 2, getNextHref: () => '/drama/x' });
   assert.strictEqual(odd.engine.handleEnded(), false);
+});
+
+test('play now jumps immediately, once, and stops the countdown', () => {
+  const env = makeEnv({ episode: 2 });
+  env.video.fire('play');
+  env.engine.handleEnded();
+  const card = env.root.children[env.root.children.length - 1];
+  card.children[3].fire('click');
+  assert.deepStrictEqual(env.navs, ['/watch/ep3'], 'play now navigates at once');
+  assert.strictEqual(env.engine.isCounting(), false);
+  assert.strictEqual(card.hidden, true);
+  env.flush(6000);
+  assert.deepStrictEqual(env.navs, ['/watch/ep3'], 'the countdown never fires a second navigation');
 });
 
 let failed = 0;

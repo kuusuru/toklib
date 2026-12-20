@@ -129,4 +129,19 @@ function key(k, target) {
   assert.strictEqual(calls.play, 0);
 }
 
-console.log('watch shortcuts: 8/8 pass');
+// Touch: a double tap on the side thirds seeks instead of liking.
+{
+  const { sc, timers, calls } = setup();
+  const target = { getBoundingClientRect: () => ({ left: 0, width: 300 }) };
+  sc.tap({ clientX: 30, target }, true);
+  timers.advance(120);
+  sc.tap({ clientX: 30, target }, true);
+  assert.deepStrictEqual(calls.seek, [-5], 'left third seeks back');
+  assert.strictEqual(calls.like, 0, 'side double tap must not like');
+  sc.tap({ clientX: 270, target }, true);
+  timers.advance(120);
+  sc.tap({ clientX: 270, target }, true);
+  assert.deepStrictEqual(calls.seek, [-5, 5], 'right third seeks forward');
+}
+
+console.log('watch shortcuts: 9/9 pass');

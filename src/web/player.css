@@ -1,0 +1,89 @@
+/* Player v2: desktop theater with an episodes drawer, mobile edge-to-edge.
+   Loaded only on /watch/{id} so the shared app shell stays inside its gzip budget. */
+
+.watchpage { background: #070508; }
+
+/* Ambient surface behind the framed stage. Static gradients only: no canvas, no
+   real-time blur, nothing that repaints while the video plays. */
+.watchstage { background:
+  radial-gradient(60% 62% at 46% 38%, rgba(254,44,85,.15), transparent 72%),
+  radial-gradient(52% 58% at 62% 66%, rgba(18,184,166,.10), transparent 74%),
+  #070508; }
+
+.watchtoptext strong { max-width: min(62vw, 40rem); }
+.watchtoptext small { font-variant-numeric: tabular-nums; }
+
+/* Bottom bar: one row of real controls, volume slider on pointer devices. */
+.watchbottom { gap: .45rem; background: linear-gradient(transparent, rgba(0,0,0,.9) 34%); }
+.watchctlrow { gap: .38rem; }
+.wctl-icon { width: 2.35rem; padding: .34rem; }
+.wctl-icon svg { width: 1.15rem; height: 1.15rem; }
+.watchvol { display: inline-flex; align-items: center; gap: .3rem; padding: 0 .25rem; }
+.watchvol input { width: 5.2rem; accent-color: var(--rose); }
+.watchvol svg { width: 1rem; height: 1rem; }
+@media (max-width: 899px) {
+  .watchvol, .watchback { display: none; }
+}
+
+/* Auto-hiding controls: revealed on pointer move, focus, pause and keyboard. */
+.watchtop.overlay, .watchbottom, .watchrail { transition: opacity .25s ease, right .24s ease; }
+.watchroot.controls-hidden .watchtop.overlay,
+.watchroot.controls-hidden .watchbottom,
+.watchroot.controls-hidden .watchrail { opacity: 0; pointer-events: none; }
+.watchroot.controls-hidden { cursor: none; }
+.watchroot.uihidden .watchtop.overlay { opacity: 0; pointer-events: none; }
+
+/* Next-episode pill: countdown plus two explicit choices. */
+.watchupnext { grid-template-columns: 1fr 1fr; gap: .4rem; padding: .75rem .8rem; }
+.watchupnext-label, .watchupnext-count { grid-column: 1 / -1; }
+.watchupnext-count { font-variant-numeric: tabular-nums; }
+.watchupnext-cancel { grid-column: 1; }
+.watchupnext-play { grid-column: 2; min-height: 2.75rem; border: 0; border-radius: 999px; background: var(--rose); color: #fff; font: inherit; font-size: .85rem; font-weight: 800; cursor: pointer; }
+.watchupnext-play:active, .watchupnext-cancel:active { transform: scale(.97); }
+
+/* Drawer info block. */
+.watchinfo { display: grid; gap: .25rem; padding: .55rem .6rem; border-radius: .75rem; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.watchinfo strong { font-size: .88rem; line-height: 1.3; }
+.watchinfo .sub { margin: 0; font-size: .72rem; }
+.watchinfo .pillbtn { justify-self: start; margin-top: .25rem; font-size: .72rem; padding: .4rem .75rem; }
+.watchranges { margin-top: .1rem; }
+.watchranges .eprange { min-height: 34px; padding: .32rem .7rem; font-size: .72rem; }
+.watchgrid .epbtn[hidden] { display: none; }
+
+@media (min-width: 900px) {
+  /* Framed 9:16 stage in the remaining column, drawer on the right. */
+  .watchstage { right: 0; transition: right .24s ease; }
+  .watchroot.draweropen .watchstage { right: 340px; }
+  .watchroot.draweropen .watchbottom { right: 340px; }
+  .watchroot.draweropen .watchtop.overlay { right: 340px; }
+  .watchbottom { transition: right .24s ease, opacity .25s ease; }
+  .watchvideo {
+    width: min(100%, calc(100dvh * 9 / 16));
+    height: 100%;
+    margin: 0 auto;
+    border-radius: 1rem;
+    background: #000;
+    box-shadow: 0 30px 90px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.07);
+  }
+  .watchvideo.standby { left: 50%; right: auto; transform: translateX(-50%); }
+  .watchvideo.active { border-radius: 1rem; }
+  .playcircle { box-shadow: 0 10px 40px rgba(0,0,0,.55); }
+  .watchbottom { padding-left: 1.4rem; padding-right: 1.4rem; }
+  .watchtop.overlay { padding-left: 1.4rem; padding-right: 1.4rem; }
+
+  /* The bottom sheet becomes a persistent, collapsible right drawer. */
+  .watchsheet {
+    position: fixed; top: 0; right: 0; bottom: 0; left: auto;
+    width: 340px; max-width: 340px; max-height: none; height: 100dvh;
+    border-radius: 0; border-top: 0; border-left: 1px solid rgba(255,255,255,.1);
+    padding: calc(env(safe-area-inset-top) + .9rem) 1rem calc(env(safe-area-inset-bottom) + 1rem);
+    box-shadow: -18px 0 50px rgba(0,0,0,.45);
+    animation: none !important;
+  }
+  .watchsheet.closing { animation: none !important; }
+  .watchsheet .sheethandle { display: none; }
+  .watchsheet .watchgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .watchsheet .sheetmorelist { gap: .5rem; }
+  .watchsheet .sheetdrama { flex-basis: 5rem; }
+  .sheetbackdrop { display: none !important; }
+}
