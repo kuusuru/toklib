@@ -8,6 +8,19 @@ import (
 // the fields a viewer may search are indexed: the title, the synopsis and the theme names.
 // Creator handles, nicknames, captions and source URLs are never written to the index.
 func (s *Store) SyncDramaSearch(d Drama) error {
+	return s.syncDramaSearchEn(d, "", "")
+}
+
+// syncDramaSearchEn indexes the English title/synopsis when present, else the scrubbed
+// original. The English text is already scrubbed and capped by the translator.
+func (s *Store) syncDramaSearchEn(d Drama, titleEn, descEn string) error {
+	title, synopsis := d.Title, d.Description
+	if strings.TrimSpace(titleEn) != "" {
+		title = titleEn
+	}
+	if strings.TrimSpace(descEn) != "" {
+		synopsis = descEn
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -17,7 +30,7 @@ func (s *Store) SyncDramaSearch(d Drama) error {
 		return err
 	}
 	if _, err := tx.Exec(`INSERT INTO drama_fts(id,title,synopsis,tags) VALUES(?,?,?,?)`,
-		d.ID, CleanText(d.Title, 200), CleanText(d.Description, 2000), ftsTags(d)); err != nil {
+		d.ID, CleanText(title, 200), CleanText(synopsis, 2000), ftsTags(d)); err != nil {
 		_ = tx.Rollback()
 		return err
 	}

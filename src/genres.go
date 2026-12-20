@@ -202,7 +202,7 @@ func (s *Store) GenreCatalog(slug string, offset, limit int) ([]CatalogRow, int,
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM drama_genres WHERE genre_id=?`, g.ID).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.catalogRowsQuery(`SELECT c.data,c.sources,c.rank,c.first_seen,c.release_at,c.last_seen,c.updated_at
+	rows, err := s.catalogRowsQuery(`SELECT c.data,c.sources,c.rank,c.first_seen,c.release_at,c.last_seen,c.updated_at,c.title_en,c.description_en,c.source_lang,c.translated_hash,c.translated_at,c.translate_attempts,c.translate_next_at
 		FROM drama_catalog c JOIN drama_genres dg ON dg.drama_id=c.id
 		WHERE dg.genre_id=? ORDER BY c.views DESC, c.id ASC LIMIT ? OFFSET ?`, g.ID, limit, offset)
 	return rows, total, err

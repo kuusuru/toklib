@@ -13,12 +13,35 @@ import (
 // by the signed-in collector; Sources lists every listing/search source that exposed it.
 type CatalogRow struct {
 	Drama
-	Sources   []string `json:"-"`
-	Rank      int      `json:"-"`
-	FirstSeen int64    `json:"-"`
-	ReleaseAt int64    `json:"-"`
-	LastSeen  int64    `json:"-"`
-	UpdatedAt int64    `json:"-"`
+	Sources           []string `json:"-"`
+	Rank              int      `json:"-"`
+	FirstSeen         int64    `json:"-"`
+	ReleaseAt         int64    `json:"-"`
+	LastSeen          int64    `json:"-"`
+	UpdatedAt         int64    `json:"-"`
+	TitleEn           string   `json:"-"`
+	DescriptionEn     string   `json:"-"`
+	SourceLang        string   `json:"-"`
+	TranslatedHash    string   `json:"-"`
+	TranslatedAt      int64    `json:"-"`
+	TranslateAttempts int      `json:"-"`
+	TranslateNextAt   int64    `json:"-"`
+}
+
+// DisplayTitle returns the English title when translated, else the scrubbed original.
+func (r CatalogRow) DisplayTitle() string {
+	if strings.TrimSpace(r.TitleEn) != "" {
+		return CleanText(r.TitleEn, 200)
+	}
+	return CleanText(r.Drama.Title, 200)
+}
+
+// DisplayDescription returns the English description when translated, else the scrubbed original.
+func (r CatalogRow) DisplayDescription() string {
+	if strings.TrimSpace(r.DescriptionEn) != "" {
+		return CleanText(r.DescriptionEn, 2000)
+	}
+	return CleanText(r.Drama.Description, 2000)
 }
 
 func splitSourceList(s string) []string {
@@ -141,16 +164,26 @@ func (s *Store) CatalogPut(d Drama, source string, rank int) (bool, error) {
 	now := time.Now().Unix()
 	var oldData, oldSources string
 	var oldRank int
-	err := s.db.QueryRow(`SELECT data,sources,rank FROM drama_catalog WHERE id=?`, id).Scan(&oldData, &oldSources, &oldRank)
-	inserted := false
-	if errors.Is(err, sql.ErrNoRows) {
-		inserted = true
-	} else if err != nil {
+	var oldRow CatalogRow
+	oldHas := false
+	if err := s.db.QueryRow(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog WHERE id=?`, id).Scan(&oldData, &oldSources, &oldRank, &oldRow.FirstSeen, &oldRow.ReleaseAt, &oldRow.LastSeen, &oldRow.UpdatedAt, &oldRow.TitleEn, &oldRow.DescriptionEn, &oldRow.SourceLang, &oldRow.TranslatedHash, &oldRow.TranslatedAt, &oldRow.TranslateAttempts, &oldRow.TranslateNextAt); err == nil {
+		oldHas = true
+	} else if !errors.Is(err, sql.ErrNoRows) {
 		return false, err
-	} else {
+	}
+	inserted := !oldHas
+	if oldHas {
 		var old Drama
 		if jerr := json.Unmarshal([]byte(oldData), &old); jerr == nil {
+			// Invalidate only when the merged source text actually changed; merging
+			// keeps the old text when the new listing omits it, so that is no change.
+			changed := old.Title != d.Title || old.Description != d.Description
 			d = mergeDramaMetadata(old, d)
+			if changed && (old.Title != d.Title || old.Description != d.Description) {
+				oldRow.TitleEn, oldRow.DescriptionEn, oldRow.SourceLang, oldRow.TranslatedHash, oldRow.TranslatedAt, oldRow.TranslateAttempts, oldRow.TranslateNextAt = "", "", "", "", 0, 0, 0
+			}
+		} else {
+			_ = mergeDramaMetadata(old, d)
 		}
 		if rank <= 0 {
 			rank = oldRank
@@ -185,13 +218,13 @@ func (s *Store) CatalogPut(d Drama, source string, rank int) (bool, error) {
 		}
 		return true, err
 	}
-	_, err = s.db.Exec(`UPDATE drama_catalog SET title=?, data=?, sources=?, rank=?, views=?, limited_free=?, label_hot=?, label_new=?, episodes=?, release_at=CASE WHEN ?>0 THEN ? ELSE release_at END, last_seen=?, updated_at=? WHERE id=?`,
-		d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, d.NumVideos, d.ReleaseAt, d.ReleaseAt, now, now, id)
+	_, err = s.db.Exec(`UPDATE drama_catalog SET title=?, data=?, sources=?, rank=?, views=?, limited_free=?, label_hot=?, label_new=?, episodes=?, title_en=?, description_en=?, source_lang=?, translated_hash=?, translated_at=?, translate_attempts=?, translate_next_at=?, release_at=CASE WHEN ?>0 THEN ? ELSE release_at END, last_seen=?, updated_at=? WHERE id=?`,
+		d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, d.NumVideos, oldRow.TitleEn, oldRow.DescriptionEn, oldRow.SourceLang, oldRow.TranslatedHash, oldRow.TranslatedAt, oldRow.TranslateAttempts, oldRow.TranslateNextAt, d.ReleaseAt, d.ReleaseAt, now, now, id)
 	if err == nil {
 		err = s.SyncDramaGenres(d)
 	}
 	if err == nil {
-		err = s.SyncDramaSearch(d)
+		err = s.syncDramaSearchEn(d, oldRow.TitleEn, oldRow.DescriptionEn)
 	}
 	return false, err
 }
@@ -199,7 +232,7 @@ func (s *Store) CatalogPut(d Drama, source string, rank int) (bool, error) {
 func scanCatalogRow(scanner interface{ Scan(dest ...any) error }) (CatalogRow, error) {
 	var row CatalogRow
 	var data, sources string
-	err := scanner.Scan(&data, &sources, &row.Rank, &row.FirstSeen, &row.ReleaseAt, &row.LastSeen, &row.UpdatedAt)
+	err := scanner.Scan(&data, &sources, &row.Rank, &row.FirstSeen, &row.ReleaseAt, &row.LastSeen, &row.UpdatedAt, &row.TitleEn, &row.DescriptionEn, &row.SourceLang, &row.TranslatedHash, &row.TranslatedAt, &row.TranslateAttempts, &row.TranslateNextAt)
 	if err != nil {
 		return row, err
 	}
@@ -215,7 +248,7 @@ func (s *Store) CatalogGet(id string) (CatalogRow, bool, error) {
 	if !ok {
 		return CatalogRow{}, false, nil
 	}
-	row, err := scanCatalogRow(s.db.QueryRow(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at FROM drama_catalog WHERE id=?`, canonical))
+	row, err := scanCatalogRow(s.db.QueryRow(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog WHERE id=?`, canonical))
 	if errors.Is(err, sql.ErrNoRows) {
 		return CatalogRow{}, false, nil
 	}
@@ -245,7 +278,7 @@ func (s *Store) CatalogSample(limit int) ([]CatalogRow, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 400
 	}
-	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at FROM drama_catalog
+	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
 		ORDER BY CASE WHEN rank>0 THEN 0 ELSE 1 END, rank ASC, views DESC, id ASC LIMIT ?`, limit)
 }
 
@@ -253,7 +286,7 @@ func (s *Store) CatalogRanked(limit int) ([]CatalogRow, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 12
 	}
-	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at FROM drama_catalog
+	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
 		WHERE rank>0 ORDER BY rank ASC, id ASC LIMIT ?`, limit)
 }
 
@@ -261,7 +294,7 @@ func (s *Store) CatalogNew(limit int) ([]CatalogRow, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 12
 	}
-	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at FROM drama_catalog
+	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
 		WHERE label_new=1 OR sources LIKE '%theme:9%' ORDER BY CASE WHEN release_at>0 THEN release_at ELSE first_seen END DESC, id ASC LIMIT ?`, limit)
 }
 
@@ -275,7 +308,7 @@ func (s *Store) CatalogCentury(limit int) ([]CatalogRow, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 12
 	}
-	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at FROM drama_catalog
+	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
 		WHERE episodes>=? ORDER BY episodes DESC, views DESC, id ASC LIMIT ?`, centuryEpisodes, limit)
 }
 
@@ -300,7 +333,7 @@ func (s *Store) CatalogPage(offset, limit int) ([]CatalogRow, error) {
 	if limit > 100 {
 		limit = 100
 	}
-	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at FROM drama_catalog
+	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
 		ORDER BY views DESC, id ASC LIMIT ? OFFSET ?`, limit, offset)
 }
 
@@ -328,7 +361,7 @@ func (s *Store) CatalogSearch(q string, offset, limit int) ([]CatalogRow, int, e
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM drama_fts WHERE drama_fts MATCH ?`, match).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.catalogRowsQuery(`SELECT c.data,c.sources,c.rank,c.first_seen,c.release_at,c.last_seen,c.updated_at
+	rows, err := s.catalogRowsQuery(`SELECT c.data,c.sources,c.rank,c.first_seen,c.release_at,c.last_seen,c.updated_at,c.title_en,c.description_en,c.source_lang,c.translated_hash,c.translated_at,c.translate_attempts,c.translate_next_at
 		FROM drama_catalog c JOIN drama_fts ON drama_fts.id=c.id WHERE drama_fts MATCH ?
 		ORDER BY c.views DESC, c.id ASC LIMIT ? OFFSET ?`, match, limit, offset)
 	return rows, total, err

@@ -65,6 +65,7 @@ type LoginView struct {
 	PasswordSaved bool
 	Users         []AdminUserView
 	Catalog       CatalogCounts
+	Translations  TranslationStats
 	SignedIn      bool
 	ClerkEnabled  bool
 	ClerkPK       string
@@ -184,6 +185,8 @@ func (s *Server) routes() {
 	f("POST /admin/genres/assign", s.adminOnly(s.handleAdminGenreAssign))
 	f("POST /admin/genres/remove", s.adminOnly(s.handleAdminGenreRemove))
 	f("GET /admin/feed", s.adminOnly(s.handleAdminFeed))
+	f("POST /admin/translations/translate", s.adminOnly(s.handleAdminTranslateNudge))
+	f("GET /admin/api/translations", s.adminOnly(s.handleAdminTranslationsAPI))
 	f("GET /admin/login/qr.png", s.adminOnly(s.handleLoginQR))
 	f("GET /admin/api/login/status", s.adminOnly(s.handleAPILoginStatus))
 	f("POST /admin/api/login/password", s.adminOnly(s.handleAPIPasswordLogin))
@@ -376,6 +379,7 @@ func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 		v.SignedIn = true
 	}
 	v.Catalog, _ = s.st.CatalogCounts()
+	v.Translations = s.svc.TranslationStats()
 	if users, err := s.st.AdminUsers(); err == nil {
 		for _, u := range users {
 			av := AdminUserView{ClerkID: u.ClerkID, Role: u.Role}

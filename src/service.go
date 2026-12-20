@@ -45,6 +45,9 @@ type Service struct {
 
 	mediaCache *MediaCache
 	coldPre    *dramaColdPrefetch
+
+	translator     *geminiClient
+	translateNudge chan struct{}
 }
 
 func NewService(cfg *Config, up *Upstream, st *Store) *Service {
@@ -878,6 +881,7 @@ func (s *Service) popFeedBuf(exclude map[string]bool) []Video {
 // background warm loop is opt-in (TOKLIB_FEED_WARM=1). With it off the feed is collected on demand
 // when an admin opens it, and nothing runs in the background with no viewer.
 func (s *Service) Start(ctx context.Context) {
+	s.StartTranslation(ctx)
 	if !s.cfg.CollectorReady() {
 		return
 	}

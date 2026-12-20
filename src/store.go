@@ -105,6 +105,14 @@ func OpenStore(path string) (*Store, error) {
 	_, _ = db.Exec(`ALTER TABLE media ADD COLUMN cookie TEXT NOT NULL DEFAULT ''`)
 	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN release_at INTEGER NOT NULL DEFAULT 0`)
 	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN episodes INTEGER NOT NULL DEFAULT 0`)
+	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN title_en TEXT NOT NULL DEFAULT ''`)
+	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN description_en TEXT NOT NULL DEFAULT ''`)
+	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN source_lang TEXT NOT NULL DEFAULT ''`)
+	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN translated_hash TEXT NOT NULL DEFAULT ''`)
+	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN translated_at INTEGER NOT NULL DEFAULT 0`)
+	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN translate_attempts INTEGER NOT NULL DEFAULT 0`)
+	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN translate_next_at INTEGER NOT NULL DEFAULT 0`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_drama_catalog_translated_at ON drama_catalog(translated_at)`)
 	// Backfill the episode count from the stored drama JSON so rows written before the column
 	// existed still reach the Century shelf. Only rows with no count yet are read.
 	type pendingCount struct {

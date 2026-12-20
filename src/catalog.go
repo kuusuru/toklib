@@ -485,7 +485,7 @@ func (s *Service) catalogSummary() CatalogSummary {
 func homeDramaFromRow(row CatalogRow, rank int) HomeDrama {
 	d := row.Drama
 	hd := HomeDrama{
-		ID: d.ID, Title: d.Title, Description: d.Description, Cover: d.Cover,
+		ID: d.ID, Title: row.DisplayTitle(), Description: row.DisplayDescription(), Cover: d.Cover,
 		Href: "/drama/" + d.ID, NumVideos: d.NumVideos, Views: d.Views,
 		Themes: d.Themes, LabelHot: d.LabelHot, LabelNew: d.LabelNew,
 		IsLimitedFree: d.IsLimitedFree, Rank: rank,

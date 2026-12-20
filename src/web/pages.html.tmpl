@@ -158,6 +158,11 @@
       <h2>Catalog</h2>
       <p class="sub">{{.Catalog.Total}} dramas · {{.Catalog.Ranked}} ranked · {{.Catalog.Hot}} HOT · {{.Catalog.New}} NEW · {{.Catalog.LimitedFree}} limited free</p>
     </section>
+    <section aria-label="Translations">
+      <h2>Translations</h2>
+      <p class="sub">{{if .Translations.Enabled}}Enabled{{else}}Disabled{{end}} · {{.Translations.KeyCount}} key(s) · model {{.Translations.Model}} · {{.Translations.Pending}} pending · {{.Translations.Translated}} translated · {{.Translations.EnglishSkipped}} English-skipped · last translated {{if .Translations.LastTranslatedLabel}}{{.Translations.LastTranslatedLabel}}{{else}}never{{end}}</p>
+      <form action="/admin/translations/translate" method="post"><button type="submit">Translate next batch</button></form>
+    </section>
     {{if .Users}}
     <section aria-label="Users">
       <h2>Users</h2>
@@ -510,9 +515,11 @@
         <button class="actbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-kind="drama" data-key="{{.Drama.ID}}" data-label="{{.Drama.Title}}" data-subtitle="{{.EPLabel}}" aria-pressed="{{.Saved}}"><span class="actico" aria-hidden="true">♡</span><span class="actlabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>
         <button class="actbtn js-share" type="button" data-title="{{.Drama.Title}}"><span class="actico" aria-hidden="true">↗</span><span class="actlabel">Share</span></button>
       </div>
+      {{if .TitleEn}}<p class="sub">English translation of the original title: {{.OrigTitle}}</p>{{end}}
       {{if .Drama.Description}}
       <div class="descbox">
         <p id="dramaDesc" class="dramadesc {{if .ShowMore}}clamped{{end}}">{{.Drama.Description}}</p>
+        {{if .DescriptionEn}}<p class="sub">Original description: {{.OrigDescription}}</p>{{end}}
         {{if .ShowMore}}<button id="descToggle" class="showmore js-desc-toggle" type="button" aria-expanded="false">Show more</button>{{end}}
       </div>
       {{end}}

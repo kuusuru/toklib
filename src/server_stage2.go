@@ -60,6 +60,10 @@ type DramaPageView struct {
 	Episodes        []EpisodeView
 	EpisodeCount    int
 	ShowMore        bool
+	OrigTitle       string
+	OrigDescription string
+	TitleEn         string
+	DescriptionEn   string
 	Genres          []Genre
 	Recommendations []DramaItemView
 	RecNote         string
@@ -402,6 +406,17 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	}
 	// TikTok's publish time when known, else first-seen, always labelled for what it is.
 	if row, ok, _ := s.st.CatalogGet(id); ok {
+		if row.TitleEn != "" || row.DescriptionEn != "" {
+			v.OrigTitle, v.OrigDescription = v.Drama.Title, v.Drama.Description
+			if row.TitleEn != "" {
+				v.Drama.Title = row.TitleEn
+				v.TitleEn = row.TitleEn
+			}
+			if row.DescriptionEn != "" {
+				v.Drama.Description = row.DescriptionEn
+				v.DescriptionEn = row.DescriptionEn
+			}
+		}
 		switch {
 		case row.ReleaseAt > 0:
 			v.FirstSeenLabel = "Released " + time.Unix(row.ReleaseAt, 0).UTC().Format("2 Jan 2006")

@@ -51,6 +51,19 @@ type Config struct {
 	S3Prefix               string
 	S3AccessKeyFile        string
 	S3SecretKeyFile        string
+	TranslateKeys          []string
+	TranslateModel         string
+	TranslateInterval      time.Duration
+	TranslateBatch         int
+	TranslateTimeout       time.Duration
+}
+
+// TranslateKeyCount reports how many Gemini keys are configured (count only, never values).
+func (c *Config) TranslateKeyCount() int {
+	if c == nil {
+		return 0
+	}
+	return len(c.TranslateKeys)
 }
 
 // LoginReady reports whether a persistent browser profile and warm worker are configured.
@@ -155,6 +168,33 @@ func LoadConfig() (*Config, error) {
 		S3Prefix:               env("TOKLIB_TG_S3_PREFIX", "toklib/"),
 		S3AccessKeyFile:        env("TOKLIB_TG_S3_ACCESS_KEY_FILE", ""),
 		S3SecretKeyFile:        env("TOKLIB_TG_S3_SECRET_KEY_FILE", ""),
+		TranslateModel:         env("TOKLIB_TRANSLATE_MODEL", "gemini-3.5-flash-lite"),
+		TranslateInterval:      envDur("TOKLIB_TRANSLATE_INTERVAL", 30*time.Second),
+		TranslateBatch:         envNum("TOKLIB_TRANSLATE_BATCH", 5),
+		TranslateTimeout:       envDur("TOKLIB_TRANSLATE_TIMEOUT", 45*time.Second),
+	}
+	for _, part := range strings.Split(os.Getenv("TOKLIB_TRANSLATE_GEMINI_KEYS"), ",") {
+		if key := strings.TrimSpace(part); key != "" {
+			c.TranslateKeys = append(c.TranslateKeys, key)
+		}
+	}
+	if c.TranslateInterval < 5*time.Second {
+		c.TranslateInterval = 5 * time.Second
+	}
+	if c.TranslateInterval > 10*time.Minute {
+		c.TranslateInterval = 10 * time.Minute
+	}
+	if c.TranslateBatch < 1 {
+		c.TranslateBatch = 1
+	}
+	if c.TranslateBatch > 20 {
+		c.TranslateBatch = 20
+	}
+	if c.TranslateTimeout <= 0 {
+		c.TranslateTimeout = 45 * time.Second
+	}
+	if c.TranslateTimeout > 5*time.Minute {
+		c.TranslateTimeout = 5 * time.Minute
 	}
 	c.ProfileDir = env("TOKLIB_PROFILE_DIR", "")
 	if abs, err := filepath.Abs(c.CollectorPath); err == nil {
