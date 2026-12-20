@@ -222,8 +222,9 @@ func TestAdminClerkRole(t *testing.T) {
 	if st := get("user_admin"); st != 200 {
 		t.Fatalf("admin user /admin = %d, want 200", st)
 	}
-	if st := get("user_other"); st != 404 {
-		t.Fatalf("ordinary user /admin = %d, want 404", st)
+	// A signed-in non-admin gets a plain 403 on the HTML view (API paths answer 404).
+	if st := get("user_other"); st != http.StatusForbidden {
+		t.Fatalf("ordinary user /admin = %d, want 403", st)
 	}
 }
 

@@ -110,12 +110,13 @@
 {{define "login"}}<!doctype html>
 <html lang="en">
 <head>{{template "head" .}}</head>
-<body class="loginpage">
+<body class="loginpage"{{if .ClerkPK}} data-clerk-pk="{{.ClerkPK}}" data-clerk-script="{{.ClerkScript}}"{{end}}>
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
     <span class="spacer"></span>
     <a class="modeswitch" href="/admin/genres">Genres</a>
     <a class="modeswitch" href="/admin/feed">Feed</a>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
   </header>
   <main class="loginwrap">
     <h1>TikTok account worker</h1>
@@ -230,6 +231,30 @@
       </form>
       {{end}}
     </section>
+  </main>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "admin_login"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}<meta name="robots" content="noindex, nofollow"></head>
+<body class="loginpage">
+  <header class="topbar">
+    <a class="brand" href="/">TokLib</a>
+    <span class="spacer"></span>
+  </header>
+  <main class="loginwrap">
+    <h1>Admin sign in</h1>
+    {{if not .Enabled}}
+    <p class="error" role="alert">Sign-in is not configured on this server, so the admin area cannot be opened through the tunnel here.</p>
+    {{else if .SignedIn}}
+    <p class="error" role="alert">This account is not allowed to use the admin area.</p>
+    <p class="sub">Ask the owner to add your Clerk user id to the admin list.</p>
+    {{else}}
+    <p class="sub">Sign in with the admin account to continue.</p>
+    <div id="clerkSignIn" class="clerkbox" data-clerk-redirect="/admin" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}"><p class="muted">Loading sign-in…</p></div>
+    {{end}}
   </main>
   <script src="{{asset "app.js"}}" defer></script>
 </body>

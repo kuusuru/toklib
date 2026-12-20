@@ -2508,12 +2508,20 @@
       });
     };
     loadClerk().then((clerk) => {
+      // Admin sign-in lands on /admin; the viewer's own sign-in lands on /profiles.
+      const redirect = (clerkRoot && clerkRoot.dataset.clerkRedirect) || '/profiles';
       if (clerkRoot) {
-        if (clerk.user) { location.href = '/profiles'; return; }
+        if (clerk.user) { location.href = redirect; return; }
+        let navigated = false;
+        clerk.addListener(({ user }) => {
+          if (user && !navigated) { navigated = true; location.href = redirect; }
+        });
         clerk.mountSignIn(clerkRoot);
       }
       const out = document.getElementById('signOutBtn');
       if (out) out.addEventListener('click', () => clerk.signOut().then(() => { location.href = '/signin'; }));
+      const adminOut = document.getElementById('adminSignOut');
+      if (adminOut) adminOut.addEventListener('click', () => clerk.signOut().then(() => { location.href = '/admin/login'; }));
     }).catch(() => flash('Sign-in could not load. Try again in a moment.'));
   }
 
