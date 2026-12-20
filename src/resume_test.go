@@ -120,6 +120,24 @@ func TestEpisodeProgressLines(t *testing.T) {
 	if eps[1].WatchedPct != 0 {
 		t.Fatalf("unwatched episode got a line: %+v", eps[1])
 	}
+	// A near-end save is Finished (same rule as Continue), a mid-episode save is not.
+	if err := st.ProgressPut(Progress{VideoID: "333", PositionMs: 118_000, DurationMs: 120_000}, profile); err != nil {
+		t.Fatal(err)
+	}
+	eps2 := []EpisodeView{{ID: "333"}, {ID: "444"}}
+	s.applyEpisodeProgress(eps2, "", profile)
+	if !eps2[0].Finished || eps2[0].WatchedPct != 98 {
+		t.Fatalf("near-end episode should be finished: %+v", eps2[0])
+	}
+	if eps2[1].Finished {
+		t.Fatalf("unwatched episode marked finished: %+v", eps2[1])
+	}
+	// The API part maps carry the same progress.
+	parts := []map[string]any{{"video": map[string]any{"id": "333"}}, {"video": map[string]any{"id": "444"}}}
+	s.applyAPIProgress(parts, "", profile)
+	if parts[0]["watched_pct"] != 98 || parts[0]["finished"] != true || parts[1]["watched_pct"] != nil || parts[1]["finished"] != nil {
+		t.Fatalf("api progress: %+v %+v", parts[0], parts[1])
+	}
 }
 
 // TestDramaPagePlayGoesToPlayer proves the confirmed next-drama link lands on the player,

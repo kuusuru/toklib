@@ -30,6 +30,7 @@ function makeEl(tag) {
       toggle(c, on) { if (on === undefined) on = !classes.has(c); if (on) classes.add(c); else classes.delete(c); return on; },
     },
     setAttribute(k, v) { this.attrs[k] = v; },
+    querySelector(sel) { const cls = sel.replace(/^\./, ''); for (const c of this.children) { if (c.className && c.className.split(/\s+/).includes(cls)) return c; const found = c.querySelector && c.querySelector(sel); if (found) return found; } return null; },
     appendChild(c) { this.children.push(c); return c; },
     addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); },
     fire(t) { (this.listeners[t] || []).forEach((fn) => fn()); },
@@ -69,7 +70,11 @@ function makeEnv(opts) {
     nav: (href) => { navs.push(href); },
     now: () => now,
     document: { createElement: (tag) => makeEl(tag) },
+    getNextLabel: opts.getNextLabel || (() => 'Episode ' + ((opts.episode == null ? 2 : opts.episode) + 1)),
+    onCancel: opts.onCancel || (() => {}),
+    reducedMotion: opts.reducedMotion || (() => false),
     schedule(fn, ms) { timers.push({ at: now + ms, fn, cancelled: false }); return timers.length; },
+    cancel(id) { const t = timers[id - 1]; if (t) t.cancelled = true; },
   });
   return {
     engine, root, video, store, navs,
@@ -79,7 +84,7 @@ function makeEnv(opts) {
       const limit = now + (ms == null ? 0 : ms);
       timers.sort((a, b) => a.at - b.at);
       for (const t of timers) {
-        if (!t.cancelled && t.at <= limit) { t.cancelled = true; t.fn(); }
+        if (!t.cancelled && t.at <= limit) { t.cancelled = true; if (t.at > now) now = t.at; t.fn(); }
       }
     },
   };
@@ -88,18 +93,82 @@ function makeEnv(opts) {
 const tests = [];
 function test(name, fn) { tests.push([name, fn]); }
 
-test('natural ended with a free next navigates once and marks the next episode', () => {
+test('natural ended shows a 5 s up-next countdown, then navigates once', () => {
   const env = makeEnv({ episode: 2 });
   env.video.fire('play');
-  assert.strictEqual(env.engine.handleEnded(), true, 'natural ended should auto-advance');
+  assert.strictEqual(env.engine.handleEnded(), true, 'natural ended should start the countdown');
   assert.strictEqual(env.engine.isAdvanced(), true);
+  assert.strictEqual(env.engine.isCounting(), true);
   assert.deepStrictEqual(env.store.dump(), { 'toklib:autoadv': '3' }, 'marker must name the next episode');
-  env.flush(300);
+  const card = env.root.children[env.root.children.length - 1];
+  assert.strictEqual(card.id, 'watchUpNext');
+  assert.strictEqual(card.hidden, false);
+  assert.ok(card.children[0].textContent.includes('Up next: Episode 3'), 'card names the next episode');
+  assert.strictEqual(card.children[1].attrs['aria-live'], 'polite');
+  assert.ok(card.children[1].textContent.includes('in 5 seconds'), 'countdown starts at 5');
+  assert.deepStrictEqual(env.navs, [], 'no instant jump');
+  env.flush(4999);
+  assert.deepStrictEqual(env.navs, [], 'still counting at 4.999 s');
+  assert.ok(card.children[1].textContent.includes('in 1 second'), 'countdown reaches 1');
+  env.advance(1000); env.flush(0);
   assert.deepStrictEqual(env.navs, ['/watch/ep3'], 'navigation must target the next watch URL');
+  assert.strictEqual(env.engine.isCounting(), false);
+  assert.strictEqual(card.hidden, true);
   // A second ended on the same page never advances twice.
   assert.strictEqual(env.engine.handleEnded(), false, 'one advance per episode page');
   env.flush(300);
   assert.strictEqual(env.navs.length, 1);
+});
+
+test('cancel dismisses the card, keeps the end card, and a replay can count down again', () => {
+  let stayed = 0;
+  const env = makeEnv({ episode: 2, onCancel: () => { stayed++; } });
+  env.video.fire('play');
+  env.engine.handleEnded();
+  const card = env.root.children[env.root.children.length - 1];
+  card.children[2].fire('click');
+  assert.strictEqual(env.engine.isCounting(), false);
+  assert.strictEqual(card.hidden, true);
+  assert.strictEqual(stayed, 1, 'cancel reports the stay');
+  assert.deepStrictEqual(env.store.dump(), {});
+  env.flush(6000);
+  assert.deepStrictEqual(env.navs, [], 'cancelled countdown never navigates');
+  env.video.fire('play');
+  assert.strictEqual(env.engine.handleEnded(), true, 'replay end counts down again');
+  env.flush(5000);
+  assert.deepStrictEqual(env.navs, ['/watch/ep3']);
+});
+
+test('seek and play while counting stop the countdown', () => {
+  const seeked = makeEnv({ episode: 2 });
+  seeked.video.fire('play'); seeked.engine.handleEnded();
+  seeked.video.fire('seeked');
+  assert.strictEqual(seeked.engine.isCounting(), false);
+  seeked.flush(6000);
+  assert.deepStrictEqual(seeked.navs, []);
+  const played = makeEnv({ episode: 2 });
+  played.video.fire('play'); played.engine.handleEnded();
+  played.video.fire('play');
+  assert.strictEqual(played.engine.isCounting(), false);
+  played.flush(6000);
+  assert.deepStrictEqual(played.navs, []);
+});
+
+test('reduced motion shows the same card without the reduced-motion animation flag off', () => {
+  const env = makeEnv({ episode: 2, reducedMotion: () => true });
+  env.video.fire('play'); env.engine.handleEnded();
+  const card = env.root.children[env.root.children.length - 1];
+  assert.strictEqual(card.hidden, false, 'content still appears');
+  assert.ok(card.classList.contains('reduced'), 'reduced flag set');
+  env.flush(5000);
+  assert.deepStrictEqual(env.navs, ['/watch/ep3']);
+});
+
+test('next label reflects a skipped paid episode', () => {
+  const env = makeEnv({ episode: 2, getNextLabel: () => 'Episode 4' });
+  env.video.fire('play'); env.engine.handleEnded();
+  const card = env.root.children[env.root.children.length - 1];
+  assert.ok(card.children[0].textContent.includes('Up next: Episode 4'));
 });
 
 test('tooltip appears on the arrived page and auto-dismisses', () => {
@@ -116,7 +185,7 @@ test('tooltip appears on the arrived page and auto-dismisses', () => {
   // The fake clock does not advance `now` when a timer fires, so the nested 260 ms hide
   // timer also lands inside this window; the real-browser fade is proven by the Firefox
   // live driver (opacity transition then hidden).
-  env.flush(2600);
+  env.flush(2600); env.advance(260); env.flush(0);
   assert.ok(tip.classList.contains('fade'), 'tooltip fades out at ~2.6 s like the pause flash');
   assert.strictEqual(tip.hidden, true, 'tooltip auto-dismisses after ~2.6 s');
   // A page whose marker does not match its episode never shows the tooltip.

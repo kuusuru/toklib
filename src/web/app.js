@@ -709,7 +709,15 @@
           b.append(el('small', 'eppaid', 'Paid'));
           b.setAttribute('aria-label', 'Episode ' + ep.number + ', paid episode, skipped');
         } else {
-          b.setAttribute('aria-label', 'Episode ' + ep.number + (current ? ', current' : ''));
+          if (ep.finished) b.classList.add('done');
+          b.setAttribute('aria-label', 'Episode ' + ep.number + (current ? ', current' : '') + (ep.finished ? ', watched' : (ep.watchedPct ? ', ' + ep.watchedPct + '% watched' : '')));
+          if (ep.finished) b.append(el('span', 'epdone', '✓'));
+          if (ep.watchedPct) {
+            const bar = el('span', 'epprog');
+            bar.setAttribute('style', '--p:' + ep.watchedPct + '%');
+            bar.setAttribute('aria-hidden', 'true');
+            b.append(bar);
+          }
           b.addEventListener('click', () => chooseEpisode(ep));
         }
         episodeList.append(b);
@@ -744,6 +752,8 @@
               number: Number(p.number) || 0,
               label: p.label || ('Episode ' + (Number(p.number) || 0)),
               paid: !!(p.video && p.video.paid),
+              watchedPct: Math.min(100, Math.max(0, Number(p.watched_pct) || 0)),
+              finished: !!p.finished,
             })).filter((x) => x.id && x.number > 0).sort((a, b) => a.number - b.number);
             const total = Number(s.total) || items.reduce((m, x) => Math.max(m, x.number), 0);
             let note = s.note || '';
@@ -1251,23 +1261,81 @@
   // a second advance for the same page and let the new page show the tooltip.
   function createWatchAutoAdvance(opts) {
     const TIP_MS = 2600;
+    const UP_NEXT_MS = 5000;
     const KEY = 'toklib:autoadv';
     const root = opts.root;
     const video = opts.video;
     const episode = opts.episode || 0;
     const getEpisode = opts.getEpisode || (() => episode);
     const getNextHref = opts.getNextHref || (() => '');
+    const getNextLabel = opts.getNextLabel || (() => 'Episode ' + (getEpisode() + 1));
+    const onCancel = opts.onCancel || (() => {});
+    const reducedMotion = opts.reducedMotion || (() => false);
     const store = opts.store !== undefined ? opts.store : (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
     const nav = opts.nav || ((href) => { location.href = href; });
     const now = opts.now || (() => Date.now());
     const schedule = opts.schedule || ((fn, ms) => setTimeout(fn, ms));
+    const cancelTimer = opts.cancel || ((id) => clearTimeout(id));
     // A prepared standby advances immediately; the page-navigation path keeps 250 ms.
+    // The up-next countdown (default 5 s, constant, no env) replaces that delay when on.
     const delayMs = opts.delayMs == null ? 250 : Math.max(0, Number(opts.delayMs) || 0);
+    const countdownMs = opts.countdownMs == null ? UP_NEXT_MS : Math.max(0, Number(opts.countdownMs) || 0);
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     let playing = false, lastPauseAt = -Infinity, lastSeekedAt = -Infinity, autoAdvanced = false, tip = null, timer = 0;
-    video.addEventListener('play', () => { playing = true; });
+    let upNext = null, upNextCount = null, upNextTimer = 0, counting = false, remaining = 0, pendingHref = '';
+    function stopCountdownTimers() { if (upNextTimer) { cancelTimer(upNextTimer); upNextTimer = 0; } }
+    function hideUpNext() { if (upNext) upNext.hidden = true; }
+    function cancelCountdown() {
+      if (!counting) return false;
+      stopCountdownTimers(); counting = false; remaining = 0; pendingHref = '';
+      hideUpNext();
+      // Staying on this episode: a replay or a second natural end can count down again.
+      autoAdvanced = false;
+      try { store && store.removeItem(KEY); } catch (e) {}
+      onCancel();
+      return true;
+    }
+    function showUpNext(label, href) {
+      if (!upNext) {
+        upNext = doc.createElement('div');
+        upNext.id = 'watchUpNext';
+        upNext.className = 'watchupnext';
+        const lbl = doc.createElement('p');
+        lbl.className = 'watchupnext-label';
+        upNextCount = doc.createElement('p');
+        upNextCount.className = 'watchupnext-count';
+        upNextCount.setAttribute('aria-live', 'polite');
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.className = 'watchupnext-cancel';
+        btn.textContent = 'Cancel';
+        btn.addEventListener('click', () => cancelCountdown());
+        upNext.appendChild(lbl); upNext.appendChild(upNextCount); upNext.appendChild(btn);
+        root.appendChild(upNext);
+      }
+      const lbl = upNext.querySelector('.watchupnext-label') || upNext.children[0];
+      if (lbl) lbl.textContent = 'Up next: ' + (label || 'Next episode');
+      upNext.classList.toggle('reduced', !!reducedMotion());
+      upNext.hidden = false;
+      counting = true; remaining = Math.ceil(countdownMs / 1000); pendingHref = href;
+      if (upNextCount) upNextCount.textContent = remaining === 1 ? 'Playing next episode in 1 second' : 'Playing next episode in ' + remaining + ' seconds';
+      const tick = () => {
+        if (!counting) return;
+        remaining--;
+        if (remaining > 0) {
+          if (upNextCount) upNextCount.textContent = remaining === 1 ? 'Playing next episode in 1 second' : 'Playing next episode in ' + remaining + ' seconds';
+          upNextTimer = schedule(tick, 1000);
+        } else {
+          counting = false; const h = pendingHref; pendingHref = '';
+          hideUpNext();
+          if (h) nav(h);
+        }
+      };
+      upNextTimer = schedule(tick, 1000);
+    }
+    video.addEventListener('play', () => { playing = true; if (counting) cancelCountdown(); });
     video.addEventListener('pause', () => { playing = false; lastPauseAt = now(); });
-    video.addEventListener('seeked', () => { lastSeekedAt = now(); });
+    video.addEventListener('seeked', () => { lastSeekedAt = now(); if (counting) cancelCountdown(); });
     function showTip(n) {
       if (!tip) {
         tip = doc.createElement('div');
@@ -1318,12 +1386,14 @@
       // Natural end means: not mid-seek, and either still playing at end or the
       // pause that fired with the end was not preceded by a later seek (a user
       // who paused and then dragged to the end seeks after the pause).
+      if (counting) return true;
       const natural = !video.seeking && (playing || lastPauseAt > lastSeekedAt) && !autoAdvanced;
       const href = getNextHref();
       if (natural && href && href.indexOf('/watch/') === 0) {
         autoAdvanced = true;
         try { store && store.setItem(KEY, String(getEpisode() + 1)); } catch (e) {}
-        schedule(() => nav(href), delayMs);
+        if (countdownMs > 0 && doc) showUpNext(getNextLabel(), href);
+        else schedule(() => nav(href), delayMs);
         return true;
       }
       return false;
@@ -1332,9 +1402,12 @@
       handleEnded,
       pendingTip,
       showTip,
-      reset: () => { autoAdvanced = false; },
+      cancelCountdown,
+      isCounting: () => counting,
+      remaining: () => remaining,
+      reset: () => { stopCountdownTimers(); counting = false; remaining = 0; pendingHref = ''; hideUpNext(); autoAdvanced = false; },
       isAdvanced: () => autoAdvanced,
-      constants: { TIP_MS, KEY },
+      constants: { TIP_MS, KEY, UP_NEXT_MS },
     };
   }
   // WATCH_AUTOADV_END
@@ -2163,6 +2236,15 @@
         const n = root.querySelector('a[data-act="next"][href]');
         return n ? n.getAttribute('href') : '';
       },
+      getNextLabel: () => {
+        const n = root.querySelector('a[data-act="next"][href]');
+        const href = n ? n.getAttribute('href') : '';
+        const grid = href && root.querySelector('#episodeList a[href="' + href + '"]');
+        const num = grid ? Number(grid.getAttribute('data-episode')) || 0 : 0;
+        return 'Episode ' + (num > 0 ? num : episode + 1);
+      },
+      onCancel: () => { if (endCard) endCard.hidden = false; },
+      reducedMotion: () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
     });
     watchAutoAdv.pendingTip();
     // A failed media request shows a persistent unavailable panel (with Retry and Next)
@@ -2367,6 +2449,7 @@
     // existing single-element swap runs unchanged.
     function go(href, opt) {
       opt = opt || {};
+      watchAutoAdv.reset();
       const took = watchContinuous.promote(href, opt);
       if (!took) watchSwap.swap(href, opt);
       // No "Moved to episode N" pill on an in-place move.

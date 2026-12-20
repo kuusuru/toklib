@@ -27,6 +27,7 @@ type EpisodeView struct {
 	Href       string
 	PositionMs int64
 	WatchedPct int
+	Finished   bool
 }
 
 type DiscoverView struct {
@@ -274,6 +275,45 @@ func (s *Server) applyEpisodeProgress(eps []EpisodeView, seriesID string, profil
 				pct = 100
 			}
 			eps[i].WatchedPct = pct
+		}
+		eps[i].Finished = progressFinished(p)
+	}
+}
+
+// applyAPIProgress adds watched_pct / finished / position_ms to each /api/episodes
+// part map, from the same saved positions as applyEpisodeProgress. Best effort.
+func (s *Server) applyAPIProgress(parts []map[string]any, seriesID string, profile int64) {
+	if len(parts) == 0 || profile <= 0 {
+		return
+	}
+	list, err := s.st.ProgressList(200, profile)
+	if err != nil {
+		return
+	}
+	byID := make(map[string]Progress, len(list))
+	for _, p := range list {
+		byID[p.VideoID] = p
+	}
+	for _, pm := range parts {
+		vid, _ := pm["video"].(map[string]any)["id"].(string)
+		if vid == "" {
+			continue
+		}
+		p, ok := byID[vid]
+		if !ok || (p.SeriesID != "" && seriesID != "" && p.SeriesID != seriesID) {
+			continue
+		}
+		pm["position_ms"] = p.PositionMs
+		pm["finished"] = progressFinished(p)
+		if p.DurationMs > 0 {
+			pct := int(p.PositionMs * 100 / p.DurationMs)
+			if pct < 0 {
+				pct = 0
+			}
+			if pct > 100 {
+				pct = 100
+			}
+			pm["watched_pct"] = pct
 		}
 	}
 }

@@ -341,6 +341,16 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .watchadvance.fade { opacity: 0; }
 .watchadvance-replay { display: inline-flex; align-items: center; gap: .3rem; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: .68rem; font-weight: 700; padding: .18rem .55rem; cursor: pointer; white-space: nowrap; }
 .watchadvance-replay svg { width: .8rem; height: .8rem; }
+/* Up-next countdown (P3.5): non-blocking card above the controls; Cancel is a 44 px tap target. */
+.watchupnext { position: fixed; left: 50%; bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 45; display: grid; gap: .35rem; width: min(22rem, calc(100vw - 2rem)); padding: .7rem .8rem; border: 1px solid rgba(255,255,255,.18); border-radius: .9rem; background: rgba(24,14,18,.94); color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.45); text-align: center; }
+.watchupnext[hidden] { display: none; }
+.watchupnext-label { margin: 0; font-size: .9rem; font-weight: 800; }
+.watchupnext-count { margin: 0; font-size: .78rem; color: rgba(255,255,255,.8); font-variant-numeric: tabular-nums; }
+.watchupnext-cancel { min-height: 2.75rem; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; }
+.watchupnext:not([hidden]) { animation: tipin .2s ease; }
+.epbtn .epdone { position: absolute; top: .2rem; right: .25rem; font-size: .62rem; font-weight: 800; color: var(--gold); }
+.watchgrid .epbtn .epdone { color: #041415; }
+.watchgrid .epbtn.current .epdone { color: #041415; }
 /* Seamless episode swap (Mikaeel 18 Dec): spinner, sheet slide, tooltip fade, press states.
    Transform/opacity only, 150-250 ms, no layout thrash; all disabled under reduced motion. */
 .watchswapspin { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 14; width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: watchspin .8s linear infinite; pointer-events: none; }
@@ -363,7 +373,7 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .railbtn .railico, .wctl, .pillbtn, .bigplay { transition: transform .15s ease; }
 .railbtn:active .railico, .wctl:active, .pillbtn:active, .bigplay:active { transform: scale(.94); }
 @media (prefers-reduced-motion: reduce) {
-  .episodesheet, .episodesheet.closing, .sheetbackdrop, .watchadvance, .watchvideo, .watchswapspin, .watchloading-spinner, .pauseflash, .likeburst { animation: none; transition: none; }
+  .episodesheet, .episodesheet.closing, .sheetbackdrop, .watchadvance, .watchupnext, .watchvideo, .watchswapspin, .watchloading-spinner, .pauseflash, .likeburst { animation: none; transition: none; }
   .railbtn .railico, .wctl, .pillbtn, .bigplay, .watchrail, .railtab, .railhandle, .watchbottom { transition: none; }
 }
 .watchbottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 18; display: grid; gap: .3rem; padding: .6rem 1rem calc(env(safe-area-inset-bottom) + .7rem); background: linear-gradient(transparent, rgba(0,0,0,.86) 30%); }

@@ -716,6 +716,7 @@ func (s *Server) handleAPIEpisodes(w http.ResponseWriter, r *http.Request) {
 		pm["video"] = publicVideoJSON(part.Video)
 		parts = append(parts, pm)
 	}
+	s.applyAPIProgress(parts, ds.ID, s.viewer(r).ProfileID)
 	sm := structToMap(*ds)
 	delete(sm, "handle")
 	sm["parts"] = parts

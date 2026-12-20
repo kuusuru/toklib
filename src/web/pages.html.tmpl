@@ -715,7 +715,7 @@
     <div id="episodeList" class="episodelist watchgrid">
       {{range .Episodes}}
       {{if .Paid}}<span class="epbtn paid" aria-disabled="true" aria-label="Episode {{.Number}}, paid episode, skipped"><span class="epnum">{{.Number}}</span><small class="eppaid">Paid</small></span>
-      {{else}}<a class="epbtn {{if .Current}}current{{end}}" href="{{.Href}}" data-episode="{{.Number}}" {{if .Current}}aria-current="true"{{end}}><span class="epnum">{{.Number}}</span>{{if .WatchedPct}}<span class="epprog" style="--p:{{.WatchedPct}}%" aria-hidden="true"></span>{{end}}</a>{{end}}
+      {{else}}<a class="epbtn {{if .Current}}current{{end}}{{if .Finished}} done{{end}}" href="{{.Href}}" data-episode="{{.Number}}" {{if .Current}}aria-current="true"{{end}} aria-label="Episode {{.Number}}{{if .Finished}}, watched{{else if .WatchedPct}}, {{.WatchedPct}}% watched{{end}}"><span class="epnum">{{.Number}}</span>{{if .Finished}}<span class="epdone" aria-hidden="true">✓</span>{{end}}{{if .WatchedPct}}<span class="epprog" style="--p:{{.WatchedPct}}%" aria-hidden="true"></span>{{end}}</a>{{end}}
       {{end}}
     </div>
     {{if .Suggestions}}
