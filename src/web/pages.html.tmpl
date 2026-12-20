@@ -515,11 +515,9 @@
         <button class="actbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-kind="drama" data-key="{{.Drama.ID}}" data-label="{{.Drama.Title}}" data-subtitle="{{.EPLabel}}" aria-pressed="{{.Saved}}"><span class="actico" aria-hidden="true">♡</span><span class="actlabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>
         <button class="actbtn js-share" type="button" data-title="{{.Drama.Title}}"><span class="actico" aria-hidden="true">↗</span><span class="actlabel">Share</span></button>
       </div>
-      {{if .TitleEn}}<p class="sub">English translation of the original title: {{.OrigTitle}}</p>{{end}}
       {{if .Drama.Description}}
       <div class="descbox">
         <p id="dramaDesc" class="dramadesc {{if .ShowMore}}clamped{{end}}">{{.Drama.Description}}</p>
-        {{if .DescriptionEn}}<p class="sub">Original description: {{.OrigDescription}}</p>{{end}}
         {{if .ShowMore}}<button id="descToggle" class="showmore js-desc-toggle" type="button" aria-expanded="false">Show more</button>{{end}}
       </div>
       {{end}}

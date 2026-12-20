@@ -1,9 +1,7 @@
 package main
 
 import (
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"time"
 )
 
@@ -83,6 +81,3 @@ func (s *Store) TranslationCounts() (pending, translated, englishSkipped int, la
 	}
 	return pending, translated, englishSkipped, lastTranslated
 }
-
-var _ = errors.New
-var _ = sql.ErrNoRows

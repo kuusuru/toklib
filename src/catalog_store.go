@@ -182,8 +182,6 @@ func (s *Store) CatalogPut(d Drama, source string, rank int) (bool, error) {
 			if changed && (old.Title != d.Title || old.Description != d.Description) {
 				oldRow.TitleEn, oldRow.DescriptionEn, oldRow.SourceLang, oldRow.TranslatedHash, oldRow.TranslatedAt, oldRow.TranslateAttempts, oldRow.TranslateNextAt = "", "", "", "", 0, 0, 0
 			}
-		} else {
-			_ = mergeDramaMetadata(old, d)
 		}
 		if rank <= 0 {
 			rank = oldRank
