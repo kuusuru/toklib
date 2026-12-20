@@ -7,6 +7,29 @@ export const NAV = [
   ['/mylist', 'My List', 'mylist'],
 ];
 
+// One unified mobile bottom nav: fixed, safe-area aware, 44px targets, hidden on /watch.
+export function BottomNav({ active = 'home' }) {
+  const [path, setPath] = useState(() => (typeof location !== 'undefined' ? location.pathname : '/'));
+  useEffect(() => {
+    const onPop = () => setPath(location.pathname);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  if (path.startsWith('/watch')) return null;
+  return (
+    <nav aria-label="Main mobile" className="fixed inset-x-0 bottom-0 z-40 border-t border-white/5 bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+      <div className="mx-auto flex max-w-md items-stretch justify-around px-2 py-1">
+        {NAV.map(([href, label, key]) => (
+          <a key={href} href={href} aria-current={active === key ? 'page' : undefined} className={cx('flex min-h-11 min-w-[4.2rem] flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[.64rem] font-semibold no-underline', active === key ? 'text-foreground' : 'text-muted-foreground')}>
+            <span aria-hidden="true" className="text-base leading-none">{key === 'home' ? '⌂' : key === 'discover' ? '◎' : '♡'}</span>
+            <span>{label}</span>
+          </a>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
 export function Header({ onSearch, active = 'home', path = '/' }) {
   // The account entry point comes from the public session state: a TokLib account
   // (Clerk), never a TikTok login.
@@ -17,6 +40,7 @@ export function Header({ onSearch, active = 'home', path = '/' }) {
     return () => { alive = false; };
   }, []);
   return (
+    <>
     <header className="sticky top-0 z-40 border-b border-white/5 bg-background/75 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4">
         <a href="/" className="flex items-center gap-2 no-underline">
@@ -39,14 +63,8 @@ export function Header({ onSearch, active = 'home', path = '/' }) {
         ) : null}
         <button type="button" aria-label="Search dramas" onClick={onSearch} className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-white/5 text-base transition-colors hover:bg-white/10">⌕</button>
       </div>
-      <nav aria-label="Main mobile" className="flex items-center justify-around border-t border-white/5 px-2 py-1 md:hidden">
-        {NAV.map(([href, label, key]) => (
-          <a key={href} href={href} className={cx('flex min-w-[4.2rem] flex-col items-center gap-0.5 rounded-lg px-2 py-1 text-[.64rem] font-semibold no-underline', active === key ? 'text-foreground' : 'text-muted-foreground')}>
-            <span aria-hidden="true" className="text-base leading-none">{key === 'home' ? '⌂' : key === 'discover' ? '◎' : '♡'}</span>
-            <span>{label}</span>
-          </a>
-        ))}
-      </nav>
     </header>
+    <BottomNav active={active} />
+    </>
   );
 }

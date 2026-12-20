@@ -32,6 +32,7 @@
   body { @apply bg-background text-foreground font-body antialiased; min-height: 100dvh; }
   a { color: inherit; }
   button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; border-radius: 4px; }
 }
 
 @layer utilities {
