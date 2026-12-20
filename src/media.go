@@ -447,7 +447,11 @@ func (s *Server) serveDiskImage(w http.ResponseWriter, r *http.Request, kind, id
 		case <-done:
 		case <-time.After(mediaRefreshWait):
 		}
-		if fresh, ok, ferr := s.st.MediaGet(key); ferr == nil && ok && fresh.URL != "" && fresh.URL != row.URL {
+		// Retry once on the refreshed row even when only the cookie changed
+		// (a refresh that returns the same URL with a live session cookie is
+		// the common case), and once with the row as refreshed even if it is
+		// unchanged: one bounded retry, never a loop.
+		if fresh, ok, ferr := s.st.MediaGet(key); ferr == nil && ok && fresh.URL != "" {
 			if resp2, err2 := s.up.OpenMediaImageCookie(r.Context(), fresh.URL, http.MethodGet, "", fresh.Cookie); err2 == nil {
 				resp, row = resp2, fresh
 				defer resp.Body.Close()

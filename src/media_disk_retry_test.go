@@ -136,3 +136,95 @@ func TestGate2DiskImageRefreshesStaleAndDeniedOnFirstHit(t *testing.T) {
 		t.Fatalf("non-image pass-through = %d %q", status, body)
 	}
 }
+
+// The last 5 live posters: refresh returns the SAME cover URL but a live
+// session cookie. The old retry only fired on URL change, so it never retried
+// and stayed 404 on hit 1 and hit 2. Now the refreshed row (same URL, new
+// cookie) is retried once, so hit 1 serves the fresh cover.
+func TestGate2DiskImageSameURLNewCookieRetries(t *testing.T) {
+	coverBytes, _ := base64.StdEncoding.DecodeString(stage2CoverB64)
+	var coverHits atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/cover/") {
+			coverHits.Add(1)
+			if !strings.Contains(r.Header.Get("Cookie"), "fake-session-id-value-123456") {
+				w.Header().Set("Content-Type", "text/plain")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte("media not found"))
+				return
+			}
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write(coverBytes)
+			return
+		}
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer upstream.Close()
+	t.Setenv("FAKE_MEDIA_BASE", upstream.URL)
+
+	dir := t.TempDir()
+	profile := filepath.Join(dir, "profile")
+	if err := os.MkdirAll(profile, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "collect.js"), []byte(stage2WorkerScript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "login-state.json"), []byte(`{"state":"active"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{
+		DataDir: dir, ProfileDir: profile,
+		CollectorPath: filepath.Join(dir, "collect.js"), CollectorNode: "node", CollectorWorker: true,
+		MaxFeedItems: 10, ProfilePages: 3, CollectTimeout: 5 * time.Second,
+		MetadataTTL: time.Minute, FeedTTL: time.Minute, RequestTimeout: 5 * time.Second,
+		MaxBodyBytes: 8 << 20, MaxUpstreamConcurrency: 2, UpstreamMinInterval: 0,
+		MediaCacheDir: filepath.Join(dir, "media-cache"),
+	}
+	st, err := OpenStore(filepath.Join(dir, "retry.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	up, err := NewUpstream(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	up.mobileBase, up.webBase = upstream.URL, upstream.URL
+	svc := NewService(cfg, up, st)
+	srv, err := NewServer(cfg, svc, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := httptest.NewServer(srv.Handler())
+	defer app.Close()
+
+	const mainID = "7715233405928641556"
+	// Stale row: same URL the refresh will return, but an expired cookie.
+	if err := st.MediaPut(ProxyStream{Key: "d:" + mainID, URL: upstream.URL + "/cover/" + mainID + ".jpg", Cookie: "sessionid=stale", Kind: "image", ContentType: "image/jpeg"}); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Get(app.URL + "/s/d/" + mainID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || string(body) != string(coverBytes) {
+		t.Fatalf("same-URL/new-cookie first hit = %d %q, want 200 fresh cover", resp.StatusCode, body)
+	}
+	// One stale 404 fetch + one refreshed 200 fetch, then disk cache.
+	if coverHits.Load() != 2 {
+		t.Fatalf("cover hits = %d, want 2 (stale + refreshed retry)", coverHits.Load())
+	}
+	resp, err = http.Get(app.URL + "/s/d/" + mainID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || coverHits.Load() != 2 {
+		t.Fatalf("second hit = %d, cover hits %d, want 200 and disk hit", resp.StatusCode, coverHits.Load())
+	}
+}
