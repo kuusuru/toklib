@@ -150,6 +150,25 @@ func TestDramaPagePlayGoesToPlayer(t *testing.T) {
 	}
 }
 
+// TestDramaPageMarksEpisodeProgress proves the episode grid gets the same saved-position
+// states as the player: the current episode is labelled Continue and carries its share.
+func TestDramaPageMarksEpisodeProgress(t *testing.T) {
+	env := newSignedInStage2TestEnv(t, "active")
+	if err := env.st.ProgressPut(Progress{VideoID: fakeEpisodeID(5), SeriesID: dramaSeriesID(catalogMainID), Part: 5, PositionMs: 100000, DurationMs: 273000}, env.profileID); err != nil {
+		t.Fatal(err)
+	}
+	st, html := env.get(t, "/drama/"+catalogMainID)
+	for _, want := range []string{
+		"Resume episode 5",
+		`aria-label="Episode 5, continue watching"`,
+		`--p:36%`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("drama page status=%d missing %q", st, want)
+		}
+	}
+}
+
 // TestLibraryContinueCarriesDramaTitle proves the Continue row is fed the drama title
 // from the cached series, not the poster's handle, and falls back cleanly when uncached.
 func TestLibraryContinueCarriesDramaTitle(t *testing.T) {

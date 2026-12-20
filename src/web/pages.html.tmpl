@@ -618,78 +618,73 @@
 
 {{define "drama"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}</head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "drama.css"}}"></head>
 <body class="dramapage">
   <header class="dramatop">
-    <a class="roundback" href="/discover" aria-label="Back to Discover">‹</a>
+    <a class="roundback" href="/" aria-label="Back to home">‹</a>
     <a class="brand" href="/">TokLib</a>
     <span class="spacer"></span>
+    <a class="dramatoplink" href="/mylist">My List</a>
   </header>
   {{if .Error}}
-  <main class="dramaerr"><p class="error" role="alert">{{.Error}}</p><a class="pillbtn" href="/discover">Back to Discover</a></main>
+  <main class="dramaerr"><p class="error" role="alert">{{.Error}}</p><a class="pillbtn" href="/">Back to home</a></main>
   {{else}}
   <main class="dramawrap">
-    <section class="dramahero">
-      {{if .Drama.Cover}}<img class="heroimg" src="{{.Drama.Cover}}" alt=""><div class="heroshade"></div>{{end}}
+    <section class="dramahero" aria-labelledby="dramaTitle">
+      {{if .Drama.Cover}}<img class="herobackdrop" src="{{.Drama.Cover}}" alt="" aria-hidden="true">{{end}}
+      <div class="heroshade" aria-hidden="true"></div>
       <div class="herocontent">
-        <div class="badgerow">
-          {{if .Drama.LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .Drama.LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .Drama.IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}
+        <div class="heroposter posterframe{{if not .Drama.Cover}} is-failed{{end}}">
+          <span class="postershine" aria-hidden="true"></span>
+          {{if .Drama.Cover}}<img class="posterimg" data-poster src="{{.Drama.Cover}}" alt="Poster for {{.Drama.Title}}" width="400" height="600" fetchpriority="high" decoding="async">{{end}}<span class="posterfallback" aria-hidden="true">▶</span>
         </div>
-        <h1>{{.Drama.Title}}</h1>
-        <p class="herometa">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}{{if .FirstSeenLabel}}<span class="dotsep">·</span><span>{{.FirstSeenLabel}}</span>{{end}}</p>
+        <div class="heroinfo">
+          <div class="badgerow">
+            {{if .Drama.LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .Drama.LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .Drama.IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}
+          </div>
+          <h1 id="dramaTitle">{{.Drama.Title}}</h1>
+          <p class="herometa">
+            {{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}
+            {{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}
+            {{if .FirstSeenLabel}}<span class="dotsep">·</span><span>{{.FirstSeenLabel}}</span>{{end}}
+          </p>
+          {{if .Genres}}<div class="taglist">{{range .Genres}}<a class="tag" href="/genre/{{.Slug}}">{{.Name}}</a>{{end}}</div>{{else if .Drama.Themes}}<div class="taglist">{{range .Drama.Themes}}<span class="tag">{{.Name}}</span>{{end}}</div>{{end}}
+          {{if .Drama.Description}}
+          <div class="descbox">
+            <p id="dramaDesc" class="dramadesc {{if .ShowMore}}clamped{{end}}">{{.Drama.Description}}</p>
+            {{if .ShowMore}}<button id="descToggle" class="showmore js-desc-toggle" type="button" aria-expanded="false">Show more</button>{{end}}
+          </div>
+          {{end}}
+          <div class="heroactions">
+            {{if .CanPlay}}<a class="bigplay" href="{{.PlayHref}}"><span class="playglyph" aria-hidden="true">▶</span><span>{{.PlayLabel}}</span></a>{{else}}<span class="bigplay disabled" aria-disabled="true">No free episode to play</span>{{end}}
+            <div class="dramaactions">
+              <button class="actbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-kind="drama" data-key="{{.Drama.ID}}" data-label="{{.Drama.Title}}" data-subtitle="{{.EPLabel}}" aria-pressed="{{.Saved}}"><span class="actico" aria-hidden="true">♡</span><span class="actlabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>
+              <button class="actbtn js-share" type="button" data-title="{{.Drama.Title}}"><span class="actico" aria-hidden="true">↗</span><span class="actlabel">Share</span></button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
     <div class="dramabody">
-      {{if .CanPlay}}<a class="bigplay" href="{{.PlayHref}}"><span class="playglyph" aria-hidden="true">▶</span><span>{{.PlayLabel}}</span></a>{{else}}<span class="bigplay disabled" aria-disabled="true">No free episode to play</span>{{end}}
-      <div class="dramaactions">
-        <button class="actbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-kind="drama" data-key="{{.Drama.ID}}" data-label="{{.Drama.Title}}" data-subtitle="{{.EPLabel}}" aria-pressed="{{.Saved}}"><span class="actico" aria-hidden="true">♡</span><span class="actlabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>
-        <button class="actbtn js-share" type="button" data-title="{{.Drama.Title}}"><span class="actico" aria-hidden="true">↗</span><span class="actlabel">Share</span></button>
-      </div>
-      {{if .Drama.Description}}
-      <div class="descbox">
-        <p id="dramaDesc" class="dramadesc {{if .ShowMore}}clamped{{end}}">{{.Drama.Description}}</p>
-        {{if .ShowMore}}<button id="descToggle" class="showmore js-desc-toggle" type="button" aria-expanded="false">Show more</button>{{end}}
-      </div>
-      {{end}}
-      {{if .Genres}}<div class="taglist">{{range .Genres}}<a class="tag" href="/genre/{{.Slug}}">{{.Name}}</a>{{end}}</div>{{else if .Drama.Themes}}<div class="taglist">{{range .Drama.Themes}}<span class="tag">{{.Name}}</span>{{end}}</div>{{end}}
-      <section class="reviews" aria-labelledby="reviewsHeading">
-        <div class="secheadrow"><h2 id="reviewsHeading">Ratings and reviews</h2>{{if .ReviewCount}}<span class="sub">{{printf "%.1f" .ReviewAverage}} from {{.ReviewCount}} approved review{{if ne .ReviewCount 1}}s{{end}}</span>{{else}}<span class="sub">No approved ratings yet</span>{{end}}</div>
-        {{if .SignedIn}}
-        <form id="reviewForm" class="reviewform" data-drama="{{.Drama.ID}}">
-          <fieldset class="starfield"><legend>Your rating</legend>
-            <label class="staropt"><input type="radio" name="rating" value="1" {{if and $.MyReview (eq $.MyReview.Rating 1)}}checked{{end}} aria-label="1 star"><span aria-hidden="true">★</span></label>
-            <label class="staropt"><input type="radio" name="rating" value="2" {{if and $.MyReview (eq $.MyReview.Rating 2)}}checked{{end}} aria-label="2 stars"><span aria-hidden="true">★</span></label>
-            <label class="staropt"><input type="radio" name="rating" value="3" {{if and $.MyReview (eq $.MyReview.Rating 3)}}checked{{end}} aria-label="3 stars"><span aria-hidden="true">★</span></label>
-            <label class="staropt"><input type="radio" name="rating" value="4" {{if and $.MyReview (eq $.MyReview.Rating 4)}}checked{{end}} aria-label="4 stars"><span aria-hidden="true">★</span></label>
-            <label class="staropt"><input type="radio" name="rating" value="5" {{if and $.MyReview (eq $.MyReview.Rating 5)}}checked{{end}} aria-label="5 stars"><span aria-hidden="true">★</span></label>
-          </fieldset>
-          <label class="reviewbody-label" for="reviewBody">Short review (optional, up to 500 characters)</label>
-          <textarea id="reviewBody" name="body" maxlength="500" rows="3" placeholder="What did you think?">{{if .MyReview}}{{.MyReview.Body}}{{end}}</textarea>
-          <div class="reviewactions">
-            <button type="submit" class="pillbtn">{{if .MyReview}}Update review{{else}}Submit review{{end}}</button>
-            {{if .MyReview}}<button type="button" id="reviewDelete" class="pillbtn ghost">Delete my review</button>{{end}}
-          </div>
-          <p id="reviewStatus" class="sub" role="status" aria-live="polite">{{if .MyReview}}Your review is {{.MyReview.Status}}. Editing sends it back for moderation.{{else}}Your review waits for moderation before it appears publicly.{{end}}</p>
-        </form>
-        {{else}}<p class="sub smallnote"><a href="/signin">Sign in</a> to rate this drama and write a short review.</p>{{end}}
-        {{if .Reviews}}
-        <ul class="reviewlist">
-          {{range .Reviews}}
-          <li class="reviewitem"><p class="reviewmeta"><span aria-label="{{.Rating}} of 5 stars">{{.Rating}}/5 stars</span> <span class="sub">{{if .ProfileName}}{{.ProfileName}}{{else}}A viewer{{end}}</span></p>{{if .Body}}<p class="reviewbody">{{.Body}}</p>{{end}}</li>
-          {{end}}
-        </ul>
-        {{else}}<p class="sub smallnote">No approved reviews yet. Be the first to rate it.</p>{{end}}
-      </section>
       {{if .Note}}<p class="dramanote" role="status">{{.Note}}{{if .RefreshURL}} <a href="{{.RefreshURL}}">Retry</a>{{end}}</p>{{end}}
-      <section class="dramaeps" aria-labelledby="epsHeading">
-        <div class="secheadrow"><h2 id="epsHeading">Episodes</h2>{{if .EpisodeCount}}<span class="sub">{{.EpisodeCount}} episodes</span>{{end}}</div>
+      <section class="dramaeps" id="episodes" aria-labelledby="epsHeading">
+        <div class="epshead">
+          <div class="secheadrow"><h2 id="epsHeading">Episodes</h2>{{if .EpisodeCount}}<span class="sub">{{.EpisodeCount}} episodes</span>{{end}}</div>
+          <div id="epRangeTabs" class="epranges" role="group" aria-label="Episode ranges" hidden></div>
+        </div>
         {{if .Episodes}}
-        <div class="epgrid">
+        <div class="epgrid" id="epGrid">
           {{range .Episodes}}
           {{if .Paid}}
           <span class="epcard locked" aria-disabled="true" aria-label="Episode {{.Number}}, paid episode, skipped" data-episode="{{.Number}}"><span class="epnum">{{.Number}}</span><svg class="lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><small>Paid</small></span>
+          {{else if .Href}}
+          <a class="epcard{{if .Current}} current{{end}}{{if .Finished}} watched{{end}}" href="{{.Href}}" data-episode="{{.Number}}" {{if .Current}}aria-current="true"{{end}} aria-label="Episode {{.Number}}{{if .Current}}, continue watching{{else if .Finished}}, watched{{else if .WatchedPct}}, {{.WatchedPct}}% watched{{end}}">
+            <span class="epnum">{{.Number}}</span>
+            {{if .Current}}<small class="epstate">Continue</small>{{else if .Finished}}<span class="epdone" aria-hidden="true">✓</span>{{end}}
+            {{if .WatchedPct}}<span class="epprog" style="--p:{{.WatchedPct}}%" aria-hidden="true"></span>{{end}}
+          </a>
           {{else}}
-          <a class="epcard {{if .Current}}current{{end}}" href="{{.Href}}" data-episode="{{.Number}}" {{if .Current}}aria-current="true"{{end}} aria-label="Episode {{.Number}}{{if .Current}}, continue{{end}}"><span class="epnum">{{.Number}}</span></a>
+          <span class="epcard locked" aria-disabled="true" aria-label="Episode {{.Number}}, not playable" data-episode="{{.Number}}"><span class="epnum">{{.Number}}</span><small>Locked</small></span>
           {{end}}
           {{end}}
         </div>
@@ -700,19 +695,60 @@
         {{if .Recommendations}}
         <div class="moregrid">
           {{range .Recommendations}}
-          <a class="morecard" href="{{.Href}}">
-            <span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span>
-            <strong>{{.Title}}</strong>
+          <a class="postercard" href="{{.Href}}">
+            <span class="posterframe{{if not .Cover}} is-failed{{end}}">
+              <span class="postershine" aria-hidden="true"></span>
+              {{if .Cover}}<img class="posterimg" data-poster src="{{.Cover}}" alt="" loading="lazy" decoding="async" width="300" height="450">{{end}}<span class="posterfallback" aria-hidden="true">▶</span>
+            </span>
+            <strong class="postertitle">{{.Title}}</strong>
             <span class="dramameta">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}</span>
           </a>
           {{end}}
         </div>
         {{else if not .RecNote}}<p class="sub smallnote">No recommendations came back for this drama.</p>{{end}}
       </section>
+      <details class="reviews" id="reviews" {{if .Reviews}}open{{end}}>
+        <summary class="reviewssummary">
+          <h2 id="reviewsHeading">Ratings and reviews</h2>
+          {{if .ReviewCount}}
+          <span class="reviewsscore"><span class="stars" style="--rating:{{printf "%.1f" .ReviewAverage}}" role="img" aria-label="{{printf "%.1f" .ReviewAverage}} out of 5 from {{.ReviewCount}} approved reviews"><span class="stars-base" aria-hidden="true">★★★★★</span><span class="stars-fill" aria-hidden="true">★★★★★</span></span><span class="sub">{{printf "%.1f" .ReviewAverage}} from {{.ReviewCount}} approved review{{if ne .ReviewCount 1}}s{{end}}</span></span>
+          {{else}}<span class="sub">No approved ratings yet</span>{{end}}
+          <span class="reviewschev" aria-hidden="true">▾</span>
+        </summary>
+        <details class="reviewdrawer" id="reviewDrawer" {{if .MyReview}}open{{end}}>
+          <summary class="pillbtn ghost reviewdrawerbtn">{{if .MyReview}}Your review{{else}}Write a review{{end}}</summary>
+          {{if .SignedIn}}
+          <form id="reviewForm" class="reviewform" data-drama="{{.Drama.ID}}">
+            <fieldset class="starfield"><legend>Your rating</legend>
+              <label class="staropt"><input type="radio" name="rating" value="1" {{if and $.MyReview (eq $.MyReview.Rating 1)}}checked{{end}} aria-label="1 star"><span aria-hidden="true">★</span></label>
+              <label class="staropt"><input type="radio" name="rating" value="2" {{if and $.MyReview (eq $.MyReview.Rating 2)}}checked{{end}} aria-label="2 stars"><span aria-hidden="true">★</span></label>
+              <label class="staropt"><input type="radio" name="rating" value="3" {{if and $.MyReview (eq $.MyReview.Rating 3)}}checked{{end}} aria-label="3 stars"><span aria-hidden="true">★</span></label>
+              <label class="staropt"><input type="radio" name="rating" value="4" {{if and $.MyReview (eq $.MyReview.Rating 4)}}checked{{end}} aria-label="4 stars"><span aria-hidden="true">★</span></label>
+              <label class="staropt"><input type="radio" name="rating" value="5" {{if and $.MyReview (eq $.MyReview.Rating 5)}}checked{{end}} aria-label="5 stars"><span aria-hidden="true">★</span></label>
+            </fieldset>
+            <label class="reviewbody-label" for="reviewBody">Short review (optional, up to 500 characters)</label>
+            <textarea id="reviewBody" name="body" maxlength="500" rows="3" placeholder="What did you think?">{{if .MyReview}}{{.MyReview.Body}}{{end}}</textarea>
+            <div class="reviewactions">
+              <button type="submit" class="pillbtn">{{if .MyReview}}Update review{{else}}Submit review{{end}}</button>
+              {{if .MyReview}}<button type="button" id="reviewDelete" class="pillbtn ghost">Delete my review</button>{{end}}
+            </div>
+            <p id="reviewStatus" class="sub" role="status" aria-live="polite">{{if .MyReview}}Your review is {{.MyReview.Status}}. Editing sends it back for moderation.{{else}}Your review waits for moderation before it appears publicly.{{end}}</p>
+          </form>
+          {{else}}<p class="sub smallnote"><a href="/signin">Sign in</a> to rate this drama and write a short review.</p>{{end}}
+        </details>
+        {{if .Reviews}}
+        <ul class="reviewlist">
+          {{range .Reviews}}
+          <li class="reviewitem"><p class="reviewmeta"><span aria-label="{{.Rating}} of 5 stars">★ {{.Rating}}/5</span> <span class="sub">{{if .ProfileName}}{{.ProfileName}}{{else}}A viewer{{end}}</span></p>{{if .Body}}<p class="reviewbody">{{.Body}}</p>{{end}}</li>
+          {{end}}
+        </ul>
+        {{else}}<p class="sub smallnote">No approved reviews yet. Be the first to rate it.</p>{{end}}
+      </details>
     </div>
   </main>
   {{end}}
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "drama.js"}}" defer></script>
 </body>
 </html>{{end}}
 
