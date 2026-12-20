@@ -30,6 +30,15 @@ type AdminCenterData struct {
 	CacheMisses       int64
 	CacheUsedBytes    int64
 	CacheCapacity     int64
+	CacheFillFailures int64
+	ColdEnabled       bool
+	ColdHits          int64
+	ColdMisses        int64
+	ColdBytes         int64
+	UploadsFailed     int64
+	PromotesFailed    int64
+	UploadQueue       int
+	PromoteQueue      int
 	DBBytes           int64
 	WorkerEnabled     bool
 	WorkerState       string
@@ -96,6 +105,15 @@ func (s *Server) adminCenterData(r *http.Request) AdminCenterData {
 			d.CacheMisses, _ = stats["misses"].(int64)
 			d.CacheUsedBytes, _ = stats["used_bytes"].(int64)
 			d.CacheCapacity, _ = stats["capacity_bytes"].(int64)
+			d.CacheFillFailures, _ = stats["fill_failures"].(int64)
+			d.ColdEnabled, _ = stats["cold_enabled"].(bool)
+			d.ColdHits, _ = stats["cold_hits"].(int64)
+			d.ColdMisses, _ = stats["cold_misses"].(int64)
+			d.ColdBytes, _ = stats["cold_bytes"].(int64)
+			d.UploadsFailed, _ = stats["uploads_failed"].(int64)
+			d.PromotesFailed, _ = stats["promotes_failed"].(int64)
+			d.UploadQueue, _ = stats["upload_queue"].(int)
+			d.PromoteQueue, _ = stats["promote_queue"].(int)
 		}
 	}
 	if s.svc != nil && s.svc.cfg != nil {

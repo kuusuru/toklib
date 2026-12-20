@@ -33,6 +33,7 @@ function makeEl(tag) {
     querySelector(sel) { const cls = sel.replace(/^\./, ''); for (const c of this.children) { if (c.className && c.className.split(/\s+/).includes(cls)) return c; const found = c.querySelector && c.querySelector(sel); if (found) return found; } return null; },
     appendChild(c) { this.children.push(c); return c; },
     addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); },
+    removeEventListener(t, fn) { this.listeners[t] = (this.listeners[t] || []).filter((f) => f !== fn); },
     fire(t) { (this.listeners[t] || []).forEach((fn) => fn()); },
   };
 }
@@ -61,9 +62,12 @@ function makeEnv(opts) {
   const root = makeEl('MAIN');
   const video = opts.video || makeVideo();
   const store = opts.store === undefined ? makeStore() : opts.store;
+  let currentVideo = video;
   const engine = createWatchAutoAdvance({
     root,
     video,
+    getVideo: () => currentVideo,
+    ...(opts.countdownMs == null ? {} : { countdownMs: opts.countdownMs }),
     episode: opts.episode == null ? 2 : opts.episode,
     getNextHref: opts.getNextHref || (() => '/watch/ep3'),
     store,
@@ -78,6 +82,7 @@ function makeEnv(opts) {
   });
   return {
     engine, root, video, store, navs,
+    swapTo(v) { currentVideo = v; },
     now: () => now,
     advance(ms) { now += ms; },
     flush(ms) {
@@ -161,6 +166,43 @@ test('reduced motion shows the same card without the reduced-motion animation fl
   assert.strictEqual(card.hidden, false, 'content still appears');
   assert.ok(card.classList.contains('reduced'), 'reduced flag set');
   env.flush(5000);
+  assert.deepStrictEqual(env.navs, ['/watch/ep3']);
+});
+
+test('listeners follow the promoted element after a continuous swap', () => {
+  const env = makeEnv({ episode: 2 });
+  const standby = makeVideo();
+  env.video.fire('play');
+  assert.strictEqual(env.engine.handleEnded(), true, 'countdown starts on the old element');
+  env.swapTo(standby);
+  env.engine.rebind();
+  env.video.fire('seeked');
+  assert.strictEqual(env.engine.isCounting(), true, 'seeked on the old element no longer counts');
+  standby.fire('seeked');
+  assert.strictEqual(env.engine.isCounting(), false, 'seeked on the new element cancels');
+  env.flush(6000);
+  assert.deepStrictEqual(env.navs, []);
+});
+
+test('countdownMs 0 disables the countdown but still advances', () => {
+  const env = makeEnv({ episode: 2, countdownMs: 0 });
+  env.video.fire('play');
+  assert.strictEqual(env.engine.handleEnded(), true);
+  assert.strictEqual(env.engine.isCounting(), false);
+  assert.ok(!env.root.children.some((c) => c.id === 'watchUpNext'), 'no up-next card');
+  env.flush(250);
+  assert.deepStrictEqual(env.navs, ['/watch/ep3'], 'legacy delay path advances');
+});
+
+test('countdownMs 8000 counts for eight seconds', () => {
+  const env = makeEnv({ episode: 2, countdownMs: 8000 });
+  env.video.fire('play');
+  env.engine.handleEnded();
+  const card = env.root.children[env.root.children.length - 1];
+  assert.ok(card.children[1].textContent.includes('in 8 seconds'), 'countdown starts at 8');
+  env.flush(7999);
+  assert.deepStrictEqual(env.navs, [], 'still counting at 7.999 s');
+  env.advance(1000); env.flush(0);
   assert.deepStrictEqual(env.navs, ['/watch/ep3']);
 });
 
