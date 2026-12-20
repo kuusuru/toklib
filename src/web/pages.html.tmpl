@@ -216,6 +216,14 @@
         <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_autoplay_default"><input type="hidden" name="value" value="0"><button type="submit">Autoplay default off</button></form>
         <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_autoplay_default"><input type="hidden" name="value" value="1"><button type="submit">Autoplay default on</button></form>
       </section>
+      <section aria-label="Featured and seasonal shelf"><h3>Featured / seasonal shelf</h3>
+        <p class="sub">Current: {{if eq (index .Center.Settings "featured_shelf_enabled") "1"}}enabled{{else}}disabled{{end}} · genre {{if index .Center.Settings "featured_shelf_genre"}}{{index .Center.Settings "featured_shelf_genre"}}{{else}}none{{end}} · label {{if index .Center.Settings "featured_shelf_label"}}{{index .Center.Settings "featured_shelf_label"}}{{else}}genre name{{end}}.</p>
+        <p class="sub">Shown on the home hub as its own rail when enabled and the genre has dramas with posters. Swap the genre or label any time; no deploy needed.</p>
+        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="featured_shelf_enabled"><input type="hidden" name="value" value="1"><button type="submit">Enable shelf</button></form>
+        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="featured_shelf_enabled"><input type="hidden" name="value" value="0"><button type="submit">Disable shelf</button></form>
+        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="featured_shelf_genre"><label>Genre <select name="value" aria-label="Featured shelf genre"><option value="">None</option>{{range .Center.Genres}}<option value="{{.Slug}}"{{if eq .Slug (index $.Center.Settings "featured_shelf_genre")}} selected{{end}}>{{.Name}} ({{.Count}})</option>{{end}}</select></label><button type="submit">Save genre</button></form>
+        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="featured_shelf_label"><label>Label (up to 40 characters) <input name="value" type="text" maxlength="40" value="{{index .Center.Settings "featured_shelf_label"}}" aria-label="Featured shelf label"></label><button type="submit">Save label</button></form>
+      </section>
     </section>
   </main>
   <script src="{{asset "app.js"}}" defer></script>

@@ -44,6 +44,9 @@ type AdminCenterData struct {
 	WorkerState       string
 	WorkerPasswordSet bool
 	TranslatorPaused  string
+	// Genres backs the seasonal-shelf genre picker; the shelf's own keys live in
+	// Settings like every other allow-listed setting.
+	Genres []Genre
 }
 
 func (s *Server) handleAdminSettingsSave(w http.ResponseWriter, r *http.Request) {
@@ -52,6 +55,10 @@ func (s *Server) handleAdminSettingsSave(w http.ResponseWriter, r *http.Request)
 		log.Printf("admin setting %s: %v", key, err)
 		http.Redirect(w, r, "/admin?error=setting", http.StatusSeeOther)
 		return
+	}
+	// /api/home is cached for 30s; a setting change must show on the next load.
+	if s.svc != nil {
+		s.svc.invalidateHomeCache()
 	}
 	http.Redirect(w, r, "/admin?saved=setting", http.StatusSeeOther)
 }
@@ -89,6 +96,9 @@ func (s *Server) adminCenterData(r *http.Request) AdminCenterData {
 	}
 	if g, links, err := s.st.GenreCounts(); err == nil {
 		d.GenreCount, d.GenreLinks = g, links
+	}
+	if genres, err := s.st.GenreList(); err == nil {
+		d.Genres = genres
 	}
 	if plays, err := s.st.PlayCountsSince(time.Now().AddDate(0, 0, -7)); err == nil {
 		for _, n := range plays {
