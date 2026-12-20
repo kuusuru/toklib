@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -13,6 +14,13 @@ import (
 // The Clerk secret key is never read here; only the public publishable key reaches the page.
 
 const maxProfilesPerUser = 6
+
+// profileCookieName carries the picker's choice. The server reads it in
+// viewerForUser; the picker sets it via POST /api/profiles/select.
+const profileCookieName = "toklib_profile"
+
+// profileRememberMaxAge is how long a "remember this profile" pick lasts.
+const profileRememberMaxAge = 30 * 24 * 60 * 60
 
 type SignInView struct {
 	Title          string
@@ -89,6 +97,10 @@ func (s *Server) handleProfilesPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/signin", http.StatusFound)
 		return
 	}
+	if s.profileRemembered(r, pv) {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
 	profs, err := s.st.ProfilesForUser(pv.UserID)
 	if err != nil {
 		log.Printf("profiles: %v", err)
@@ -136,6 +148,78 @@ func (s *Server) handleAPIProfilesList(w http.ResponseWriter, r *http.Request) {
 		out = append(out, profileJSON(p))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"profiles": out, "active": pv.ProfileID, "max": maxProfilesPerUser})
+}
+
+// handleAPIProfilesSelect makes a profile the active one. remember=true keeps
+// the cookie for 30 days so the picker is skipped; remember=false is a session
+// cookie, so the next sign-in shows the picker again.
+func (s *Server) handleAPIProfilesSelect(w http.ResponseWriter, r *http.Request) {
+	pv := s.viewer(r)
+	if !pv.SignedIn() {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in first"})
+		return
+	}
+	var body struct {
+		ID       int64 `json:"id"`
+		Remember bool  `json:"remember"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil || body.ID <= 0 {
+		writeJSONError(w, ErrBadInput)
+		return
+	}
+	p, ok, err := s.st.ProfileForUser(pv.UserID, body.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "profiles unavailable"})
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "profile not found"})
+		return
+	}
+	maxAge := 0
+	if body.Remember {
+		maxAge = profileRememberMaxAge
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     profileCookieName,
+		Value:    strconv.FormatInt(p.ID, 10),
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   requestHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   maxAge,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "profile": profileJSON(p), "remember": body.Remember})
+}
+
+// profileRemembered reports whether the request carries a cookie naming one of
+// the viewer's own profiles: the picker's choice survived a sign-in.
+func (s *Server) profileRemembered(r *http.Request, pv Viewer) bool {
+	if !pv.SignedIn() {
+		return false
+	}
+	c, err := r.Cookie(profileCookieName)
+	if err != nil {
+		return false
+	}
+	pid, perr := strconv.ParseInt(strings.TrimSpace(c.Value), 10, 64)
+	if perr != nil || pid <= 0 {
+		return false
+	}
+	_, ok, err := s.st.ProfileForUser(pv.UserID, pid)
+	return err == nil && ok
+}
+
+// profileGate sends a signed-in visitor with no remembered profile to the
+// picker; anonymous and remembered visitors pass straight through.
+func (s *Server) profileGate(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if pv := s.viewer(r); pv.SignedIn() && !s.profileRemembered(r, pv) {
+			http.Redirect(w, r, "/profiles", http.StatusFound)
+			return
+		}
+		next(w, r)
+	}
 }
 
 func (s *Server) handleAPIProfilesCreate(w http.ResponseWriter, r *http.Request) {

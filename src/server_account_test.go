@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -153,5 +154,96 @@ func TestCrossSitePostRefused(t *testing.T) {
 	}
 	if st := postProto("https://"+host, "https"); st == http.StatusForbidden {
 		t.Fatal("https Origin on an https request was refused")
+	}
+}
+
+// TestAPIProfilesSelect: pick sets the toklib_profile cookie; remember=true
+// persists (Max-Age 30d), remember=false is a session cookie; another user's
+// profile is a 404.
+func TestAPIProfilesSelect(t *testing.T) {
+	env := newSignedInStage2TestEnv(t, "active")
+	out := env.getJSON(t, "/api/profiles")
+	profs, _ := out["profiles"].([]any)
+	first, _ := profs[0].(map[string]any)
+	id, _ := first["id"].(float64)
+	if id <= 0 {
+		t.Fatalf("no profile id in %v", out)
+	}
+	selectReq := func(pid int64, remember bool) []string {
+		body := `{"id":` + strconv.FormatInt(pid, 10) + `,"remember":` + strconv.FormatBool(remember) + `}`
+		req := env.req(http.MethodPost, env.app.URL+"/api/profiles/select", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("select remember=%v = %d", remember, resp.StatusCode)
+		}
+		return resp.Header.Values("Set-Cookie")
+	}
+	if cookies := selectReq(int64(id), false); !hasCookie(cookies, "toklib_profile=", "") || hasCookie(cookies, "toklib_profile=", "Max-Age=") {
+		t.Fatalf("remember=false cookies = %v, want toklib_profile without Max-Age", cookies)
+	}
+	if cookies := selectReq(int64(id), true); !hasCookie(cookies, "toklib_profile=", "Max-Age=2592000") {
+		t.Fatalf("remember=true cookies = %v, want toklib_profile with Max-Age=2592000", cookies)
+	}
+
+	// A profile of another user does not belong here.
+	u2, err := env.st.UpsertUser("user_other_select")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err := env.st.CreateProfile(u2.ID, "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := env.req(http.MethodPost, env.app.URL+"/api/profiles/select", strings.NewReader(`{"id":`+strconv.FormatInt(p2.ID, 10)+`,"remember":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("other user's profile = %d, want 404", resp.StatusCode)
+	}
+}
+
+func hasCookie(cookies []string, prefix, substr string) bool {
+	for _, c := range cookies {
+		if strings.HasPrefix(c, prefix) && strings.Contains(c, substr) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestProfileGate: signed in without a remembered profile cookie, / and
+// /discover redirect to /profiles; with a valid profile cookie they go through.
+func TestProfileGate(t *testing.T) {
+	env := newSignedInStage2TestEnv(t, "active")
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	get := func(path string, profileCookie *http.Cookie) int {
+		req := env.req(http.MethodGet, env.app.URL+path, nil)
+		if profileCookie != nil {
+			req.AddCookie(profileCookie)
+		}
+		resp, err := noFollow.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+	if got := get("/", nil); got != http.StatusFound {
+		t.Fatalf("GET / without profile cookie = %d, want 302", got)
+	}
+	if got := get("/discover", nil); got != http.StatusFound {
+		t.Fatalf("GET /discover without profile cookie = %d, want 302", got)
+	}
+	if got := get("/", &http.Cookie{Name: profileCookieName, Value: strconv.FormatInt(env.profileID, 10)}); got != http.StatusOK {
+		t.Fatalf("GET / with profile cookie = %d, want 200", got)
 	}
 }

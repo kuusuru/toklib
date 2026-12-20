@@ -154,14 +154,14 @@ func crossSite(r *http.Request) bool {
 
 func (s *Server) routes() {
 	f := s.mux.HandleFunc
-	f("GET /{$}", s.handleDramaHome)
+	f("GET /{$}", s.profileGate(s.handleDramaHome))
 	f("GET /api/home", s.handleHomeJSON)
 	f("GET /api/catalog", s.handleCatalogAPI)
 	f("GET /api/catalog/search", s.handleCatalogSearchAPI)
 	f("POST /api/catalog/sync", s.adminOnly(s.handleCatalogSyncAPI))
 	f("GET /api/cache/stats", s.adminOnly(s.handleCacheStats))
 	f("POST /api/cache/purge", s.adminOnly(s.handleCachePurge))
-	f("GET /discover", s.handleDiscoverPage)
+	f("GET /discover", s.profileGate(s.handleDiscoverPage))
 	f("GET /genre/{slug}", s.handleGenrePage)
 	f("GET /trending", s.handleTrendingPage)
 	f("GET /drama/{id}", s.handleDramaPage)
@@ -180,6 +180,7 @@ func (s *Server) routes() {
 	f("POST /api/auth/signout", s.handleAuthSignout)
 	f("GET /api/profiles", s.handleAPIProfilesList)
 	f("POST /api/profiles", s.handleAPIProfilesCreate)
+	f("POST /api/profiles/select", s.handleAPIProfilesSelect)
 	f("GET /resolve", s.adminOnly(s.handleResolvePage))
 	f("GET /series/{id}", s.adminOnly(s.handleSeriesPage))
 	f("GET /api/prefetch/{id}", s.handleAPIPrefetch)

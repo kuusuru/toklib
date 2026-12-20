@@ -344,7 +344,7 @@ func (s *Server) viewerForUser(r *http.Request, clerkID string, userID int64, ro
 	}
 	// Cookie set by the watch branch (toklib_profile, SameSite=Lax): only a
 	// profile of this user counts, exactly like the header.
-	if c, cerr := r.Cookie("toklib_profile"); cerr == nil {
+	if c, cerr := r.Cookie(profileCookieName); cerr == nil {
 		if pid, perr := strconv.ParseInt(strings.TrimSpace(c.Value), 10, 64); perr == nil && pid > 0 {
 			for _, p := range profs {
 				if p.ID == pid {

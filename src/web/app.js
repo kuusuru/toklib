@@ -2892,9 +2892,12 @@
     profileGrid.addEventListener('click', (ev) => {
       const card = ev.target.closest('[data-profile-id]');
       if (!card) return;
+      const rememberBox = document.getElementById('rememberProfile');
+      const remember = !!(rememberBox && rememberBox.checked);
       localStorage.setItem('toklibProfile', card.dataset.profileId);
-      setProfileCookie(card.dataset.profileId);
-      location.href = '/';
+      fetch('/api/profiles/select', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(card.dataset.profileId), remember }) })
+        .catch(() => setProfileCookie(card.dataset.profileId))
+        .then(() => { location.href = '/'; });
     });
     const newForm = document.getElementById('newProfileForm');
     if (newForm) newForm.addEventListener('submit', (ev) => {
