@@ -22,9 +22,12 @@ import (
 const defaultGeminiBase = "https://generativelanguage.googleapis.com/v1beta"
 
 var (
-	reHandleWord = regexp.MustCompile(`@[A-Za-z0-9_.]+`)
-	reTikTokWord = regexp.MustCompile(`(?i)\btiktok\b`)
-	reLangCode   = regexp.MustCompile(`^[a-z]{2,3}(-[a-z0-9]{2,8})?$`)
+	reHandleWord   = regexp.MustCompile(`@[A-Za-z0-9_.]+`)
+	reTikTokWord   = regexp.MustCompile(`(?i)\btiktok\b`)
+	reTikTokHyphen = regexp.MustCompile(`(?i)\btik-tok\b`)
+	reTMeLink      = regexp.MustCompile(`(?i)\bt\.me/\S+`)
+	reTikTokShop   = regexp.MustCompile(`(?i)tiktokshop\.com\S*`)
+	reLangCode     = regexp.MustCompile(`^[a-z]{2,3}(-[a-z0-9]{2,8})?$`)
 )
 
 // promptSafe neutralises the <source> delimiters inside untrusted catalog text so the
@@ -40,6 +43,9 @@ func scrubTranslationText(s string, max int) string {
 	s = CleanText(s, max)
 	s = reHandleWord.ReplaceAllString(s, " ")
 	s = reTikTokWord.ReplaceAllString(s, " ")
+	s = reTikTokHyphen.ReplaceAllString(s, " ")
+	s = reTMeLink.ReplaceAllString(s, " ")
+	s = reTikTokShop.ReplaceAllString(s, " ")
 	return strings.TrimSpace(reSpaces.ReplaceAllString(s, " "))
 }
 
@@ -372,6 +378,9 @@ func (s *Service) processTranslationBatch(ctx context.Context) error {
 
 // processTranslationBatchN translates up to one batch and reports how many rows it handled.
 func (s *Service) processTranslationBatchN(ctx context.Context) (int, error) {
+	if s.st != nil && s.st.AdminSetting("translator_paused") == "1" {
+		return 0, nil
+	}
 	client := s.translationClient()
 	if client == nil || s.st == nil {
 		return 0, nil

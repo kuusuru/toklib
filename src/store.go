@@ -9,7 +9,10 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db   *sql.DB
+	path string
+}
 
 const storeSchema = `
 CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
@@ -86,6 +89,11 @@ CREATE TABLE IF NOT EXISTS play_events (
 CREATE INDEX IF NOT EXISTS idx_play_events_drama ON play_events(drama_id, played_at);
 CREATE INDEX IF NOT EXISTS idx_play_events_time ON play_events(played_at);
 CREATE VIRTUAL TABLE IF NOT EXISTS drama_fts USING fts5(id UNINDEXED, title, synopsis, tags, tokenize='unicode61 remove_diacritics 2');
+CREATE TABLE IF NOT EXISTS admin_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   token_hash TEXT NOT NULL UNIQUE,
@@ -105,6 +113,7 @@ func OpenStore(path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
+	st := &Store{db: db, path: path}
 	if _, err = db.Exec(storeSchema); err != nil {
 		db.Close()
 		return nil, err
@@ -209,7 +218,7 @@ func OpenStore(path string) (*Store, error) {
 			}
 		}
 	}
-	return &Store{db: db}, nil
+	return st, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }

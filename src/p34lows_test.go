@@ -35,6 +35,20 @@ func TestP34LowsCrossSiteUnsafeMethods(t *testing.T) {
 	if got := do(http.MethodGet, "https://evil.example"); got != http.StatusOK {
 		t.Fatalf("cross-site GET = %d, want handler 200", got)
 	}
+	// PUT/PATCH are unsafe too. The handler has no PUT/PATCH route, so a guard
+	// pass means 405 (method not allowed), a refusal means 403.
+	if got := do(http.MethodPut, "https://evil.example"); got != http.StatusForbidden {
+		t.Fatalf("cross-site PUT = %d, want 403", got)
+	}
+	if got := do(http.MethodPut, env.app.URL); got != http.StatusMethodNotAllowed {
+		t.Fatalf("same-origin PUT = %d, want guard pass (405)", got)
+	}
+	if got := do(http.MethodPatch, "https://evil.example"); got != http.StatusForbidden {
+		t.Fatalf("cross-site PATCH = %d, want 403", got)
+	}
+	if got := do(http.MethodPatch, env.app.URL); got != http.StatusMethodNotAllowed {
+		t.Fatalf("same-origin PATCH = %d, want guard pass (405)", got)
+	}
 }
 
 func TestP34LowsReviewBodyScrubbed(t *testing.T) {

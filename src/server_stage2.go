@@ -103,6 +103,8 @@ type WatchView struct {
 	PrevHref         string
 	EpisodeSeries    *DramaSeries
 	Episodes         []EpisodeView
+	UpNextMs         int
+	AutoplayDefault  string
 	Suggestions      []DramaItemView
 }
 
@@ -578,6 +580,7 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := WatchView{Title: "Watch", BackHref: "/", BackLabel: "Home"}
+	fillWatchPlayerSettings(s.st, &v)
 	video, err := s.svc.ResolveVideo(ctx, id, false)
 	if err != nil {
 		log.Printf("watch resolve %s: %v", id, err)
@@ -801,4 +804,21 @@ func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Empty = len(v.Saved) == 0 && len(v.Continue) == 0 && len(v.Other) == 0
 	s.render(w, "mylist", v, http.StatusOK)
+}
+
+// fillWatchPlayerSettings fills the P3.6 player contract from admin_settings,
+// falling back to the allow-list defaults when the store is unavailable.
+func fillWatchPlayerSettings(st *Store, v *WatchView) {
+	v.UpNextMs, v.AutoplayDefault = 5000, "1"
+	if st == nil {
+		return
+	}
+	if st.AdminSetting("player_up_next_enabled") == "0" {
+		v.UpNextMs = 0
+	} else if secs, err := strconv.Atoi(st.AdminSetting("player_up_next_seconds")); err == nil && secs >= 3 && secs <= 10 {
+		v.UpNextMs = secs * 1000
+	}
+	if st.AdminSetting("player_autoplay_default") == "0" || st.AdminSetting("player_autoplay_default") == "1" {
+		v.AutoplayDefault = st.AdminSetting("player_autoplay_default")
+	}
 }

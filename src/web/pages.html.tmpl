@@ -169,6 +169,48 @@
       {{range .Users}}<p class="sub"><strong>{{.ClerkID}}</strong> · {{.Role}}{{if .Profiles}} · {{range $i, $n := .Profiles}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</p>{{end}}
     </section>
     {{end}}
+    {{if .Center.Flash}}<p class="sub" role="status">{{.Center.Flash}}</p>{{end}}
+    <section aria-label="Admin Center">
+      <h2>Admin Center</h2>
+      <nav aria-label="Admin sections">
+        <a href="/admin">Dashboard</a> · <a href="/admin/genres">Genres</a> · <a href="/admin/reviews">Reviews</a> · <a href="/admin/feed">Feed</a> · <a href="/admin/api/translations">Translator API</a>
+      </nav>
+      <section aria-label="Auth and Access"><h3>Auth &amp; Access</h3>
+        <p class="sub">Clerk configured: {{if .Center.ClerkConfigured}}yes{{else}}no{{end}} · gate: {{.Center.AdminGateMode}} · {{.Center.UserCount}} signed-in users · {{.Center.ProfileCount}} profiles · {{.Center.SessionCount}} active sessions{{if .Center.PublicOrigin}} · public origin {{.Center.PublicOrigin}}{{end}}</p>
+      </section>
+      <section aria-label="Auto-translator"><h3>Auto-translator</h3>
+        <p class="sub">Translator paused: {{if eq .Center.TranslatorPaused "1"}}yes{{else}}no{{end}} · {{.Translations.KeyCount}} key(s) · {{.Translations.Pending}} pending · {{.Translations.Translated}} translated · {{.Translations.EnglishSkipped}} English-skipped</p>
+        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="translator_paused"><input type="hidden" name="value" value="1"><button type="submit">Pause translator</button></form>
+        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="translator_paused"><input type="hidden" name="value" value="0"><button type="submit">Resume translator</button></form>
+        <form action="/admin/translations/translate" method="post"><button type="submit">Translate next batch</button></form>
+      </section>
+      <section aria-label="Genres"><h3>Genres &amp; collections</h3>
+        <p class="sub">{{.Center.GenreCount}} genres · {{.Center.GenreLinks}} drama-genre links · <a href="/admin/genres">Open genre admin</a></p>
+      </section>
+      <section aria-label="Search and Trending"><h3>Search &amp; Trending</h3>
+        <p class="sub">{{.Catalog.Total}} dramas · {{.Center.Plays7d}} plays in the last 7 days · trending source: {{.Center.TrendingSource}}</p>
+      </section>
+      <section aria-label="Reviews"><h3>Reviews moderation</h3>
+        <p class="sub">{{.Center.ReviewPending}} pending · {{.Center.ReviewApproved}} approved · {{.Center.ReviewRejected}} rejected · <a href="/admin/reviews">Open moderation queue</a></p>
+      </section>
+      <section aria-label="Media cache"><h3>Media cache / Telegram offload &amp; playback failures</h3>
+        <p class="sub">{{if .Center.CacheEnabled}}Cache enabled · {{.Center.CacheHits}} hits · {{.Center.CacheMisses}} misses · {{.Center.CacheUsedBytes}} of {{.Center.CacheCapacity}} bytes used · fill failures are shown on /admin/api/cache stats{{else}}Cache not enabled{{end}}</p>
+      </section>
+      <section aria-label="TikTok worker"><h3>TikTok worker</h3>
+        <p class="sub">Enabled: {{if .Center.WorkerEnabled}}yes{{else}}no{{end}} · state: {{.Center.WorkerState}} · password login saved: {{if .Center.WorkerPasswordSet}}yes{{else}}no{{end}}</p>
+      </section>
+      <section aria-label="Storage and Security"><h3>Storage &amp; Security</h3>
+        <p class="sub">Database: {{.Center.DBBytes}} bytes · cache used: {{.Center.CacheUsedBytes}} bytes · gate: {{.Center.AdminGateMode}} · headers: no-store, noindex, frame-ancestors none</p>
+      </section>
+      <section aria-label="Player UX settings"><h3>Player UX settings</h3>
+        <p class="sub">Current: up-next enabled {{index .Center.Settings "player_up_next_enabled"}} ({{index .Center.Settings "player_up_next_seconds"}}s), autoplay default {{index .Center.Settings "player_autoplay_default"}}.</p>
+        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_up_next_enabled"><input type="hidden" name="value" value="0"><button type="submit">Disable up-next</button></form>
+        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_up_next_enabled"><input type="hidden" name="value" value="1"><button type="submit">Enable up-next</button></form>
+        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_up_next_seconds"><label>Up-next seconds (3-10) <input name="value" type="number" min="3" max="10" value="{{index .Center.Settings "player_up_next_seconds"}}"></label><button type="submit">Save up-next seconds</button></form>
+        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_autoplay_default"><input type="hidden" name="value" value="0"><button type="submit">Autoplay default off</button></form>
+        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_autoplay_default"><input type="hidden" name="value" value="1"><button type="submit">Autoplay default on</button></form>
+      </section>
+    </section>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
 </body>
@@ -644,7 +686,7 @@
   <header class="dramatop"><a class="roundback" href="{{.BackHref}}" aria-label="Back">‹</a><div class="watchtoptext"><strong>{{if .DramaTitle}}{{.DramaTitle}}{{else}}Paid episode{{end}}</strong><small>Paid episode</small></div><span class="spacer"></span></header>
   <main class="dramaerr lockedpage"><div class="lockedbadge">Paid</div><p class="error" role="alert">{{.LockedMsg}}</p><p class="sub">Paid or locked episodes are skipped in TokLib and never streamed.</p><a class="pillbtn" href="{{.BackHref}}">Back to {{.BackLabel}}</a></main>
   {{else}}
-  <main id="watchRoot" class="watchroot" data-id="{{.Video.ID}}" data-drama="{{.DramaID}}" data-series="{{.SeriesID}}" data-episode="{{.Episode}}" data-total="{{.EpisodeTotal}}" data-prev-href="{{.PrevHref}}" data-title="{{.DramaTitle}}" data-caption="{{.Video.Caption}}" data-duration="{{.Video.Duration}}" data-start-ms="{{.StartMs}}" data-saved="{{.Saved}}" data-bookmark-kind="{{.BookmarkKind}}" data-bookmark-key="{{.BookmarkKey}}" data-bookmark-label="{{.BookmarkLabel}}" data-bookmark-subtitle="{{.BookmarkSubtitle}}">
+  <main id="watchRoot" class="watchroot" data-id="{{.Video.ID}}" data-drama="{{.DramaID}}" data-series="{{.SeriesID}}" data-episode="{{.Episode}}" data-total="{{.EpisodeTotal}}" data-prev-href="{{.PrevHref}}" data-title="{{.DramaTitle}}" data-caption="{{.Video.Caption}}" data-duration="{{.Video.Duration}}" data-start-ms="{{.StartMs}}" data-saved="{{.Saved}}" data-bookmark-kind="{{.BookmarkKind}}" data-bookmark-key="{{.BookmarkKey}}" data-bookmark-label="{{.BookmarkLabel}}" data-bookmark-subtitle="{{.BookmarkSubtitle}}" data-up-next-ms="{{.UpNextMs}}" data-autoplay-default="{{.AutoplayDefault}}">
     <header class="watchtop overlay">
       <a class="roundback" href="{{.BackHref}}" aria-label="Back to {{.BackLabel}}">‹</a>
       <div class="watchtoptext"><strong>{{.TopTitle}}</strong><small>{{if .EpisodeLabel}}{{.EpisodeLabel}}{{else}}{{.BackLabel}}{{end}}</small></div>

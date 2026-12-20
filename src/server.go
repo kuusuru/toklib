@@ -67,6 +67,7 @@ type LoginView struct {
 	Catalog       CatalogCounts
 	Translations  TranslationStats
 	SignedIn      bool
+	Center        AdminCenterData
 	ClerkEnabled  bool
 	ClerkPK       string
 	ClerkScript   string
@@ -186,6 +187,7 @@ func (s *Server) routes() {
 	f("POST /admin/genres/remove", s.adminOnly(s.handleAdminGenreRemove))
 	f("GET /admin/feed", s.adminOnly(s.handleAdminFeed))
 	f("POST /admin/translations/translate", s.adminOnly(s.handleAdminTranslateNudge))
+	f("POST /admin/settings", s.adminOnly(s.handleAdminSettingsSave))
 	f("GET /admin/api/translations", s.adminOnly(s.handleAdminTranslationsAPI))
 	f("GET /admin/login/qr.png", s.adminOnly(s.handleLoginQR))
 	f("GET /admin/api/login/status", s.adminOnly(s.handleAPILoginStatus))
@@ -397,6 +399,7 @@ func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 			v.Users = append(v.Users, av)
 		}
 	}
+	v.Center = s.adminCenterData(r)
 	s.render(w, "login", v, http.StatusOK)
 }
 
@@ -688,6 +691,7 @@ func episodeFriendlyError(err error) string {
 }
 
 func (s *Server) handleAPIEpisodes(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
 	id, ok := CanonicalVideoID(r.PathValue("id"))
 	if !ok {
 		writeJSONError(w, ErrBadInput)
@@ -716,7 +720,9 @@ func (s *Server) handleAPIEpisodes(w http.ResponseWriter, r *http.Request) {
 		pm["video"] = publicVideoJSON(part.Video)
 		parts = append(parts, pm)
 	}
-	s.applyAPIProgress(parts, ds.ID, s.viewer(r).ProfileID)
+	if profile, ok := s.viewer(r).DataProfile(); ok {
+		s.applyAPIProgress(parts, ds.ID, profile)
+	}
 	sm := structToMap(*ds)
 	delete(sm, "handle")
 	sm["parts"] = parts
