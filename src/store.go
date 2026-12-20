@@ -142,6 +142,14 @@ func OpenStore(path string) (*Store, error) {
 	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN translate_attempts INTEGER NOT NULL DEFAULT 0`)
 	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN translate_next_at INTEGER NOT NULL DEFAULT 0`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_drama_catalog_translated_at ON drama_catalog(translated_at)`)
+	// Shelf ordering indexes, created after the column migrations because two of them
+	// reference migrated columns (release_at, episodes). Each matches one HomeData query
+	// exactly, so SQLite can read the shelf in order instead of scanning every catalog
+	// row and sorting in a temp B-tree. Additive and idempotent: IF NOT EXISTS, no data
+	// is rewritten, and an older store just gains the indexes on its next open.
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_drama_catalog_sample_order ON drama_catalog((CASE WHEN rank>0 THEN 0 ELSE 1 END), rank, views DESC, id)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_drama_catalog_new_order ON drama_catalog((CASE WHEN release_at>0 THEN release_at ELSE first_seen END) DESC, id)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_drama_catalog_century ON drama_catalog(episodes DESC, views DESC, id)`)
 	// Backfill the episode count from the stored drama JSON so rows written before the column
 	// existed still reach the Century shelf. Only rows with no count yet are read.
 	type pendingCount struct {

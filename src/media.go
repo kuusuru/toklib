@@ -70,7 +70,22 @@ func videoCacheControl(status int) string {
 	}
 }
 
+// imageCacheControl covers avatars (kind a): a profile picture can change, so the
+// browser keeps it one day and revalidates with the strong ETag.
 const imageCacheControl = "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400"
+
+// posterCacheControl covers drama and episode covers (kinds d, c). A poster for one
+// id and ?w= width is deterministic bytes from the stored master, so the browser may
+// keep it a week without revalidating (the edge already does via s-maxage). Errors
+// stay no-store (mediaNotFound/mediaUnavailable), and ?w= variants never upscale.
+const posterCacheControl = "public, max-age=604800, s-maxage=604800, immutable"
+
+func imageCacheControlFor(kind string) string {
+	if kind == "d" || kind == "c" {
+		return posterCacheControl
+	}
+	return imageCacheControl
+}
 
 // cloudflareImageCacheControl only controls the Cloudflare edge; set on validated
 // 200 poster responses for /s/d/* and /s/c/*, never on avatars or video.
@@ -90,7 +105,7 @@ func serveImageBytes(w http.ResponseWriter, r *http.Request, kind, ct string, b 
 		ct = "image/jpeg"
 	}
 	h.Set("Content-Type", ct)
-	h.Set("Cache-Control", imageCacheControl)
+	h.Set("Cache-Control", imageCacheControlFor(kind))
 	sum := sha256.Sum256(b)
 	etag := `"` + hex.EncodeToString(sum[:]) + `"`
 	h.Set("ETag", etag)
@@ -118,7 +133,7 @@ func etagMatches(inm, etag string) bool {
 
 // serveImageCached buffers one small image so it can carry a strong content ETag and a public
 // CDN policy. Images are not session-dependent: the same id always proxies the same cover/avatar.
-func serveImageCached(w http.ResponseWriter, r *http.Request, resp *http.Response, ct string, maxBytes int64) bool {
+func serveImageCached(w http.ResponseWriter, r *http.Request, kind string, resp *http.Response, ct string, maxBytes int64) bool {
 	if resp.StatusCode != http.StatusOK {
 		return false
 	}
@@ -132,7 +147,7 @@ func serveImageCached(w http.ResponseWriter, r *http.Request, resp *http.Respons
 	}
 	h := w.Header()
 	h.Set("Content-Type", ct)
-	h.Set("Cache-Control", imageCacheControl)
+	h.Set("Cache-Control", imageCacheControlFor(kind))
 	if int64(len(b)) <= maxBytes {
 		sum := sha256.Sum256(b)
 		etag := `"` + hex.EncodeToString(sum[:]) + `"`
@@ -304,7 +319,7 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 			ct = defaultCT
 		}
 	}
-	if kind != "v" && serveImageCached(w, r, resp, ct, s.svc.cfg.MaxBodyBytes) {
+	if kind != "v" && serveImageCached(w, r, kind, resp, ct, s.svc.cfg.MaxBodyBytes) {
 		return
 	}
 	cacheControl := videoCacheControl(resp.StatusCode)

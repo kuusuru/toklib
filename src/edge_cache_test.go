@@ -14,17 +14,18 @@ func TestEdgeCacheMediaPolicies(t *testing.T) {
 	env.get(t, "/watch/"+fakeEpisodeID(1))
 
 	// Posters/covers/avatars: public CDN policy with a strong content ETag and 304 revalidation.
-	for _, path := range []string{
-		"/s/d/7715233405928641556",
-		"/s/c/" + fakeEpisodeID(1),
-		"/s/a/skybridgetv_ca_01",
+	// Posters are immutable for a week; an avatar can change, so it keeps a one-day browser TTL.
+	for path, wantCache := range map[string]string{
+		"/s/d/7715233405928641556": posterCacheControl,
+		"/s/c/" + fakeEpisodeID(1): posterCacheControl,
+		"/s/a/skybridgetv_ca_01":   imageCacheControl,
 	} {
 		resp, body := getBody(t, env.app.URL+path, nil)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s status=%d", path, resp.StatusCode)
 		}
-		if got := resp.Header.Get("Cache-Control"); got != imageCacheControl {
-			t.Fatalf("%s Cache-Control=%q, want %q", path, got, imageCacheControl)
+		if got := resp.Header.Get("Cache-Control"); got != wantCache {
+			t.Fatalf("%s Cache-Control=%q, want %q", path, got, wantCache)
 		}
 		etag := resp.Header.Get("ETag")
 		if !regexp.MustCompile(`^"[0-9a-f]{64}"$`).MatchString(etag) {
@@ -34,7 +35,7 @@ func TestEdgeCacheMediaPolicies(t *testing.T) {
 			t.Fatalf("%s ct=%q len=%d", path, resp.Header.Get("Content-Type"), len(body))
 		}
 		resp304, body304 := getBody(t, env.app.URL+path, map[string]string{"If-None-Match": etag})
-		if resp304.StatusCode != http.StatusNotModified || len(body304) != 0 || resp304.Header.Get("ETag") != etag || resp304.Header.Get("Cache-Control") != imageCacheControl {
+		if resp304.StatusCode != http.StatusNotModified || len(body304) != 0 || resp304.Header.Get("ETag") != etag || resp304.Header.Get("Cache-Control") != wantCache {
 			t.Fatalf("%s conditional status=%d len=%d etag=%q cache=%q", path, resp304.StatusCode, len(body304), resp304.Header.Get("ETag"), resp304.Header.Get("Cache-Control"))
 		}
 	}

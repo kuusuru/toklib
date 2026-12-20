@@ -23,7 +23,14 @@ export function HeroCarousel({ items }) {
     <section aria-label="Featured drama" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }} className="relative overflow-hidden rounded-2xl border border-white/[.07] bg-card md:rounded-3xl">
       <div className="relative h-[19rem] w-full md:h-[22rem]">
         {item.cover && !posterFailed ? (
-          <img src={withWidth(item.cover, isFirstItem ? 1080 : 720)} srcSet={coverSrcset(item.cover, [720, 1080])} sizes="(max-width: 768px) 100vw, 1152px" alt="" loading={isFirstItem ? 'eager' : 'lazy'} fetchPriority={isFirstItem ? 'high' : 'auto'} decoding="async" onError={() => setPosterFailed(true)} className="absolute inset-0 h-full w-full object-cover object-[center_12%] opacity-80 md:object-[center_25%]" />
+          <picture>
+            {/* Phones never see the 1080 variant: the widest width offered below 640px
+                is 720, so a 390px DPR-3 screen picks 122 KB instead of 307 KB. The hero
+                is a full-bleed cover behind a scrim and text, so 720 stays crisp there.
+                ?w= is the existing allowlist; variants only ever downscale a master. */}
+            <source media="(max-width: 640px)" srcSet={coverSrcset(item.cover, [320, 480, 720])} sizes="100vw" />
+            <img src={withWidth(item.cover, isFirstItem ? 1080 : 720)} srcSet={coverSrcset(item.cover, [480, 720, 1080])} sizes="(max-width: 1024px) 100vw, 1152px" alt="" loading={isFirstItem ? 'eager' : 'lazy'} fetchPriority={isFirstItem ? 'high' : 'auto'} decoding="async" onError={() => setPosterFailed(true)} className="absolute inset-0 h-full w-full object-cover object-[center_12%] opacity-80 md:object-[center_25%]" />
+          </picture>
         ) : <span className="absolute inset-0 bg-gradient-to-br from-rose-900/70 to-neutral-950" />}
         <div className="hero-fade absolute inset-0" />
         {item.cover && !sideFailed ? (

@@ -270,14 +270,25 @@ func (s *Store) catalogRowsQuery(query string, args ...any) ([]CatalogRow, error
 	return out, rows.Err()
 }
 
+// The shelf queries are constants so the index test can EXPLAIN the exact SQL the
+// server runs. Their ORDER BY clauses are matched by the idx_drama_catalog_*_order
+// indexes created in OpenStore (see store.go).
+const (
+	catalogSampleSQL = `SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
+		ORDER BY CASE WHEN rank>0 THEN 0 ELSE 1 END, rank ASC, views DESC, id ASC LIMIT ?`
+	catalogNewSQL = `SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
+		WHERE label_new=1 OR sources LIKE '%theme:9%' ORDER BY CASE WHEN release_at>0 THEN release_at ELSE first_seen END DESC, id ASC LIMIT ?`
+	catalogCenturySQL = `SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
+		WHERE episodes>=? ORDER BY episodes DESC, views DESC, id ASC LIMIT ?`
+)
+
 // CatalogSample returns a high-signal subset for the home hub shelves: real ranked dramas first,
 // then the most-viewed real dramas. Every row is real TikTok metadata stored by CatalogPut.
 func (s *Store) CatalogSample(limit int) ([]CatalogRow, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 400
 	}
-	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
-		ORDER BY CASE WHEN rank>0 THEN 0 ELSE 1 END, rank ASC, views DESC, id ASC LIMIT ?`, limit)
+	return s.catalogRowsQuery(catalogSampleSQL, limit)
 }
 
 func (s *Store) CatalogRanked(limit int) ([]CatalogRow, error) {
@@ -292,8 +303,7 @@ func (s *Store) CatalogNew(limit int) ([]CatalogRow, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 12
 	}
-	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
-		WHERE label_new=1 OR sources LIKE '%theme:9%' ORDER BY CASE WHEN release_at>0 THEN release_at ELSE first_seen END DESC, id ASC LIMIT ?`, limit)
+	return s.catalogRowsQuery(catalogNewSQL, limit)
 }
 
 // centuryEpisodes is the episode count that admits a drama to the Century Club shelf. The
@@ -306,8 +316,7 @@ func (s *Store) CatalogCentury(limit int) ([]CatalogRow, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 12
 	}
-	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
-		WHERE episodes>=? ORDER BY episodes DESC, views DESC, id ASC LIMIT ?`, centuryEpisodes, limit)
+	return s.catalogRowsQuery(catalogCenturySQL, centuryEpisodes, limit)
 }
 
 // CatalogSetReleaseAt records the drama's TikTok publish time, learned from its episodes'
