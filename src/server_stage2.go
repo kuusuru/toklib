@@ -66,6 +66,13 @@ type DramaPageView struct {
 	Note            string
 	RefreshURL      string
 	ResumeNumber    int
+	// P3.4 reviews: approved-only summary, the first page of approved reviews
+	// and the signed-in profile's own review for the form.
+	ReviewAverage float64
+	ReviewCount   int64
+	Reviews       []Review
+	MyReview      *Review
+	SignedIn      bool
 }
 
 type WatchView struct {
@@ -420,6 +427,19 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	v.ShowMore = len([]rune(d.Description)) > 180
 	v.Saved = s.dramaSaved(id, s.viewer(r).ProfileID)
 	v.Genres, _ = s.st.GenresForDrama(id)
+	// P3.4: approved-only rating summary and first page for the drama page.
+	if sum, serr := s.st.ReviewSummary(id); serr == nil {
+		v.ReviewAverage, v.ReviewCount = sum.Average, sum.Count
+	}
+	if revs, _, rerr := s.st.ReviewsApproved(id, 20, 0); rerr == nil {
+		v.Reviews = revs
+	}
+	if profile, ok := s.viewer(r).DataProfile(); ok {
+		v.SignedIn = true
+		if mine, found, merr := s.st.ReviewGet(profile, id); merr == nil && found {
+			v.MyReview = &mine
+		}
+	}
 
 	ds, serr := s.svc.DramaSeriesByID(ctx, id, d, force)
 	if serr != nil {

@@ -48,6 +48,20 @@ CREATE TABLE IF NOT EXISTS profiles (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_profiles_user ON profiles(user_id);
+CREATE TABLE IF NOT EXISTS reviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id INTEGER NOT NULL,
+  drama_id TEXT NOT NULL,
+  rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+  body TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  moderated_by TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE(profile_id, drama_id)
+);
+CREATE INDEX IF NOT EXISTS idx_reviews_drama_status ON reviews(drama_id, status);
+CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status);
 CREATE TABLE IF NOT EXISTS genres (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   slug TEXT NOT NULL UNIQUE,

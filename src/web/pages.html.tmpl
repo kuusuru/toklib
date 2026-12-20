@@ -245,6 +245,53 @@
 </body>
 </html>{{end}}
 
+{{define "admin_reviews"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="loginpage">
+  <header class="topbar">
+    <a class="brand" href="/admin">TokLib admin</a>
+    <span class="spacer"></span>
+    <a class="modeswitch" href="/admin/feed">Feed</a>
+  </header>
+  <main class="loginwrap">
+    <h1>Reviews moderation</h1>
+    {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <p class="sub">New and edited reviews wait here as pending. Only approved reviews show publicly and count toward the average.</p>
+    <nav class="disctabs" aria-label="Review status filter">
+      <a class="{{if eq .Status "pending"}}active{{end}}" href="/admin/reviews?status=pending">Pending</a>
+      <a class="{{if eq .Status "approved"}}active{{end}}" href="/admin/reviews?status=approved">Approved</a>
+      <a class="{{if eq .Status "rejected"}}active{{end}}" href="/admin/reviews?status=rejected">Rejected</a>
+    </nav>
+    {{if .Reviews}}
+    <section aria-label="Reviews awaiting moderation">
+      {{range .Reviews}}
+      <div class="genreline">
+        <p><strong>{{.Rating}}/5</strong> <span class="sub">{{.Status}} · {{if .ProfileName}}{{.ProfileName}}{{else}}A viewer{{end}} · drama {{.DramaID}}{{if .ModeratedBy}} · moderated by {{.ModeratedBy}}{{end}}</span></p>
+        {{if .Body}}<p>{{.Body}}</p>{{else}}<p class="sub">Rating only, no text.</p>{{end}}
+        <form class="pwform" action="/admin/reviews/moderate" method="post">
+          <input type="hidden" name="id" value="{{.ID}}">
+          <input type="hidden" name="filter" value="{{$.Status}}">
+          <input type="hidden" name="status" value="approved">
+          <button type="submit">Approve</button>
+        </form>
+        <form class="pwform" action="/admin/reviews/moderate" method="post">
+          <input type="hidden" name="id" value="{{.ID}}">
+          <input type="hidden" name="filter" value="{{$.Status}}">
+          <input type="hidden" name="status" value="rejected">
+          <button type="submit">Reject</button>
+        </form>
+      </div>
+      {{end}}
+      <p class="sub">Showing {{len .Reviews}} of {{.Total}} {{.Status}} reviews.</p>
+    </section>
+    {{else}}<p class="sub">No {{.Status}} reviews yet.</p>{{end}}
+  </main>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
 {{define "admin_login"}}<!doctype html>
 <html lang="en">
 <head>{{template "head" .}}<meta name="robots" content="noindex, nofollow"></head>
@@ -522,6 +569,34 @@
       </div>
       {{end}}
       {{if .Genres}}<div class="taglist">{{range .Genres}}<a class="tag" href="/genre/{{.Slug}}">{{.Name}}</a>{{end}}</div>{{else if .Drama.Themes}}<div class="taglist">{{range .Drama.Themes}}<span class="tag">{{.Name}}</span>{{end}}</div>{{end}}
+      <section class="reviews" aria-labelledby="reviewsHeading">
+        <div class="secheadrow"><h2 id="reviewsHeading">Ratings and reviews</h2>{{if .ReviewCount}}<span class="sub">{{printf "%.1f" .ReviewAverage}} from {{.ReviewCount}} approved review{{if ne .ReviewCount 1}}s{{end}}</span>{{else}}<span class="sub">No approved ratings yet</span>{{end}}</div>
+        {{if .SignedIn}}
+        <form id="reviewForm" class="reviewform" data-drama="{{.Drama.ID}}">
+          <fieldset class="starfield"><legend>Your rating</legend>
+            <label class="staropt"><input type="radio" name="rating" value="1" {{if and $.MyReview (eq $.MyReview.Rating 1)}}checked{{end}} aria-label="1 star"><span aria-hidden="true">★</span></label>
+            <label class="staropt"><input type="radio" name="rating" value="2" {{if and $.MyReview (eq $.MyReview.Rating 2)}}checked{{end}} aria-label="2 stars"><span aria-hidden="true">★</span></label>
+            <label class="staropt"><input type="radio" name="rating" value="3" {{if and $.MyReview (eq $.MyReview.Rating 3)}}checked{{end}} aria-label="3 stars"><span aria-hidden="true">★</span></label>
+            <label class="staropt"><input type="radio" name="rating" value="4" {{if and $.MyReview (eq $.MyReview.Rating 4)}}checked{{end}} aria-label="4 stars"><span aria-hidden="true">★</span></label>
+            <label class="staropt"><input type="radio" name="rating" value="5" {{if and $.MyReview (eq $.MyReview.Rating 5)}}checked{{end}} aria-label="5 stars"><span aria-hidden="true">★</span></label>
+          </fieldset>
+          <label class="reviewbody-label" for="reviewBody">Short review (optional, up to 500 characters)</label>
+          <textarea id="reviewBody" name="body" maxlength="500" rows="3" placeholder="What did you think?">{{if .MyReview}}{{.MyReview.Body}}{{end}}</textarea>
+          <div class="reviewactions">
+            <button type="submit" class="pillbtn">{{if .MyReview}}Update review{{else}}Submit review{{end}}</button>
+            {{if .MyReview}}<button type="button" id="reviewDelete" class="pillbtn ghost">Delete my review</button>{{end}}
+          </div>
+          <p id="reviewStatus" class="sub" role="status" aria-live="polite">{{if .MyReview}}Your review is {{.MyReview.Status}}. Editing sends it back for moderation.{{else}}Your review waits for moderation before it appears publicly.{{end}}</p>
+        </form>
+        {{else}}<p class="sub smallnote"><a href="/signin">Sign in</a> to rate this drama and write a short review.</p>{{end}}
+        {{if .Reviews}}
+        <ul class="reviewlist">
+          {{range .Reviews}}
+          <li class="reviewitem"><p class="reviewmeta"><span aria-label="{{.Rating}} of 5 stars">{{.Rating}}/5 stars</span> <span class="sub">{{if .ProfileName}}{{.ProfileName}}{{else}}A viewer{{end}}</span></p>{{if .Body}}<p class="reviewbody">{{.Body}}</p>{{end}}</li>
+          {{end}}
+        </ul>
+        {{else}}<p class="sub smallnote">No approved reviews yet. Be the first to rate it.</p>{{end}}
+      </section>
       {{if .Note}}<p class="dramanote" role="status">{{.Note}}{{if .RefreshURL}} <a href="{{.RefreshURL}}">Retry</a>{{end}}</p>{{end}}
       <section class="dramaeps" aria-labelledby="epsHeading">
         <div class="secheadrow"><h2 id="epsHeading">Episodes</h2>{{if .EpisodeCount}}<span class="sub">{{.EpisodeCount}} episodes</span>{{end}}</div>

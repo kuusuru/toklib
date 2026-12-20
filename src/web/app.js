@@ -954,6 +954,19 @@
     }
   });
 
+  const reviewForm = $('#reviewForm');
+  if (reviewForm) {
+    const rs = $('#reviewStatus'), url = '/api/dramas/' + encodeURIComponent(reviewForm.dataset.drama || '') + '/review';
+    reviewForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const rating = Number(new FormData(reviewForm).get('rating'));
+      if (!rating) { if (rs) rs.textContent = 'Pick a star rating first.'; return; }
+      try { await api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rating, body: reviewForm.querySelector('textarea[name="body"]').value }) }); location.reload(); }
+      catch { if (rs) rs.textContent = 'Could not save your review. Try again.'; }
+    });
+    const del = $('#reviewDelete');
+    if (del) del.addEventListener('click', async () => { try { await api(url, { method: 'DELETE' }); location.reload(); } catch { if (rs) rs.textContent = 'Could not delete your review. Try again.'; } });
+  }
   // WATCH_GESTURE_BEGIN
   // Swipe/scroll on the full-height watch player moves between episodes: swipe up or
   // scroll down triggers the Next control, swipe down or scroll up triggers the
