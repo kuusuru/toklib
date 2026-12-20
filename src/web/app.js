@@ -2505,22 +2505,34 @@
 
   // Clerk sign-in (server pages): the SDK comes from the instance's own frontend
   // origin, which the CSP allows only when sign-in is configured.
-  const clerkRoot = document.getElementById('clerkSignIn');
+  const clerkRoot = document.getElementById('clerkSignIn') || document.getElementById('clerkSignUp');
   const clerkPk = (clerkRoot && clerkRoot.dataset.clerkPk) || document.body.dataset.clerkPk || '';
   const clerkScript = (clerkRoot && clerkRoot.dataset.clerkScript) || document.body.dataset.clerkScript || '';
+  const clerkUiScript = (clerkRoot && clerkRoot.dataset.clerkUi) || document.body.dataset.clerkUi || '';
   if (clerkPk && clerkScript) {
-    const loadClerk = () => {
-      if (window.Clerk) return window.Clerk.load({ publishableKey: clerkPk }).then(() => window.Clerk);
-      return new Promise((resolve, reject) => {
-        const sc = document.createElement('script');
-        sc.src = clerkScript;
-        sc.async = true;
-        sc.onload = () => window.Clerk
-          ? window.Clerk.load({ publishableKey: clerkPk }).then(() => resolve(window.Clerk))
-          : reject(new Error('clerk missing'));
-        sc.onerror = () => reject(new Error('clerk load failed'));
-        document.head.append(sc);
-      });
+    const loadScript = (src, attrs) => new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = src;
+      sc.async = true;
+      sc.crossOrigin = 'anonymous';
+      Object.entries(attrs || {}).forEach(([k, v]) => sc.setAttribute(k, v));
+      sc.onload = () => resolve();
+      sc.onerror = () => reject(new Error('script load failed'));
+      document.head.append(sc);
+    });
+    const loadClerk = async () => {
+      // Clerk v6 keeps the UI components in their own bundle: load it first and hand
+      // the constructor to load(), otherwise mountSignIn throws.
+      if (clerkUiScript && !window.__internal_ClerkUICtor) {
+        await loadScript(clerkUiScript).catch(() => {});
+      }
+      if (!window.Clerk) {
+        await loadScript(clerkScript, { 'data-clerk-publishable-key': clerkPk });
+      }
+      const opts = { publishableKey: clerkPk };
+      if (window.__internal_ClerkUICtor) opts.ui = { ClerkUI: window.__internal_ClerkUICtor };
+      await window.Clerk.load(opts);
+      return window.Clerk;
     };
     loadClerk().then((clerk) => {
       // Admin sign-in lands on /admin; the viewer's own sign-in lands on /profiles.
@@ -2531,7 +2543,9 @@
         clerk.addListener(({ user }) => {
           if (user && !navigated) { navigated = true; location.href = redirect; }
         });
-        clerk.mountSignIn(clerkRoot);
+        const mountOpts = { signInUrl: '/signin', signUpUrl: '/signup' };
+        if (clerkRoot.dataset.clerkMode === 'signup') clerk.mountSignUp(clerkRoot, mountOpts);
+        else clerk.mountSignIn(clerkRoot, mountOpts);
       }
       const out = document.getElementById('signOutBtn');
       if (out) out.addEventListener('click', () => clerk.signOut().then(() => { location.href = '/signin'; }));

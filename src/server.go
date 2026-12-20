@@ -156,6 +156,7 @@ func (s *Server) routes() {
 	f("GET /watch/{id}", s.handleWatchPage)
 	f("GET /mylist", s.handleMyListPage)
 	f("GET /signin", s.handleSignInPage)
+	f("GET /signup", s.handleSignUpPage)
 	f("GET /profiles", s.handleProfilesPage)
 	f("GET /api/config", s.handleAPIConfig)
 	f("GET /api/session", s.handleAPISession)

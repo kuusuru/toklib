@@ -258,7 +258,7 @@
     <p class="sub">Ask the owner to add your Clerk user id to the admin list.</p>
     {{else}}
     <p class="sub">Sign in with the admin account to continue.</p>
-    <div id="clerkSignIn" class="clerkbox" data-clerk-redirect="/admin" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}"><p class="muted">Loading sign-in…</p></div>
+    <div id="clerkSignIn" class="clerkbox" data-clerk-redirect="/admin" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}" data-clerk-ui="{{.ClerkUI}}"><p class="muted">Loading sign-in…</p></div>
     {{end}}
   </main>
   <script src="{{asset "app.js"}}" defer></script>
@@ -275,15 +275,15 @@
     <a class="modeswitch" href="/">Browse</a>
   </header>
   <main class="loginwrap">
-    <h1>Sign in</h1>
+    <h1>{{if eq .Mode "signup"}}Create your account{{else}}Sign in{{end}}</h1>
     {{if not .Enabled}}
     <p class="error" role="alert">Sign-in is not configured on this server.</p>
     {{else if .SignedIn}}
     <p class="sub">Signed in{{if .DisplayName}} as {{.DisplayName}}{{end}}.</p>
     <a class="modeswitch" href="/profiles">Choose a profile</a>
     {{else}}
-    <p class="sub">Sign in to keep your progress and My List across devices.</p>
-    <div id="clerkSignIn" class="clerkbox" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}"><p class="muted">Loading sign-in…</p></div>
+    <p class="sub">{{if eq .Mode "signup"}}Create a TokLib account to keep your progress and My List across devices.{{else}}Sign in to keep your progress and My List across devices.{{end}}</p>
+    <div id="{{if eq .Mode "signup"}}clerkSignUp{{else}}clerkSignIn{{end}}" class="clerkbox" data-clerk-mode="{{.Mode}}" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}" data-clerk-ui="{{.ClerkUI}}"><p class="muted">Loading…</p></div>
     {{end}}
   </main>
   <script src="{{asset "app.js"}}" defer></script>

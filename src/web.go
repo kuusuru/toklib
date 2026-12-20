@@ -26,7 +26,7 @@ func (s *Server) csp() string {
 		return cspBase
 	}
 	origin := "https://" + api
-	return "default-src 'self'; media-src 'self' blob:; img-src 'self' data: " + origin + " https://img.clerk.com; style-src 'self' 'unsafe-inline'; script-src 'self' " + origin + "; connect-src 'self' " + origin + "; frame-src " + origin
+	return "default-src 'self'; media-src 'self' blob:; img-src 'self' data: " + origin + " https://img.clerk.com; style-src 'self' 'unsafe-inline'; script-src 'self' " + origin + " https://cdn.protect.clerk.com; worker-src 'self' blob:; connect-src 'self' " + origin + " https://*.client.protect.clerk.com:*; frame-src " + origin
 }
 
 const swVersionPlaceholder = "__SW_VERSION__"
