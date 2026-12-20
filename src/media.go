@@ -66,6 +66,37 @@ func videoCacheControl(status int) string {
 
 const imageCacheControl = "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400"
 
+// cloudflareImageCacheControl only controls the Cloudflare edge; set on validated
+// 200 poster responses for /s/d/* and /s/c/*, never on avatars or video.
+const cloudflareImageCacheControl = "public, max-age=604800, stale-while-revalidate=86400"
+
+func setPosterCDNHeaders(w http.ResponseWriter, kind string) {
+	if kind == "d" || kind == "c" {
+		w.Header().Set("Cloudflare-CDN-Cache-Control", cloudflareImageCacheControl)
+	}
+}
+
+// serveImageBytes writes cached or freshly fetched image bytes with a strong
+// ETag (sha256) and honours If-None-Match.
+func serveImageBytes(w http.ResponseWriter, r *http.Request, kind, ct string, b []byte) {
+	h := w.Header()
+	h.Set("Content-Type", ct)
+	h.Set("Cache-Control", imageCacheControl)
+	sum := sha256.Sum256(b)
+	etag := `"` + hex.EncodeToString(sum[:]) + `"`
+	h.Set("ETag", etag)
+	h.Set("Content-Length", strconv.Itoa(len(b)))
+	setPosterCDNHeaders(w, kind)
+	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(b)
+	}
+}
+
 func etagMatches(inm, etag string) bool {
 	for _, raw := range strings.Split(inm, ",") {
 		tag := strings.TrimPrefix(strings.TrimSpace(raw), "W/")
@@ -154,6 +185,9 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	if kind == "v" && s.mediaIsPaid(id) {
 		mediaNotFound(w)
+		return
+	}
+	if kind != "v" && s.serveDiskImage(w, r, kind, id, key, row) {
 		return
 	}
 	// Playback of any episode starts its drama: schedule the whole drama for cold-tier
@@ -277,4 +311,74 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodHead {
 		_, _ = io.Copy(w, resp.Body)
 	}
+}
+
+// serveDiskImage serves a poster/avatar from the disk image cache, or fetches
+// it once on the image pool and caches it. It returns false only when there is
+// no disk cache configured, letting the generic path take over.
+func (s *Server) serveDiskImage(w http.ResponseWriter, r *http.Request, kind, id, key string, row ProxyStream) bool {
+	ic := s.svc.imageCache
+	if ic == nil {
+		return false
+	}
+	if b := ic.get(key); b != nil {
+		serveImageBytes(w, r, kind, row.ContentType, b)
+		return true
+	}
+	ch, lead := ic.begin(key)
+	if !lead {
+		select {
+		case <-ch:
+		case <-r.Context().Done():
+			mediaNotFound(w)
+			return true
+		}
+		if b := ic.get(key); b != nil {
+			serveImageBytes(w, r, kind, row.ContentType, b)
+			return true
+		}
+		mediaNotFound(w)
+		return true
+	}
+	defer ic.end(key, ch)
+	resp, err := s.up.OpenMediaImageCookie(r.Context(), row.URL, http.MethodGet, "", row.Cookie)
+	if err != nil {
+		mediaNotFound(w)
+		return true
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "image/") {
+		if mediaDenied(resp.StatusCode) {
+			s.svc.RefreshMediaKeyAsync(key)
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		h := w.Header()
+		h.Set("Content-Type", resp.Header.Get("Content-Type"))
+		if cl := resp.Header.Get("Content-Length"); cl != "" {
+			h.Set("Content-Length", cl)
+		}
+		w.WriteHeader(resp.StatusCode)
+		if r.Method != http.MethodHead {
+			_, _ = io.Copy(w, resp.Body)
+		}
+		return true
+	}
+	maxBytes := s.svc.cfg.MaxBodyBytes
+	if maxBytes <= 0 {
+		maxBytes = 8 << 20
+	}
+	b, rerr := readAllImage(resp.Body, maxBytes)
+	if rerr != nil || len(b) == 0 || int64(len(b)) > maxBytes {
+		mediaNotFound(w)
+		return true
+	}
+	ct := resp.Header.Get("Content-Type")
+	if ct == "" {
+		ct = "image/jpeg"
+	}
+	if perr := ic.put(key, b); perr != nil {
+		// Cache write failure still serves this request.
+	}
+	serveImageBytes(w, r, kind, ct, b)
+	return true
 }

@@ -176,12 +176,13 @@ func (s *Server) handleReviewDelete(w http.ResponseWriter, r *http.Request) {
 
 // AdminReviewsView is the moderation queue under /admin/reviews.
 type AdminReviewsView struct {
-	Title   string
-	Status  string
-	Reviews []Review
-	Total   int64
-	Notice  string
-	Error   string
+	Title    string
+	Status   string
+	Reviews  []Review
+	Total    int64
+	Notice   string
+	Error    string
+	SignedIn bool
 }
 
 func (s *Server) handleAdminReviewsPage(w http.ResponseWriter, r *http.Request) {
@@ -190,7 +191,7 @@ func (s *Server) handleAdminReviewsPage(w http.ResponseWriter, r *http.Request) 
 		status = reviewStatusPending
 	}
 	reviews, total, err := s.st.ReviewAdminList(status, 50, 0)
-	v := AdminReviewsView{Title: "Admin · Reviews", Status: status, Reviews: reviews, Total: total}
+	v := AdminReviewsView{Title: "Admin · Reviews", Status: status, Reviews: reviews, Total: total, SignedIn: s.viewer(r).SignedIn()}
 	if err != nil {
 		log.Printf("admin reviews %s: %v", status, err)
 		v.Error = "Could not read reviews."

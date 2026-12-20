@@ -59,11 +59,12 @@ type AdminGenresView struct {
 	DramaID     string
 	DramaTitle  string
 	DramaGenres []Genre
+	SignedIn    bool
 }
 
 func (s *Server) handleAdminGenresPage(w http.ResponseWriter, r *http.Request) {
 	genres, err := s.st.GenreList()
-	v := AdminGenresView{Title: "Admin · Genres", Genres: genres}
+	v := AdminGenresView{Title: "Admin · Genres", Genres: genres, SignedIn: s.viewer(r).SignedIn()}
 	if err != nil {
 		v.Error = "Could not read genres."
 	}

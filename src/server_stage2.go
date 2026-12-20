@@ -469,7 +469,7 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 			v.FirstSeenLabel = "First seen " + time.Unix(row.FirstSeen, 0).UTC().Format("2 Jan 2006")
 		}
 	}
-	v.ShowMore = len([]rune(d.Description)) > 180
+	v.ShowMore = len([]rune(v.Drama.Description)) > 180
 	v.Saved = s.dramaSaved(id, s.viewer(r).ProfileID)
 	v.Genres, _ = s.st.GenresForDrama(id)
 	// P3.4: approved-only rating summary and first page for the drama page.
@@ -793,10 +793,15 @@ func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {
 		if perr != nil {
 			progs = nil
 		}
+		seenVideo := map[string]bool{}
 		for _, p := range progs {
 			if _, ok := CanonicalVideoID(p.VideoID); !ok {
 				continue
 			}
+			if seenVideo[p.VideoID] || (p.SeriesID != "" && seenDrama[p.SeriesID]) {
+				continue
+			}
+			seenVideo[p.VideoID] = true
 			pv := ProgressView{VideoID: p.VideoID, Caption: CleanText(p.Caption, 120), Cover: LocalCoverRoute(p.VideoID), PositionLabel: formatTimeMs(p.PositionMs), Part: p.Part}
 			pv.Href = "/watch/" + p.VideoID
 			if p.PositionMs > 0 {

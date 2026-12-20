@@ -44,6 +44,7 @@ type Service struct {
 	catalogSyncing bool
 
 	mediaCache *MediaCache
+	imageCache *imageCache
 	coldPre    *dramaColdPrefetch
 
 	translator     *geminiClient
@@ -52,6 +53,9 @@ type Service struct {
 
 func NewService(cfg *Config, up *Upstream, st *Store) *Service {
 	s := &Service{cfg: cfg, up: up, st: st, pre: NewPrebuffer(cfg.PrefetchEntries, cfg.PrefetchBytes)}
+	if cfg != nil && strings.TrimSpace(cfg.MediaCacheDir) != "" {
+		s.imageCache = newImageCache(filepath.Join(cfg.MediaCacheDir, "images"), 0)
+	}
 	if cfg != nil && cfg.MediaCache && cfg.MediaCacheBytes > 0 && strings.TrimSpace(cfg.MediaCacheDir) != "" {
 		if bs, err := NewLocalDiskStore(cfg.MediaCacheDir, cfg.MediaCacheBytes); err != nil {
 			log.Printf("media cache disabled: %v", err)

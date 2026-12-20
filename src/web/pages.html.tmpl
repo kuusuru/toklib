@@ -158,11 +158,6 @@
       <h2>Catalog</h2>
       <p class="sub">{{.Catalog.Total}} dramas · {{.Catalog.Ranked}} ranked · {{.Catalog.Hot}} HOT · {{.Catalog.New}} NEW · {{.Catalog.LimitedFree}} limited free</p>
     </section>
-    <section aria-label="Translations">
-      <h2>Translations</h2>
-      <p class="sub">{{if .Translations.Enabled}}Enabled{{else}}Disabled{{end}} · {{.Translations.KeyCount}} key(s) · model {{.Translations.Model}} · {{.Translations.Pending}} pending · {{.Translations.Translated}} translated · {{.Translations.EnglishSkipped}} English-skipped · last translated {{if .Translations.LastTranslatedLabel}}{{.Translations.LastTranslatedLabel}}{{else}}never{{end}}</p>
-      <form action="/admin/translations/translate" method="post"><button type="submit">Translate next batch</button></form>
-    </section>
     {{if .Users}}
     <section aria-label="Users">
       <h2>Users</h2>
@@ -184,6 +179,7 @@
         <form action="/admin/settings" method="post"><input type="hidden" name="key" value="translator_paused"><input type="hidden" name="value" value="1"><button type="submit">Pause translator</button></form>
         <form action="/admin/settings" method="post"><input type="hidden" name="key" value="translator_paused"><input type="hidden" name="value" value="0"><button type="submit">Resume translator</button></form>
         <form action="/admin/translations/translate" method="post"><button type="submit">Translate next batch</button></form>
+        <p class="sub">Translator API: <code data-copy-text="/admin/api/translations">/admin/api/translations</code> <button type="button" data-copy="/admin/api/translations" onclick="if(navigator.clipboard){navigator.clipboard.writeText(this.dataset.copy)}">Copy</button></p>
       </section>
       <section aria-label="Genres"><h3>Genres &amp; collections</h3>
         <p class="sub">{{.Center.GenreCount}} genres · {{.Center.GenreLinks}} drama-genre links · <a href="/admin/genres">Open genre admin</a></p>
@@ -225,6 +221,7 @@
     <a class="brand" href="/admin">TokLib admin</a>
     <span class="spacer"></span>
     <a class="modeswitch" href="/admin/feed">Feed</a>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
   </header>
   <main class="loginwrap">
     <h1>Genres</h1>
@@ -241,7 +238,7 @@
           <input name="name" type="text" value="{{.Name}}" maxlength="60" required aria-label="New name for {{.Name}}">
           <button type="submit">Rename</button>
         </form>
-        <form class="pwform" action="/admin/genres/merge" method="post">
+        <form class="pwform" action="/admin/genres/merge" method="post" onsubmit="return confirm('Merge this genre into the selected one? Merged slugs keep resolving to the target.')">
           <input type="hidden" name="from" value="{{.Slug}}">
           <select name="into" aria-label="Merge {{.Name}} into">
             {{$g := .}}{{range $.Genres}}{{if ne .Slug $g.Slug}}<option value="{{.Slug}}">{{.Name}}</option>{{end}}{{end}}
@@ -296,6 +293,7 @@
     <a class="brand" href="/admin">TokLib admin</a>
     <span class="spacer"></span>
     <a class="modeswitch" href="/admin/feed">Feed</a>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
   </header>
   <main class="loginwrap">
     <h1>Reviews moderation</h1>
@@ -583,6 +581,7 @@
 <body class="dramapage">
   <header class="dramatop">
     <a class="roundback" href="/discover" aria-label="Back to Discover">‹</a>
+    <a class="brand" href="/">TokLib</a>
     <span class="spacer"></span>
   </header>
   {{if .Error}}

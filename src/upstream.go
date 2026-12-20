@@ -30,6 +30,7 @@ type Upstream struct {
 	cfg         *Config
 	client      *http.Client
 	sem         chan struct{}
+	imageSem    chan struct{}
 	paceMu      sync.Mutex
 	last        time.Time
 	mobileBase  string
@@ -187,7 +188,7 @@ func (u *Upstream) dialTLSMode(ctx context.Context, network, addr string, viaPro
 
 func NewUpstream(cfg *Config) (*Upstream, error) {
 	jar, _ := cookiejar.New(nil)
-	u := &Upstream{cfg: cfg, sem: make(chan struct{}, cfg.MaxUpstreamConcurrency), browserSem: make(chan struct{}, 1), mobileBase: "https://m.tiktok.com", webBase: "https://www.tiktok.com"}
+	u := &Upstream{cfg: cfg, sem: make(chan struct{}, cfg.MaxUpstreamConcurrency), imageSem: make(chan struct{}, 14), browserSem: make(chan struct{}, 1), mobileBase: "https://m.tiktok.com", webBase: "https://www.tiktok.com"}
 	u.client = &http.Client{Jar: jar, Transport: &http.Transport{
 		MaxIdleConns: 16, MaxIdleConnsPerHost: 4, IdleConnTimeout: 60 * time.Second,
 		ResponseHeaderTimeout: 20 * time.Second, TLSHandshakeTimeout: 15 * time.Second,
@@ -263,6 +264,26 @@ func (u *Upstream) enter(ctx context.Context) error {
 }
 
 func (u *Upstream) leave() { <-u.sem }
+
+func (u *Upstream) enterImage(ctx context.Context) error {
+	if u.imageSem == nil {
+		return u.enter(ctx)
+	}
+	select {
+	case u.imageSem <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (u *Upstream) leaveImage() {
+	if u.imageSem == nil {
+		u.leave()
+		return
+	}
+	<-u.imageSem
+}
 
 // GetPage fetches an HTML/JSON upstream page with pacing, retries and soft-block classification.
 func (u *Upstream) GetPage(ctx context.Context, rawurl string) (string, []byte, error) {
@@ -375,10 +396,32 @@ func (u *Upstream) OpenMedia(ctx context.Context, rawurl, method, rangeHdr strin
 // A 401/403/410 with a stale snapshot is retried once with the live session cookie, since the CDN
 // checks the cookie set, not just the URL signature.
 func (u *Upstream) OpenMediaCookie(ctx context.Context, rawurl, method, rangeHdr, cookieOverride string) (*http.Response, error) {
-	if err := u.enter(ctx); err != nil {
-		return nil, err
+	return u.openMediaCookie(ctx, rawurl, method, rangeHdr, cookieOverride, false)
+}
+
+// OpenMediaImageCookie fetches an image on the dedicated 14-slot image pool,
+// separate from the collector/Playwright sem.
+func (u *Upstream) OpenMediaImageCookie(ctx context.Context, rawurl, method, rangeHdr, cookieOverride string) (*http.Response, error) {
+	return u.openMediaCookie(ctx, rawurl, method, rangeHdr, cookieOverride, true)
+}
+
+func (u *Upstream) openMediaCookie(ctx context.Context, rawurl, method, rangeHdr, cookieOverride string, image bool) (*http.Response, error) {
+	var enterErr error
+	if image {
+		enterErr = u.enterImage(ctx)
+	} else {
+		enterErr = u.enter(ctx)
 	}
-	release := func() { u.leave() }
+	if enterErr != nil {
+		return nil, enterErr
+	}
+	release := func() {
+		if image {
+			u.leaveImage()
+		} else {
+			u.leave()
+		}
+	}
 	denied := func(r *http.Response) bool {
 		return r != nil && (r.StatusCode == http.StatusUnauthorized || r.StatusCode == http.StatusForbidden || r.StatusCode == http.StatusGone)
 	}

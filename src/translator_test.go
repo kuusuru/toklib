@@ -280,7 +280,7 @@ func TestAdminTranslationsNoKeyLeak(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("/admin status=%d", status)
 	}
-	if strings.Contains(page, "secret-gemini-key-xyz") || !strings.Contains(page, "Translations") || !strings.Contains(page, "Translate next batch") {
+	if strings.Contains(page, "secret-gemini-key-xyz") || !strings.Contains(page, "Auto-translator") || !strings.Contains(page, "Translate next batch") {
 		t.Fatalf("admin translations section bad: %s", page)
 	}
 	_, cfgBody := env.get(t, "/api/config")
