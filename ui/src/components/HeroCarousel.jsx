@@ -3,27 +3,29 @@ import { cx } from '../lib.js';
 
 export function HeroCarousel({ items }) {
   const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
   const count = items.length;
   useEffect(() => {
-    if (count < 2) return undefined;
+    if (count < 2 || paused) return undefined;
     const reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduce) return undefined;
     const timer = setInterval(() => setIndex((i) => (i + 1) % count), 7000);
     return () => clearInterval(timer);
-  }, [count]);
+  }, [count, paused]);
   if (!count) return null;
   const item = items[Math.min(index, count - 1)];
+  const watchHref = (item.href || '') + '?play=1';
   return (
-    <section aria-label="Featured drama" className="relative overflow-hidden rounded-2xl border border-white/[.07] bg-card md:rounded-3xl">
+    <section aria-label="Featured drama" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }} className="relative overflow-hidden rounded-2xl border border-white/[.07] bg-card md:rounded-3xl">
       <div className="relative h-[19rem] w-full md:h-[22rem]">
-        {item.cover ? <img src={item.cover} alt="" className="absolute inset-0 h-full w-full object-cover opacity-80" /> : <span className="absolute inset-0 bg-gradient-to-br from-rose-900/70 to-neutral-950" />}
+        {item.cover ? <img src={item.cover} alt="" loading="eager" fetchPriority="high" decoding="async" className="absolute inset-0 h-full w-full object-cover opacity-80" /> : <span className="absolute inset-0 bg-gradient-to-br from-rose-900/70 to-neutral-950" />}
         <div className="hero-fade absolute inset-0" />
         <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-4 md:p-6">
           <span className="w-fit rounded-full bg-primary/20 px-2 py-0.5 text-[.6rem] font-extrabold uppercase tracking-widest text-rose-200">Featured</span>
           <h2 className="text-shadow-lg max-w-xl text-2xl font-black leading-tight md:text-3xl">{item.title}</h2>
           {item.description ? <p className="text-shadow line-clamp-2 max-w-xl text-xs leading-relaxed text-white/75 md:text-sm">{item.description}</p> : null}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <a href={item.href} className="rounded-full bg-white px-5 py-2 text-sm font-extrabold text-neutral-950 no-underline">Watch now</a>
+            <a href={watchHref} className="rounded-full bg-white px-5 py-2 text-sm font-extrabold text-neutral-950 no-underline">Watch now</a>
             <a href={item.href} className="rounded-full border border-white/20 bg-black/30 px-4 py-2 text-sm font-semibold no-underline backdrop-blur">More info</a>
             {item.ep_label ? <span className="text-[.68rem] font-semibold text-white/60">{item.ep_label}{item.views_label ? ' · ' + item.views_label : ''}</span> : null}
           </div>
@@ -32,7 +34,9 @@ export function HeroCarousel({ items }) {
       {count > 1 ? (
         <div className="absolute right-3 top-3 flex gap-1.5" role="tablist" aria-label="Featured dramas">
           {items.map((it, i) => (
-            <button key={it.id} type="button" role="tab" aria-selected={i === index} aria-label={'Featured ' + (i + 1)} onClick={() => setIndex(i)} className={cx('h-1.5 rounded-full transition-all', i === index ? 'w-5 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70')} />
+            <button key={it.id} type="button" role="tab" aria-selected={i === index} aria-label={'Featured ' + (i + 1)} onClick={() => setIndex(i)} className="grid h-11 w-11 place-items-center">
+              <span className={cx('block h-1.5 rounded-full transition-all', i === index ? 'w-5 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70')} />
+            </button>
           ))}
         </div>
       ) : null}

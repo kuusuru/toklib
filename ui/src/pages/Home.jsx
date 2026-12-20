@@ -5,6 +5,7 @@ import { DramaCard } from '../components/DramaCard.jsx';
 import { ScrollRow, SectionHead } from '../components/SectionRow.jsx';
 import { SearchDialog } from '../components/SearchDialog.jsx';
 import { apiJSON } from '../lib.js';
+import { InstallPrompt } from '../components/InstallPrompt.jsx';
 
 function fmtPosition(ms) {
   const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
@@ -17,20 +18,45 @@ function fmtPosition(ms) {
 // the episode at the saved second. This is what makes opening the hub jump back into the
 // last drama you were watching.
 function ContinueRow({ items }) {
-  if (!items || !items.length) return null;
+  // items === null while /api/library is in flight: reserve the exact row height
+  // so the hub does not jump when the row resolves (CLS fix).
+  if (items === null) {
+    return (
+      <section aria-busy="true" aria-label="Continue watching loading">
+        <SectionHead title="Continue watching" subtitle="Pick up where you left off" href="/mylist" icon="▷" id="continue-heading" />
+        <div className="flex gap-3 overflow-hidden" aria-hidden="true">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <span key={i} className="block aspect-[3/4] w-[15rem] flex-none animate-pulse rounded-xl bg-card sm:aspect-video sm:w-[28rem]" />
+          ))}
+        </div>
+      </section>
+    );
+  }
+  if (!items.length) return null;
   return (
     <section aria-labelledby="continue-heading">
-      <SectionHead title="Continue watching" subtitle="Pick up where you left off" href="/mylist" icon="▷" />
+      <SectionHead title="Continue watching" subtitle="Pick up where you left off" href="/mylist" icon="▷" id="continue-heading" />
       <ScrollRow label="Continue watching">
         {items.map((p) => {
           const href = '/watch/' + p.video_id + (p.position_ms > 0 ? '?t=' + p.position_ms : '');
+          const pct = p.duration_ms && p.position_ms ? Math.min(100, Math.max(0, (p.position_ms / p.duration_ms) * 100)) : null;
+          const initials = (p.title || 'E').split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase();
           return (
-            <a key={p.video_id} href={href} className="group w-[15rem] flex-none overflow-hidden rounded-xl border border-white/10 bg-card no-underline">
-              <span className="relative block aspect-video bg-black/40">
-                {p.cover ? <img src={p.cover} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}
+            <a key={p.video_id} href={href} className="group flex w-[15rem] flex-none snap-item flex-col overflow-hidden rounded-xl border border-white/10 bg-card no-underline sm:w-[28rem] sm:flex-row">
+              <span className="relative block aspect-[3/4] bg-black/40 sm:aspect-video sm:w-56 sm:flex-none">
+                {p.cover ? (
+                  <img src={p.cover} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                ) : (
+                  <span aria-hidden="true" className="grid h-full w-full place-items-center bg-gradient-to-br from-rose-900/60 to-slate-950 text-4xl font-black text-white/70">{initials}</span>
+                )}
                 <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[.62rem] font-bold tabular-nums text-white">{fmtPosition(p.position_ms)}</span>
+                {pct !== null ? (
+                  <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
+                    <span className="block h-full bg-rose-400" style={{ width: pct + '%' }} />
+                  </span>
+                ) : null}
               </span>
-              <span className="block px-2.5 py-2">
+              <span className="block px-2.5 py-2 sm:flex-1">
                 <strong className="block truncate text-xs font-black">{p.title || 'Episode'}</strong>
                 <small className="block truncate text-[.66rem] text-muted-foreground">{p.part ? 'Ep ' + p.part : 'Resume episode'}</small>
               </span>
@@ -42,43 +68,9 @@ function ContinueRow({ items }) {
   );
 }
 
-function CatalogStats({ catalog }) {
-  if (!catalog) return null;
-  const parts = [
-    ['Dramas', catalog.total],
-    ['Ranked', catalog.ranked],
-    ['HOT', catalog.hot],
-    ['NEW', catalog.new],
-    ['Limited free', catalog.limited_free],
-    ['Paid filtered', catalog.paid_filtered],
-    ['Categories', catalog.categories_count],
-  ];
-  return (
-    <section aria-label="Catalog coverage" className="rounded-2xl border border-white/[.07] bg-card/40 p-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-black">Live catalog</h2>
-        <span className="text-[.62rem] font-semibold uppercase tracking-widest text-muted-foreground">{catalog.refreshing ? 'Refreshing' : catalog.full_synced_at ? 'Full coverage' : 'Building'}</span>
-      </div>
-      <dl className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-7">
-        {parts.map(([label, value]) => (
-          <div key={label} className="rounded-xl border border-white/[.06] bg-black/20 px-2 py-1.5">
-            <dt className="text-[.58rem] font-bold uppercase tracking-wide text-muted-foreground">{label}</dt>
-            <dd className="text-base font-black tabular-nums">{Number(value) || 0}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="mt-2 text-[.62rem] leading-relaxed text-muted-foreground">
-        Real TikTok listings only. Explicit paid/locked dramas are filtered out; isLimitedFree stays as a TikTok badge because those dramas can still have free episodes, and paid episodes remain blocked in the player.
-        {catalog.incomplete && catalog.incomplete.length ? ' Partial pages: ' + catalog.incomplete.slice(0, 4).join(', ') + (catalog.incomplete.length > 4 ? ' +' + (catalog.incomplete.length - 4) + ' more' : '') + '.' : ''}
-        {catalog.last_error ? ' Last error: ' + catalog.last_error : ''}
-      </p>
-    </section>
-  );
-}
-
 export function Home() {
   const [data, setData] = useState(null);
-  const [cont, setCont] = useState([]);
+  const [cont, setCont] = useState(null);
   const [error, setError] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [highOnly, setHighOnly] = useState(false);
@@ -129,6 +121,8 @@ export function Home() {
     <div className="min-h-dvh pb-24 md:pb-10">
       <Header onSearch={() => setSearchOpen(true)} active="home" />
       <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-4 md:gap-10 md:py-6">
+        <h1 className="sr-only">TokLib drama hub</h1>
+        <InstallPrompt />
         {!data ? (
           <div aria-busy="true" className="flex flex-col gap-4">
             <div className="h-[19rem] animate-pulse rounded-2xl bg-card md:h-[22rem]" />
@@ -145,15 +139,15 @@ export function Home() {
             </div>
             {keep(hot).length ? (
               <section aria-labelledby="hot-heading">
-                <SectionHead title="What's Hot" subtitle="Most-watched right now" href="/discover?tab=ranking" icon="◆" />
+                <SectionHead title="What's Hot" subtitle="Most-watched right now" href="/discover?tab=ranking" icon="◆" id="hot-heading" />
                 <ScrollRow label="What's Hot">
-                  {keep(hot).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
+                  {keep(hot).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact priority={i < 6} />)}
                 </ScrollRow>
               </section>
             ) : null}
             {categories.length ? (
               <section aria-label="Categories">
-                <SectionHead title="Categories" subtitle="Drama themes" href="/discover?tab=categories" icon="▦" />
+                <SectionHead title="Categories" subtitle="Drama themes" href="/discover?tab=categories" icon="▦" id="categories-heading" />
                 <div className="flex flex-wrap gap-2">
                   {categories.slice(0, 18).map((c) => (
                     <a key={c.id} href={'/discover?tab=categories&cat=' + c.id} className="rounded-full border border-white/10 bg-white/[.06] px-3 py-1.5 text-xs font-semibold no-underline hover:bg-white/10">{c.name}</a>
@@ -163,7 +157,7 @@ export function Home() {
             ) : null}
             {keep(trending).length ? (
               <section aria-labelledby="trending-heading">
-                <SectionHead title="Trending" subtitle={trendingSrc === 'plays_7d' ? 'Most played this week' : 'Most watched right now'} href="/trending" icon="▲" />
+                <SectionHead title="Trending" subtitle={trendingSrc === 'plays_7d' ? 'Most played this week' : 'Most watched right now'} href="/trending" icon="▲" id="trending-heading" />
                 <ScrollRow label="Trending">
                   {keep(trending).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
                 </ScrollRow>
@@ -171,7 +165,7 @@ export function Home() {
             ) : null}
             {keep(fresh).length ? (
               <section aria-labelledby="new-heading">
-                <SectionHead title="New dramas" subtitle="Newest first" href="/discover?tab=new" icon="✦" />
+                <SectionHead title="New dramas" subtitle="Newest first" href="/discover?tab=new" icon="✦" id="new-heading" />
                 <ScrollRow label="New dramas">
                   {keep(fresh).map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
                 </ScrollRow>
@@ -179,17 +173,17 @@ export function Home() {
             ) : null}
             {keep(century).length ? (
               <section aria-labelledby="century-heading">
-                <SectionHead title="Century Club" subtitle="100+ episodes. Bring snacks." icon="💯" />
+                <SectionHead title="Century Club" subtitle="100+ episodes. Bring snacks." icon="💯" id="century-heading" />
                 <ScrollRow label="Century Club">
                   {keep(century).map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
                 </ScrollRow>
               </section>
             ) : null}
-            {rails.map((sec) => (
+            {rails.filter((sec) => keep(sec.items).length).map((sec) => (
               <section key={(sec.slug || sec.name)} aria-labelledby={'genre-' + (sec.slug || sec.name)}>
-                <SectionHead title={sec.name} subtitle={sec.slug ? 'Genre' : 'Theme'} href={sec.slug ? '/genre/' + sec.slug : '/discover'} icon="▤" />
+                <SectionHead title={sec.name} subtitle={sec.slug ? 'Genre' : 'Theme'} href={sec.slug ? '/genre/' + sec.slug : '/discover'} icon="▤" id={'genre-' + (sec.slug || sec.name)} />
                 <ScrollRow label={sec.name}>
-                  {sec.items.map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
+                  {keep(sec.items).map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
                 </ScrollRow>
               </section>
             ))}

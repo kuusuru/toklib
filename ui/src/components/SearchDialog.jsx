@@ -69,9 +69,12 @@ export function SearchDialog({ open, onOpenChange }) {
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(94vw,42rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-border bg-popover shadow-2xl">
+        <Dialog.Content className="fixed inset-x-3 top-3 z-50 max-h-[calc(100dvh-3rem)] overflow-hidden rounded-2xl border border-border bg-popover shadow-2xl sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:w-[min(94vw,42rem)] sm:-translate-x-1/2 sm:-translate-y-1/2">
           <Dialog.Title className="sr-only">Search dramas</Dialog.Title>
           <Dialog.Description className="sr-only">Search the drama catalog by title.</Dialog.Description>
+          <Dialog.Close aria-label="Close search" className="absolute right-2 top-2 z-10 grid h-11 w-11 place-items-center rounded-full border border-border bg-popover text-lg text-muted-foreground hover:bg-muted hover:text-foreground">
+            <span aria-hidden="true">✕</span>
+          </Dialog.Close>
           <div className="relative border-b border-border p-3">
             <span aria-hidden="true" className="absolute left-6 top-1/2 -translate-y-1/2 text-muted-foreground">⌕</span>
             <input
@@ -84,7 +87,8 @@ export function SearchDialog({ open, onOpenChange }) {
               className="h-11 w-full rounded-xl border-0 bg-muted/40 pl-10 pr-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-primary"
             />
           </div>
-          <div className="max-h-[60dvh] overflow-y-auto p-3">
+          <p aria-live="polite" className="sr-only">{loading ? 'Searching the catalog' : failed ? 'Search is unavailable' : query.trim() ? (items.length ? items.length + ' result' + (items.length === 1 ? '' : 's') + ' for ' + query.trim() : 'No matches for ' + query.trim()) : ''}</p>
+          <div className="max-h-[60dvh] overflow-y-auto overscroll-contain p-3">
             {loading && items.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Searching the catalog…</p> : null}
             {failed && items.length === 0 ? <p className="py-10 text-center text-sm text-rose-300">Search is unavailable right now. Try again.</p> : null}
             {query.trim() && !loading && !failed && items.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">No catalog drama matches “{query.trim()}”.</p> : null}

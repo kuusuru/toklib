@@ -2,6 +2,24 @@
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  // Install prompt: capture beforeinstallprompt as early as possible (before any
+  // Clerk load), keep the deferred event, and expose a tiny API for the hub.
+  let deferredInstall = null;
+  window.TokLibInstall = {
+    available: () => !!deferredInstall,
+    prompt: () => {
+      if (!deferredInstall) return Promise.resolve();
+      const ev = deferredInstall;
+      deferredInstall = null;
+      return ev.prompt().then(() => ev.userChoice).catch(() => null);
+    },
+    clear: () => { deferredInstall = null; },
+  };
+  window.addEventListener('beforeinstallprompt', (ev) => {
+    ev.preventDefault();
+    deferredInstall = ev;
+  });
+  window.addEventListener('appinstalled', () => { deferredInstall = null; });
   // Creator/account surfaces exist only on the token-gated admin page.
   const ADMIN = document.body.dataset.admin === '1';
 

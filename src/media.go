@@ -80,17 +80,20 @@ func setPosterCDNHeaders(w http.ResponseWriter, kind string) {
 // ETag (sha256) and honours If-None-Match.
 func serveImageBytes(w http.ResponseWriter, r *http.Request, kind, ct string, b []byte) {
 	h := w.Header()
+	if ct == "" {
+		ct = "image/jpeg"
+	}
 	h.Set("Content-Type", ct)
 	h.Set("Cache-Control", imageCacheControl)
 	sum := sha256.Sum256(b)
 	etag := `"` + hex.EncodeToString(sum[:]) + `"`
 	h.Set("ETag", etag)
 	h.Set("Content-Length", strconv.Itoa(len(b)))
-	setPosterCDNHeaders(w, kind)
 	if etagMatches(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	setPosterCDNHeaders(w, kind)
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(b)

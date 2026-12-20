@@ -30,6 +30,18 @@ export function coverPlaceholderClass(i) {
   return styles[Math.abs(Number(i) || 0) % styles.length];
 }
 
+// Install prompt visibility: standalone, /watch/*, and a 14-day cooldown after
+// dismiss or install all hide it. Pure so the hub test can pin it without DOM.
+export const INSTALL_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
+
+export function installPromptVisible({ standalone, path, dismissedAt, now } = {}) {
+  if (standalone) return false;
+  if (typeof path === 'string' && path.startsWith('/watch/')) return false;
+  const at = Number(dismissedAt) || 0;
+  if (at && (Number(now) || Date.now()) - at < INSTALL_COOLDOWN_MS) return false;
+  return true;
+}
+
 export function cx(...parts) {
   return parts.filter(Boolean).join(' ');
 }
