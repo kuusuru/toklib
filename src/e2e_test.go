@@ -309,7 +309,10 @@ func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("creator page status %d", resp.StatusCode)
 	}
-	assertCSP(t, resp)
+	// /resolve is admin-gated: adminOnly appends frame-ancestors to the base CSP.
+	if got := resp.Header.Get("Content-Security-Policy"); got != cspBase+"; frame-ancestors 'none'" {
+		t.Fatalf("admin CSP mismatch: %q", got)
+	}
 	assertNoExternal(t, "creator page", body)
 	if n := strings.Count(string(body), `class="slide"`); n != 6 {
 		t.Fatalf("want 6 clean slides (ad + live dropped), got %d", n)

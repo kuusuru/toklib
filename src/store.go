@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -473,6 +474,67 @@ func (s *Store) ProfilesForUser(userID int64) ([]Profile, error) {
 		}
 		p.IsKids = kids != 0
 		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// AdminUsersPage returns one page of users (newest first) plus the total count.
+// Limit defaults to 25 and is capped at 50; offset is clamped at zero.
+func (s *Store) AdminUsersPage(limit, offset int) ([]User, int, error) {
+	if limit <= 0 {
+		limit = 25
+	}
+	if limit > 50 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	var total int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.Query(`SELECT id,clerk_id,role,created_at FROM users ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
+	if err != nil {
+		return nil, total, err
+	}
+	defer rows.Close()
+	var out []User
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.ID, &u.ClerkID, &u.Role, &u.CreatedAt); err != nil {
+			return out, total, err
+		}
+		out = append(out, u)
+	}
+	return out, total, rows.Err()
+}
+
+// ProfilesForUsers loads profiles for many users in one query, grouped by user id.
+func (s *Store) ProfilesForUsers(ids []int64) (map[int64][]Profile, error) {
+	out := map[int64][]Profile{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	rows, err := s.db.Query(`SELECT id,user_id,name,avatar,is_kids,created_at FROM profiles WHERE user_id IN (`+strings.Join(placeholders, ",")+`) ORDER BY user_id, id`, args...)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p Profile
+		var kids int
+		if err := rows.Scan(&p.ID, &p.UserID, &p.Name, &p.Avatar, &kids, &p.CreatedAt); err != nil {
+			return out, err
+		}
+		p.IsKids = kids != 0
+		out[p.UserID] = append(out[p.UserID], p)
 	}
 	return out, rows.Err()
 }

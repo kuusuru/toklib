@@ -1,0 +1,126 @@
+package main
+
+import (
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// rateLimiter is a small in-memory sliding-window counter per key. The clock is
+// injectable so tests can advance time without sleeping.
+type rateLimiter struct {
+	mu     sync.Mutex
+	limit  int
+	window time.Duration
+	now    func() time.Time
+	// hits maps key -> timestamps of recent requests inside the window.
+	hits map[string][]time.Time
+}
+
+func newRateLimiter(limit int, window time.Duration, now func() time.Time) *rateLimiter {
+	if now == nil {
+		now = time.Now
+	}
+	return &rateLimiter{limit: limit, window: window, now: now, hits: map[string][]time.Time{}}
+}
+
+// allow records one hit and reports whether it fits the limit, plus seconds until
+// the oldest hit leaves the window when it does not.
+func (l *rateLimiter) allow(key string) (bool, int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	cutoff := now.Add(-l.window)
+	kept := l.hits[key][:0]
+	for _, t := range l.hits[key] {
+		if t.After(cutoff) {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) >= l.limit {
+		l.hits[key] = kept
+		retry := int(time.Until(kept[0].Add(l.window)).Seconds()) + 1
+		if retry < 1 {
+			retry = 1
+		}
+		if retry > int(l.window.Seconds()) {
+			retry = int(l.window.Seconds())
+		}
+		return false, retry
+	}
+	l.hits[key] = append(kept, now)
+	// Lazy pruning: drop keys whose newest hit is already out of the window.
+	for k, ts := range l.hits {
+		if len(ts) == 0 || !ts[len(ts)-1].After(cutoff) {
+			delete(l.hits, k)
+		}
+	}
+	return true, 0
+}
+
+// rateLimitKey picks the client IP: CF-Connecting-IP only when the direct peer is
+// loopback (the tunnel), else the RemoteAddr host.
+func rateLimitKey(r *http.Request) string {
+	if loopbackRequest(r) {
+		if ip := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); ip != "" {
+			return ip
+		}
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
+}
+
+func isExpensivePath(path string) bool {
+	for _, prefix := range []string{"/api/video/", "/api/episodes/", "/api/prefetch/", "/api/catalog/search", "/media/"} {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// Server rate-limit buckets. Zero value = not built yet; build lazily in Handler
+// so tests can swap the clock via setRateLimitClock.
+type serverRateLimits struct {
+	now       func() time.Time
+	general   *rateLimiter
+	expensive *rateLimiter
+}
+
+func (s *Server) rateLimits() *serverRateLimits {
+	if s.rl == nil {
+		s.rl = &serverRateLimits{now: time.Now}
+	}
+	if s.rl.general == nil {
+		s.rl.general = newRateLimiter(300, time.Minute, s.rl.now)
+		s.rl.expensive = newRateLimiter(60, time.Minute, s.rl.now)
+	}
+	return s.rl
+}
+
+func (s *Server) setRateLimitClock(now func() time.Time) {
+	s.rl = &serverRateLimits{now: now}
+}
+
+func (s *Server) rateLimit(w http.ResponseWriter, r *http.Request) bool {
+	if loopbackRequest(r) || strings.HasPrefix(r.URL.Path, "/admin") || strings.HasPrefix(r.URL.Path, "/static/") {
+		return true
+	}
+	rl := s.rateLimits()
+	bucket := rl.general
+	if isExpensivePath(r.URL.Path) {
+		bucket = rl.expensive
+	}
+	ok, retry := bucket.allow(rateLimitKey(r))
+	if !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(retry))
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+		return false
+	}
+	return true
+}

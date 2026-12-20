@@ -115,6 +115,9 @@ func serveImageCached(w http.ResponseWriter, r *http.Request, resp *http.Respons
 
 func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	kind, id, ok := r.PathValue("kind"), r.PathValue("id"), false
+	if kind == "" {
+		kind = "a" // registered as GET /s/a/{id}
+	}
 	switch kind {
 	case "v", "c", "d":
 		id, ok = CanonicalVideoID(id)

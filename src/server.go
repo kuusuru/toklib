@@ -23,6 +23,7 @@ type Server struct {
 	st    *Store
 	tpl   *template.Template
 	mux   *http.ServeMux
+	rl    *serverRateLimits
 	clerk *jwksCache
 }
 
@@ -57,8 +58,14 @@ type FeedView struct {
 	More  string
 }
 
+func userPageOffset(r *http.Request) int {
+	return parsePageParam(r, "users_offset", 0, 100000)
+}
+
 type LoginView struct {
 	Title         string
+	UsersOffset   int
+	UsersTotal    int
 	Enabled       bool
 	Active        bool
 	StateLabel    string
@@ -99,6 +106,9 @@ func NewServer(_ *Config, svc *Service, st *Store) (*Server, error) {
 
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.rateLimit(w, r) {
+			return
+		}
 		if (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) && crossSite(r) {
 			http.Error(w, "cross-site request refused", http.StatusForbidden)
 			return
@@ -170,8 +180,8 @@ func (s *Server) routes() {
 	f("POST /api/auth/signout", s.handleAuthSignout)
 	f("GET /api/profiles", s.handleAPIProfilesList)
 	f("POST /api/profiles", s.handleAPIProfilesCreate)
-	f("GET /resolve", s.handleResolvePage)
-	f("GET /series/{id}", s.handleSeriesPage)
+	f("GET /resolve", s.adminOnly(s.handleResolvePage))
+	f("GET /series/{id}", s.adminOnly(s.handleSeriesPage))
 	f("GET /api/prefetch/{id}", s.handleAPIPrefetch)
 	f("GET /api/video/{id}", s.handleAPIVideo)
 	f("GET /api/episodes/{id}", s.handleAPIEpisodes)
@@ -202,8 +212,8 @@ func (s *Server) routes() {
 	f("GET /api/library", s.handleAPILibrary)
 	f("POST /api/progress", s.handlePostProgress)
 	f("POST /api/bookmark", s.handlePostBookmark)
-	f("GET /s/{kind}/{id}", s.handleMedia)
-	f("HEAD /s/{kind}/{id}", s.handleMedia)
+	f("GET /s/a/{id}", s.adminOnly(s.handleMedia))
+	f("/s/{kind}/{id}", s.handleMedia)
 	f("GET /static/{name}", s.handleStatic)
 	f("GET /static/hub/{name}", s.handleHubStatic)
 	f("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
@@ -388,13 +398,18 @@ func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Catalog, _ = s.st.CatalogCounts()
 	v.Translations = s.svc.TranslationStats()
-	if users, err := s.st.AdminUsers(); err == nil {
-		for _, u := range users {
+	userPage, userTotal, uerr := s.st.AdminUsersPage(25, parsePageParam(r, "users_offset", 0, 100000))
+	v.UsersOffset, v.UsersTotal = userPageOffset(r), userTotal
+	if uerr == nil && len(userPage) > 0 {
+		ids := make([]int64, len(userPage))
+		for i, u := range userPage {
+			ids[i] = u.ID
+		}
+		byUser, _ := s.st.ProfilesForUsers(ids)
+		for _, u := range userPage {
 			av := AdminUserView{ClerkID: u.ClerkID, Role: u.Role}
-			if profs, perr := s.st.ProfilesForUser(u.ID); perr == nil {
-				for _, p := range profs {
-					av.Profiles = append(av.Profiles, p.Name)
-				}
+			for _, prof := range byUser[u.ID] {
+				av.Profiles = append(av.Profiles, prof.Name)
 			}
 			v.Users = append(v.Users, av)
 		}
@@ -630,7 +645,7 @@ func (s *Server) handleAPIPrefetch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if r.URL.Query().Get("sync") == "1" {
+	if s.adminParam(r, "sync") {
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 		defer cancel()
 		if err := s.svc.PrefetchVideo(ctx, id); err != nil {
@@ -652,8 +667,17 @@ func (s *Server) handleAPIPrefetch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]bool{"ok": true})
 }
 
+// isAdminRequest reports whether the request passes the admin check (loopback
+// or an admin actor), without redirecting anything.
+func (s *Server) isAdminRequest(r *http.Request) bool { return s.adminVerdict(r) == adminAllow }
+
+// adminParam honours a ?param=1 knob only for admin requests.
+func (s *Server) adminParam(r *http.Request, param string) bool {
+	return r.URL.Query().Get(param) == "1" && s.isAdminRequest(r)
+}
+
 func (s *Server) handleAPIVideo(w http.ResponseWriter, r *http.Request) {
-	v, err := s.svc.ResolveVideo(r.Context(), r.PathValue("id"), r.URL.Query().Get("force") == "1")
+	v, err := s.svc.ResolveVideo(r.Context(), r.PathValue("id"), s.adminParam(r, "force"))
 	if err != nil {
 		writeJSONError(w, err)
 		return
@@ -697,7 +721,7 @@ func (s *Server) handleAPIEpisodes(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, ErrBadInput)
 		return
 	}
-	force := r.URL.Query().Get("refresh") == "1"
+	force := s.adminParam(r, "refresh")
 	ds, err := s.svc.DramaSeriesForVideo(r.Context(), id, force)
 	if err != nil {
 		log.Printf("api episodes %s: %v", id, err)

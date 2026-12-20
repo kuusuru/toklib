@@ -26,7 +26,7 @@ func (s *Server) csp() string {
 		return cspBase
 	}
 	origin := "https://" + api
-	return "default-src 'self'; media-src 'self' blob:; img-src 'self' data: " + origin + " https://img.clerk.com; style-src 'self' 'unsafe-inline'; script-src 'self' " + origin + " https://cdn.protect.clerk.com; worker-src 'self' blob:; connect-src 'self' " + origin + " https://*.client.protect.clerk.com:*; frame-src " + origin
+	return "default-src 'self'; media-src 'self' blob:; img-src 'self' data: " + origin + " https://img.clerk.com; style-src 'self' 'unsafe-inline'; script-src 'self' " + origin + " https://cdn.protect.clerk.com https://challenges.cloudflare.com; worker-src 'self' blob:; connect-src 'self' " + origin + " https://*.client.protect.clerk.com:*; frame-src " + origin + " https://challenges.cloudflare.com"
 }
 
 const swVersionPlaceholder = "__SW_VERSION__"
@@ -107,6 +107,7 @@ func loadTemplates() (*template.Template, error) {
 	hub := hubAssetVersions
 	return template.New("pages").Funcs(template.FuncMap{
 		"asset": assetURL,
+		"add":   func(a, b int) int { return a + b },
 		"hubasset": func(name string) string {
 			v := hub[name]
 			if v == "" {

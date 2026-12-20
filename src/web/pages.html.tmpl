@@ -16,7 +16,7 @@
 {{define "drawer"}}
 <aside id="drawer" class="drawer" hidden aria-label="Library">
   <div class="drawer-head"><strong>Library</strong><button id="closeDrawer" class="iconbtn" type="button" aria-label="Close">Close</button></div>
-  <form class="paste small" action="/resolve" method="get" autocomplete="off">
+  <form class="paste small" action="/discover" method="get" autocomplete="off">
     <input name="url" type="text" placeholder="Paste link or @handle" required aria-label="Drama link or handle">
     <button type="submit">Go</button>
   </form>
@@ -167,6 +167,7 @@
     <section aria-label="Users">
       <h2>Users</h2>
       {{range .Users}}<p class="sub"><strong>{{.ClerkID}}</strong> · {{.Role}}{{if .Profiles}} · {{range $i, $n := .Profiles}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</p>{{end}}
+      {{if gt .UsersOffset 0}}<a href="/admin?users_offset={{add .UsersOffset -25}}">Previous users</a>{{end}} {{if gt .UsersTotal (add .UsersOffset 25)}}<a href="/admin?users_offset={{add .UsersOffset 25}}">Next users</a>{{end}}
     </section>
     {{end}}
     {{if .Center.Flash}}<p class="sub" role="status">{{.Center.Flash}}</p>{{end}}
