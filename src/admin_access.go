@@ -160,6 +160,7 @@ func adminAudit(r *http.Request, actor, outcome string) {
 // sign-in is configured.
 func (s *Server) setAdminHeaders(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	w.Header().Set("Content-Security-Policy", s.csp()+"; frame-ancestors 'none'")
 }
@@ -218,6 +219,7 @@ type AdminLoginView struct {
 	PublishableKey string
 	FrontendAPI    string
 	ClerkScript    string
+	ClerkUI        string
 }
 
 // handleAdminLoginPage is the one admin route outside the gate: it is the way in.
@@ -234,6 +236,7 @@ func (s *Server) handleAdminLoginPage(w http.ResponseWriter, r *http.Request) {
 		v.PublishableKey = strings.TrimSpace(os.Getenv("CLERK_PUBLISHABLE_KEY"))
 		v.FrontendAPI = clerkFrontendAPI()
 		v.ClerkScript = clerkScriptURL()
+		v.ClerkUI = clerkUIURL()
 	}
 	adminAudit(r, s.adminActor(r), "login_page")
 	s.render(w, "admin_login", v, http.StatusOK)

@@ -32,7 +32,10 @@ export function Header({ onSearch, active = 'home', path = '/' }) {
         {session && session.clerk_enabled ? (
           session.signed_in
             ? <a href="/profiles" className="max-w-[9rem] truncate rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold no-underline">{session.profile_name || 'My profile'}</a>
-            : <a href="/signin" className="rounded-full bg-primary px-3 py-1.5 text-xs font-extrabold text-primary-foreground no-underline">Sign in</a>
+            : <span className="flex items-center gap-1.5">
+                <a href="/signin" className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold no-underline">Sign in</a>
+                <a href="/signup" className="rounded-full bg-primary px-3 py-1.5 text-xs font-extrabold text-primary-foreground no-underline">Sign up</a>
+              </span>
         ) : null}
         <button type="button" aria-label="Search dramas" onClick={onSearch} className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-white/5 text-base transition-colors hover:bg-white/10">⌕</button>
       </div>

@@ -48,14 +48,24 @@ type jwksDoc struct {
 const (
 	jwksTTL      = time.Hour
 	jwksMinRetry = 30 * time.Second
-	// clerkJSVersion pins the browser SDK served from the instance frontend API.
+	// clerkJSVersion pins the browser SDK served from the instance frontend API, and
+	// clerkUIVersion pins the separate UI bundle it needs since Clerk v6.
 	clerkJSVersion = "6.50.6"
+	clerkUIVersion = "1"
 )
 
 // clerkScriptURL is the pinned browser SDK for the instance, or "" when not configured.
 func clerkScriptURL() string {
 	if api := clerkFrontendAPI(); api != "" {
 		return "https://" + api + "/npm/@clerk/clerk-js@" + clerkJSVersion + "/dist/clerk.browser.js"
+	}
+	return ""
+}
+
+// clerkUIURL is the pinned UI bundle Clerk v6 mounts components from.
+func clerkUIURL() string {
+	if api := clerkFrontendAPI(); api != "" {
+		return "https://" + api + "/npm/@clerk/ui@" + clerkUIVersion + "/dist/ui.browser.js"
 	}
 	return ""
 }

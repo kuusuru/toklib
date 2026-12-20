@@ -722,7 +722,7 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 	// Trending rail: real plays from the last seven days first, then TikTok views as the
 	// fallback. The source field says which one actually decided the order.
 	plays7d, _ := s.st.PlayCountsSince(time.Now().Add(-playWindow))
-	resp.TrendingSrc = "tiktok_views"
+	resp.TrendingSrc = "views"
 	if len(plays7d) > 0 {
 		resp.TrendingSrc = "plays_7d"
 	}

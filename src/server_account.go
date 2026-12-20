@@ -16,12 +16,14 @@ const maxProfilesPerUser = 6
 
 type SignInView struct {
 	Title          string
+	Mode           string
 	Enabled        bool
 	SignedIn       bool
 	DisplayName    string
 	PublishableKey string
 	FrontendAPI    string
 	ClerkScript    string
+	ClerkUI        string
 }
 
 type ProfilesView struct {
@@ -51,8 +53,21 @@ func (s *Server) handleAPISession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+func (s *Server) handleSignUpPage(w http.ResponseWriter, r *http.Request) {
+	s.renderClerkPage(w, r, "signup")
+}
+
 func (s *Server) handleSignInPage(w http.ResponseWriter, r *http.Request) {
-	v := SignInView{Title: "Sign in", Enabled: clerkConfigured()}
+	s.renderClerkPage(w, r, "signin")
+}
+
+// renderClerkPage serves the shared sign-in/sign-up shell. Both mounts point at each
+// other, so the widget can switch between them without leaving the app.
+func (s *Server) renderClerkPage(w http.ResponseWriter, r *http.Request, mode string) {
+	v := SignInView{Title: "Sign in", Mode: mode, Enabled: clerkConfigured()}
+	if mode == "signup" {
+		v.Title = "Sign up"
+	}
 	if pv := s.viewer(r); pv.SignedIn() {
 		v.SignedIn = true
 		if p, ok, _ := s.st.ProfileForUser(pv.UserID, pv.ProfileID); ok {
@@ -63,6 +78,7 @@ func (s *Server) handleSignInPage(w http.ResponseWriter, r *http.Request) {
 		v.PublishableKey = strings.TrimSpace(os.Getenv("CLERK_PUBLISHABLE_KEY"))
 		v.FrontendAPI = clerkFrontendAPI()
 		v.ClerkScript = clerkScriptURL()
+		v.ClerkUI = clerkUIURL()
 	}
 	s.render(w, "signin", v, http.StatusOK)
 }

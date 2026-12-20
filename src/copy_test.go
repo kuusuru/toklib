@@ -11,6 +11,12 @@ import (
 func TestPublicSurfacesHaveNoTikTok(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
 	putDrama(t, env.st, Drama{ID: "7719000000000020001", Title: "Copy Drama", Themes: []DramaTag{{Name: "Copy Genre"}}}, "theme:1", 0)
+	// The hub payload first, while no watch page has recorded a play yet, so the
+	// no-play fallback source is checked too.
+	_, home := env.get(t, "/api/home")
+	if !strings.Contains(home, `"trending_source":"views"`) || strings.Contains(strings.ToLower(home), "tiktok") {
+		t.Fatalf("/api/home trending source is not the plain views fallback")
+	}
 	html := []string{"/", "/discover", "/mylist", "/signin", "/trending", "/genre/copy-genre", "/drama/7719000000000020001", "/watch/" + fakeVideoID, "/resolve"}
 	for _, path := range html {
 		status, body := env.get(t, path)
