@@ -205,16 +205,18 @@ func TestGenreAdminGate(t *testing.T) {
 	if status != 200 || !strings.Contains(page, "Wealth") {
 		t.Fatalf("loopback /admin/genres status=%d", status)
 	}
-	// Through the tunnel the admin surface answers a plain 404.
+	// Through the tunnel the admin surface needs a signed-in admin.
 	req, _ := http.NewRequest(http.MethodGet, env.app.URL+"/admin/genres", nil)
 	req.Header.Set("CF-Connecting-IP", "203.0.113.9")
-	resp, err := http.DefaultClient.Do(req)
+	noFollowTunnel := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := noFollowTunnel.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != 404 {
-		t.Fatalf("tunnel /admin/genres status=%d, want 404", resp.StatusCode)
+	// Over the tunnel the admin HTML view sends signed-out visitors to the login page.
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/admin/login" {
+		t.Fatalf("tunnel /admin/genres status=%d location=%q, want 302 /admin/login", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	// With a token configured, no token means no entry, and the token opens it.
 	t.Setenv("TOKLIB_ADMIN_TOKEN", "correct-horse")

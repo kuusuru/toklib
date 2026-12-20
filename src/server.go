@@ -2,14 +2,12 @@ package main
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -66,6 +64,11 @@ type LoginView struct {
 	StateLabel    string
 	PasswordSaved bool
 	Users         []AdminUserView
+	Catalog       CatalogCounts
+	SignedIn      bool
+	ClerkEnabled  bool
+	ClerkPK       string
+	ClerkScript   string
 }
 
 // AdminUserView is one signed-in account line in the admin center.
@@ -113,9 +116,10 @@ func (s *Server) Handler() http.Handler {
 func crossSite(r *http.Request) bool {
 	proto := "http"
 	if r.TLS != nil {
+		// A real TLS connection wins: a spoofed X-Forwarded-Proto: http cannot
+		// downgrade it.
 		proto = "https"
-	}
-	if p := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])); p == "https" || p == "http" {
+	} else if p := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])); p == "https" || p == "http" {
 		proto = p
 	}
 	for _, h := range []string{"Origin", "Referer"} {
@@ -154,6 +158,7 @@ func (s *Server) routes() {
 	f("GET /signin", s.handleSignInPage)
 	f("GET /profiles", s.handleProfilesPage)
 	f("GET /api/config", s.handleAPIConfig)
+	f("GET /api/session", s.handleAPISession)
 	f("GET /api/profiles", s.handleAPIProfilesList)
 	f("POST /api/profiles", s.handleAPIProfilesCreate)
 	f("GET /resolve", s.handleResolvePage)
@@ -163,6 +168,7 @@ func (s *Server) routes() {
 	f("GET /api/episodes/{id}", s.handleAPIEpisodes)
 	// Admin surface: the TikTok account worker and the raw feed with creator handles.
 	// Every admin route goes through the gate (token, or direct loopback when no token).
+	f("GET /admin/login", s.handleAdminLoginPage)
 	f("GET /admin", s.adminOnly(s.handleAdminPage))
 	f("GET /admin/genres", s.adminOnly(s.handleAdminGenresPage))
 	f("POST /admin/genres/rename", s.adminOnly(s.handleAdminGenreRename))
@@ -185,6 +191,10 @@ func (s *Server) routes() {
 		s.serveEmbedded(w, r, "manifest.webmanifest", "application/manifest+json")
 	})
 	f("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
+		// The service worker must be revalidated on every load: a stale worker keeps
+		// serving the previous shell.
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
 		s.serveEmbedded(w, r, "sw.js", "text/javascript; charset=utf-8")
 	})
 	f("GET /icons/{name}", func(w http.ResponseWriter, r *http.Request) {
@@ -207,6 +217,9 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) render(w http.ResponseWriter, name string, data any, status int) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// HTML is never edge-cached: Cloudflare honours this even where it would cache by
+	// default extension rules.
+	w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
 	if w.Header().Get("Cache-Control") == "" {
 		w.Header().Set("Cache-Control", "no-store")
 	}
@@ -219,13 +232,13 @@ func (s *Server) render(w http.ResponseWriter, name string, data any, status int
 func friendlyError(err error) string {
 	switch {
 	case errors.Is(err, ErrBadInput):
-		return "That does not look like a TikTok link, @handle or video ID."
+		return "That does not look like a link, @handle or video ID."
 	case errors.Is(err, ErrNotFound):
 		return "Nothing was found for that link."
 	case errors.Is(err, ErrSoftBlocked):
-		return "TikTok is challenging requests from this server right now. Add an UPSTREAM_PROXY or wait a moment and try again."
+		return "The source is challenging requests from this server right now. Try again in a moment."
 	case errors.Is(err, ErrNoItems):
-		return "TikTok did not return a playable video for that link. It may need a TikTok login, or be private, removed or region-limited."
+		return "That video is not playable right now. It may need a login, or be private, removed or region-limited."
 	}
 	return "Could not load that right now. Check the link or try again shortly."
 }
@@ -346,6 +359,15 @@ func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 	// The page polls /admin/api/login/status itself; never queue the page render behind the collector.
 	saved := s.svc.up != nil && s.svc.up.PasswordLoginSaved()
 	v := LoginView{Title: "Admin", Enabled: enabled, Active: st == loginActive, StateLabel: loginStateLabel(st), PasswordSaved: saved}
+	v.ClerkEnabled = clerkConfigured()
+	if v.ClerkEnabled {
+		v.ClerkPK = strings.TrimSpace(os.Getenv("CLERK_PUBLISHABLE_KEY"))
+		v.ClerkScript = clerkScriptURL()
+	}
+	if pv := s.viewer(r); pv.SignedIn() {
+		v.SignedIn = true
+	}
+	v.Catalog, _ = s.st.CatalogCounts()
 	if users, err := s.st.AdminUsers(); err == nil {
 		for _, u := range users {
 			av := AdminUserView{ClerkID: u.ClerkID, Role: u.Role}
@@ -358,64 +380,6 @@ func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.render(w, "login", v, http.StatusOK)
-}
-
-// Admin gate for Phase 1, replaced by Clerk in Phase 2. With TOKLIB_ADMIN_TOKEN set,
-// admin routes need that token (cookie set once from ?token=, constant-time compare).
-// With no token, only a direct loopback request may use them: anything through the
-// Cloudflare tunnel carries CF-Connecting-IP and is refused. Everything else gets a
-// plain 404 so the admin surface is not even advertised.
-const adminCookie = "toklib_admin"
-
-func adminTokenConfigured() bool {
-	return strings.TrimSpace(os.Getenv("TOKLIB_ADMIN_TOKEN")) != ""
-}
-
-func adminAllowed(r *http.Request) bool {
-	tok := strings.TrimSpace(os.Getenv("TOKLIB_ADMIN_TOKEN"))
-	if tok != "" {
-		if c, err := r.Cookie(adminCookie); err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(tok)) == 1 {
-			return true
-		}
-		if q := r.URL.Query().Get("token"); q != "" && subtle.ConstantTimeCompare([]byte(q), []byte(tok)) == 1 {
-			return true
-		}
-		return false
-	}
-	if r.Header.Get("CF-Connecting-IP") != "" || r.Header.Get("X-Forwarded-For") != "" {
-		return false
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return false
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
-}
-
-func (s *Server) adminOnly(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !adminAllowed(r) && s.viewer(r).Role != "admin" {
-			http.NotFound(w, r)
-			return
-		}
-		// ?token= auth: keep the token out of later URLs and subresources.
-		if tok := strings.TrimSpace(os.Getenv("TOKLIB_ADMIN_TOKEN")); tok != "" {
-			if q := r.URL.Query().Get("token"); q != "" && subtle.ConstantTimeCompare([]byte(q), []byte(tok)) == 1 {
-				http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
-				if r.Method == http.MethodGet {
-					u := *r.URL
-					qv := u.Query()
-					qv.Del("token")
-					u.RawQuery = qv.Encode()
-					http.Redirect(w, r, u.String(), http.StatusFound)
-					return
-				}
-			}
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		next(w, r)
-	}
 }
 
 func (s *Server) handleLoginQR(w http.ResponseWriter, r *http.Request) {
@@ -568,7 +532,7 @@ func (s *Server) handleAPIFeed(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleResolvePage(w http.ResponseWriter, r *http.Request) {
 	q := queryInput(r)
 	if q == "" {
-		s.render(w, "index", IndexView{Title: "Home", Error: "Paste a TikTok link or @handle."}, http.StatusOK)
+		s.render(w, "index", IndexView{Title: "Home", Error: "Paste a link or @handle."}, http.StatusOK)
 		return
 	}
 	res, err := s.svc.ResolveInput(r.Context(), q)

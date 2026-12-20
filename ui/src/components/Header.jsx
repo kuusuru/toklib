@@ -1,5 +1,5 @@
-import React from 'react';
-import { cx } from '../lib.js';
+import React, { useEffect, useState } from 'react';
+import { apiJSON, cx } from '../lib.js';
 
 export const NAV = [
   ['/', 'Home', 'home'],
@@ -8,6 +8,14 @@ export const NAV = [
 ];
 
 export function Header({ onSearch, active = 'home', path = '/' }) {
+  // The account entry point comes from the public session state: a TokLib account
+  // (Clerk), never a TikTok login.
+  const [session, setSession] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    apiJSON('/api/session').then((d) => { if (alive) setSession(d); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   return (
     <header className="sticky top-0 z-40 border-b border-white/5 bg-background/75 backdrop-blur-xl">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4">
@@ -21,6 +29,11 @@ export function Header({ onSearch, active = 'home', path = '/' }) {
           ))}
         </nav>
         <span className="flex-1" />
+        {session && session.clerk_enabled ? (
+          session.signed_in
+            ? <a href="/profiles" className="max-w-[9rem] truncate rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold no-underline">{session.profile_name || 'My profile'}</a>
+            : <a href="/signin" className="rounded-full bg-primary px-3 py-1.5 text-xs font-extrabold text-primary-foreground no-underline">Sign in</a>
+        ) : null}
         <button type="button" aria-label="Search dramas" onClick={onSearch} className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-white/5 text-base transition-colors hover:bg-white/10">⌕</button>
       </div>
       <nav aria-label="Main mobile" className="flex items-center justify-around border-t border-white/5 px-2 py-1 md:hidden">

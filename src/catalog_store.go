@@ -329,7 +329,7 @@ func (s *Store) CatalogSearch(q string, offset, limit int) ([]CatalogRow, int, e
 		return nil, 0, err
 	}
 	rows, err := s.catalogRowsQuery(`SELECT c.data,c.sources,c.rank,c.first_seen,c.release_at,c.last_seen,c.updated_at
-		FROM drama_catalog c JOIN drama_fts f ON f.id=c.id WHERE f MATCH ?
+		FROM drama_catalog c JOIN drama_fts ON drama_fts.id=c.id WHERE drama_fts MATCH ?
 		ORDER BY c.views DESC, c.id ASC LIMIT ? OFFSET ?`, match, limit, offset)
 	return rows, total, err
 }

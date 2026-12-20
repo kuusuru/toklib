@@ -26,13 +26,16 @@ func TestAdminGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	req.Header.Set("CF-Connecting-IP", "203.0.113.9")
-	resp, err := http.DefaultClient.Do(req)
+	noFollow := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := noFollow.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != 404 {
-		t.Fatalf("tunnel /admin status=%d, want 404", resp.StatusCode)
+	// Through the tunnel the HTML admin view now sends signed-out visitors to the
+	// dedicated login page instead of hiding the surface.
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/admin/login" {
+		t.Fatalf("tunnel /admin status=%d location=%q, want 302 /admin/login", resp.StatusCode, resp.Header.Get("Location"))
 	}
 
 	// The old user-facing sign-in surface is gone completely.

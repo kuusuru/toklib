@@ -9,6 +9,21 @@
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       .then((reg) => { reg.update().catch(() => {}); })
       .catch(() => {});
+    // A new worker taking control means a deploy finished: reload once so an installed PWA
+    // or an open tab drops the old bundle at once. The timestamp guard makes it at most one
+    // reload per version bump, never a loop.
+    const SW_RELOAD_KEY = 'toklibSwReloadAt';
+    let swReloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swReloading) return;
+      const now = Date.now();
+      let last = 0;
+      try { last = Number(sessionStorage.getItem(SW_RELOAD_KEY)) || 0; } catch (_) {}
+      if (now - last < 30000) return;
+      swReloading = true;
+      try { sessionStorage.setItem(SW_RELOAD_KEY, String(now)); } catch (_) {}
+      location.reload();
+    });
   }
 
   $$('form.paste').forEach((form) => {
@@ -732,7 +747,7 @@
             })).filter((x) => x.id && x.number > 0).sort((a, b) => a.number - b.number);
             const total = Number(s.total) || items.reduce((m, x) => Math.max(m, x.number), 0);
             let note = s.note || '';
-            if (!note && total > items.length) note = 'Showing ' + items.length + ' of ' + total + ' episodes — TikTok did not return the rest. Retry to load them.';
+            if (!note && total > items.length) note = 'Showing ' + items.length + ' of ' + total + ' episodes — the rest did not load. Retry to load them.';
             episodeState = { key, items, title: s.title || meta.title || 'Episodes', total, note, error: items.length ? '' : 'No episodes were returned for this drama.', loading: false, loaded: true };
           }
         } catch {
@@ -778,7 +793,7 @@
       const total = expectedEpisodeTotal() || local.length;
       if (data.length > 1 && local.length > 0 && meta.drama) {
         const complete = !total || local.length >= total;
-        const note = complete ? '' : 'Showing ' + local.length + ' of ' + total + ' episodes — TikTok did not return the rest. Retry to load them.';
+        const note = complete ? '' : 'Showing ' + local.length + ' of ' + total + ' episodes — the rest did not load. Retry to load them.';
         episodeState = { key: meta.id, items: local, title: meta.title || 'Episodes', total, note, error: '', loading: false, loaded: true };
         renderEpisodeSheet();
         return;
@@ -803,7 +818,7 @@
       if (!d || d.unavailable) return;
       d.unavailable = true;
       d.el.classList.remove('playing');
-      const pill = el('span', 'pill unavailable', 'Unavailable on TikTok');
+      const pill = el('span', 'pill unavailable', 'Unavailable');
       const by = $('.byline', d.el);
       if (by) by.append(pill);
     }
@@ -1741,7 +1756,7 @@
       panel = doc.createElement('div');
       panel.className = 'unavailpanel';
       panel.setAttribute('role', 'alert');
-      panel.innerHTML = '<strong>This episode is unavailable right now.</strong><p>TikTok is not serving this video. Try again, or continue with the next episode.</p><div class="unavailactions"><button type="button" class="unavailretry">Retry</button><a class="unavailnext" hidden>Next episode</a></div>';
+      panel.innerHTML = '<strong>This episode is unavailable right now.</strong><p>The source is not serving this video. Try again, or continue with the next episode.</p><div class="unavailactions"><button type="button" class="unavailretry">Retry</button><a class="unavailnext" hidden>Next episode</a></div>';
       retryEl = panel.querySelector('.unavailretry');
       nextEl = panel.querySelector('.unavailnext');
       if (retryEl) retryEl.addEventListener('click', retry);
@@ -2508,12 +2523,20 @@
       });
     };
     loadClerk().then((clerk) => {
+      // Admin sign-in lands on /admin; the viewer's own sign-in lands on /profiles.
+      const redirect = (clerkRoot && clerkRoot.dataset.clerkRedirect) || '/profiles';
       if (clerkRoot) {
-        if (clerk.user) { location.href = '/profiles'; return; }
+        if (clerk.user) { location.href = redirect; return; }
+        let navigated = false;
+        clerk.addListener(({ user }) => {
+          if (user && !navigated) { navigated = true; location.href = redirect; }
+        });
         clerk.mountSignIn(clerkRoot);
       }
       const out = document.getElementById('signOutBtn');
       if (out) out.addEventListener('click', () => clerk.signOut().then(() => { location.href = '/signin'; }));
+      const adminOut = document.getElementById('adminSignOut');
+      if (adminOut) adminOut.addEventListener('click', () => clerk.signOut().then(() => { location.href = '/admin/login'; }));
     }).catch(() => flash('Sign-in could not load. Try again in a moment.'));
   }
 

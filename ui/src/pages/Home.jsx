@@ -153,7 +153,7 @@ export function Home() {
             ) : null}
             {categories.length ? (
               <section aria-label="Categories">
-                <SectionHead title="Categories" subtitle="TikTok drama themes" href="/discover?tab=categories" icon="▦" />
+                <SectionHead title="Categories" subtitle="Drama themes" href="/discover?tab=categories" icon="▦" />
                 <div className="flex flex-wrap gap-2">
                   {categories.slice(0, 18).map((c) => (
                     <a key={c.id} href={'/discover?tab=categories&cat=' + c.id} className="rounded-full border border-white/10 bg-white/[.06] px-3 py-1.5 text-xs font-semibold no-underline hover:bg-white/10">{c.name}</a>
@@ -163,7 +163,7 @@ export function Home() {
             ) : null}
             {keep(trending).length ? (
               <section aria-labelledby="trending-heading">
-                <SectionHead title="Trending" subtitle={trendingSrc === 'plays_7d' ? 'Most played this week' : 'Most watched on TikTok'} href="/trending" icon="▲" />
+                <SectionHead title="Trending" subtitle={trendingSrc === 'plays_7d' ? 'Most played this week' : 'Most watched right now'} href="/trending" icon="▲" />
                 <ScrollRow label="Trending">
                   {keep(trending).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
                 </ScrollRow>
@@ -193,7 +193,6 @@ export function Home() {
                 </ScrollRow>
               </section>
             ))}
-            {catalog ? <CatalogStats catalog={catalog} /> : null}
             {isEmpty ? (
               <section className="rounded-2xl border-2 border-dashed border-white/5 bg-card/20 py-16 text-center">
                 <p className="text-sm text-muted-foreground">The catalog is still loading. Try again in a moment.</p>

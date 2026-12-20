@@ -71,7 +71,7 @@ export function SearchDialog({ open, onOpenChange }) {
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(94vw,42rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-border bg-popover shadow-2xl">
           <Dialog.Title className="sr-only">Search dramas</Dialog.Title>
-          <Dialog.Description className="sr-only">Search the live TikTok drama catalog by title.</Dialog.Description>
+          <Dialog.Description className="sr-only">Search the drama catalog by title.</Dialog.Description>
           <div className="relative border-b border-border p-3">
             <span aria-hidden="true" className="absolute left-6 top-1/2 -translate-y-1/2 text-muted-foreground">⌕</span>
             <input

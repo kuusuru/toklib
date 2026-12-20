@@ -488,9 +488,9 @@ func (s *Service) fetchDramaSeriesMeta(dramaID, title, handle string, totalHint 
 		if ex.Warning != "" {
 			ds.Note = CleanText(ex.Warning, 200)
 		} else if ds.Total > 0 {
-			ds.Note = fmt.Sprintf("TikTok returned %d of %d episodes. Retry to load the rest.", len(ds.Parts), ds.Total)
+			ds.Note = fmt.Sprintf("The source returned %d of %d episodes. Retry to load the rest.", len(ds.Parts), ds.Total)
 		} else {
-			ds.Note = "TikTok returned only part of the episode list. Retry to load the rest."
+			ds.Note = "The source returned only part of the episode list. Retry to load the rest."
 		}
 	}
 	for i := range ds.Parts {
@@ -604,7 +604,7 @@ func (s *Service) fetchCreator(handle string, deep bool) (*FeedPage, error) {
 		page.Series = series
 		_ = s.st.CachePut("creator:"+handle, page, s.cfg.MetadataTTL)
 	} else {
-		page.Note = "TikTok did not return this creator's videos right now (it sometimes rate-limits profile requests). Try again in a minute."
+		page.Note = "This creator's videos are not available right now. Try again in a minute."
 	}
 	return page, nil
 }

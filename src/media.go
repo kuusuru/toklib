@@ -48,7 +48,7 @@ func mediaDenied(status int) bool {
 func mediaUnavailable(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Toklib-Media", "unavailable")
-	http.Error(w, "this episode is unavailable from TikTok right now", http.StatusNotFound)
+	http.Error(w, "this episode is unavailable right now", http.StatusNotFound)
 }
 
 // videoCacheControl only lets a complete 200 representation be cached by the CDN. A 206 is a

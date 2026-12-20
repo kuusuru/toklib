@@ -54,7 +54,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   // Static shell assets are network-first: fresh JS/CSS is used on every online load and stored
-  // in this build's cache; offline falls back to cached assets ignoring ?v= query strings.
+  // in this build's cache. Offline falls back to the exact cached URL: ?v= is part of the key,
+  // so a stale hub bundle is never served under a newer version.
   e.respondWith(
     fetch(new Request(req, { cache: 'no-cache' }))
       .then((res) => {
@@ -64,6 +65,6 @@ self.addEventListener('fetch', (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || new Response('', { status: 503 })))
+      .catch(() => caches.match(req).then((hit) => hit || new Response('', { status: 503 })))
   );
 });

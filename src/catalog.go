@@ -471,7 +471,7 @@ func (s *Service) catalogSummary() CatalogSummary {
 		LastError:       cov.LastError,
 		Incomplete:      cov.Incomplete,
 		ExposedFields:   append([]string(nil), catalogExposedFields...),
-		Note:            "Real TikTok drama listings expose titles, covers, descriptions, authors, episode totals, view counts, themes and HOT/NEW/LIMITED FREE badges. Explicit paid/locked drama flags are filtered out when returned; isLimitedFree is kept as a real badge because such dramas can expose free episodes. Episode-level paid/locked guards still block paid media.",
+		Note:            "Real drama listings expose titles, covers, descriptions, authors, episode totals, view counts, themes and HOT/NEW/LIMITED FREE badges. Explicit paid/locked drama flags are filtered out when returned; isLimitedFree is kept as a real badge because such dramas can expose free episodes. Episode-level paid/locked guards still block paid media.",
 	}
 	if sum.SourceCounts == nil {
 		sum.SourceCounts = map[string]int{}
@@ -682,7 +682,7 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 		for _, r := range ranked {
 			resp.Hot = append(resp.Hot, withQuality(homeDramaFromRow(r, r.Rank), s.qualityForCatalogRow(r)))
 		}
-		resp.HotSource = "tiktok_ranking"
+		resp.HotSource = "ranking"
 	} else if len(rows) > 0 {
 		top := append([]CatalogRow(nil), rows...)
 		sort.SliceStable(top, func(i, j int) bool {
@@ -744,7 +744,7 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 
 	if summary.Total == 0 {
 		if summary.Refreshing {
-			resp.Notice = "Building the live TikTok drama catalog…"
+			resp.Notice = "Building the live drama catalog…"
 		} else {
 			resp.Notice = "The drama catalog is still loading. Try again shortly."
 		}

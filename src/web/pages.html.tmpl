@@ -5,7 +5,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TokLib">
-<meta name="description" content="TokLib, a clean private TikTok viewer">
+<meta name="description" content="TokLib, a clean private drama hub">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" href="/icons/icon-192.png">
@@ -17,7 +17,7 @@
 <aside id="drawer" class="drawer" hidden aria-label="Library">
   <div class="drawer-head"><strong>Library</strong><button id="closeDrawer" class="iconbtn" type="button" aria-label="Close">Close</button></div>
   <form class="paste small" action="/resolve" method="get" autocomplete="off">
-    <input name="url" type="text" placeholder="Paste link or @handle" required aria-label="TikTok link or handle">
+    <input name="url" type="text" placeholder="Paste link or @handle" required aria-label="Drama link or handle">
     <button type="submit">Go</button>
   </form>
   <nav class="drawernav" aria-label="Discover">
@@ -110,12 +110,13 @@
 {{define "login"}}<!doctype html>
 <html lang="en">
 <head>{{template "head" .}}</head>
-<body class="loginpage">
+<body class="loginpage"{{if .ClerkPK}} data-clerk-pk="{{.ClerkPK}}" data-clerk-script="{{.ClerkScript}}"{{end}}>
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
     <span class="spacer"></span>
     <a class="modeswitch" href="/admin/genres">Genres</a>
     <a class="modeswitch" href="/admin/feed">Feed</a>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
   </header>
   <main class="loginwrap">
     <h1>TikTok account worker</h1>
@@ -153,6 +154,10 @@
     </div>
     <a class="modeswitch" href="/admin/feed">Back to feed</a>
     {{end}}
+    <section aria-label="Catalog">
+      <h2>Catalog</h2>
+      <p class="sub">{{.Catalog.Total}} dramas · {{.Catalog.Ranked}} ranked · {{.Catalog.Hot}} HOT · {{.Catalog.New}} NEW · {{.Catalog.LimitedFree}} limited free</p>
+    </section>
     {{if .Users}}
     <section aria-label="Users">
       <h2>Users</h2>
@@ -230,6 +235,31 @@
       </form>
       {{end}}
     </section>
+  </main>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "admin_login"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}<meta name="robots" content="noindex, nofollow"></head>
+<body class="loginpage"{{if .PublishableKey}} data-clerk-pk="{{.PublishableKey}}" data-clerk-script="{{.ClerkScript}}"{{end}}>
+  <header class="topbar">
+    <a class="brand" href="/">TokLib</a>
+    <span class="spacer"></span>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
+  </header>
+  <main class="loginwrap">
+    <h1>Admin sign in</h1>
+    {{if not .Enabled}}
+    <p class="error" role="alert">Sign-in is not configured on this server, so the admin area cannot be opened through the tunnel here.</p>
+    {{else if .SignedIn}}
+    <p class="error" role="alert">This account is not allowed to use the admin area.</p>
+    <p class="sub">Ask the owner to add your Clerk user id to the admin list.</p>
+    {{else}}
+    <p class="sub">Sign in with the admin account to continue.</p>
+    <div id="clerkSignIn" class="clerkbox" data-clerk-redirect="/admin" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}"><p class="muted">Loading sign-in…</p></div>
+    {{end}}
   </main>
   <script src="{{asset "app.js"}}" defer></script>
 </body>
@@ -349,7 +379,7 @@
       {{end}}
     </ol>
     {{else if and .CategoryID (not .Error) (eq .Tab "categories")}}<p class="discnotice">No dramas came back for that category right now.</p>{{end}}
-    {{if and (not .SearchMode) .HasMore}}<p class="discnotice">More results are available from TikTok; refresh for the latest list.</p>{{end}}
+    {{if and (not .SearchMode) .HasMore}}<p class="discnotice">More results are available; refresh for the latest list.</p>{{end}}
   </main>
   <nav class="bottomnav" aria-label="Main">
     <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
@@ -514,7 +544,7 @@
           </a>
           {{end}}
         </div>
-        {{else if not .RecNote}}<p class="sub smallnote">No recommendations came back from TikTok for this drama.</p>{{end}}
+        {{else if not .RecNote}}<p class="sub smallnote">No recommendations came back for this drama.</p>{{end}}
       </section>
     </div>
   </main>

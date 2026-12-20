@@ -150,7 +150,7 @@ func TestTrendingPageAndHome(t *testing.T) {
 	putDrama(t, env.st, Drama{ID: "7719000000000000902", Title: "Low View Drama", Views: 10}, "theme:1", 0)
 
 	status, page := env.get(t, "/trending")
-	if status != 200 || !strings.Contains(page, "Most watched on TikTok") {
+	if status != 200 || !strings.Contains(page, "Most watched right now") {
 		t.Fatalf("/trending status=%d", status)
 	}
 	if strings.Index(page, "High View Drama") > strings.Index(page, "Low View Drama") {

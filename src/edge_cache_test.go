@@ -67,11 +67,14 @@ func TestEdgeCachePageAndAPIBoundaries(t *testing.T) {
 	env.get(t, "/watch/"+fakeEpisodeID(1))
 	env.get(t, "/api/home")
 
-	// The hub shell carries no session or catalog data (the island fetches them), so it is the
-	// only HTML that may be shared briefly.
+	// The hub shell is never cached: the bundle it points at is versioned per deploy, so a
+	// held shell would keep loading the previous one.
 	homeResp, home := getBody(t, env.app.URL+"/", nil)
-	if homeResp.Header.Get("Cache-Control") != "public, s-maxage=60, stale-while-revalidate=60" {
+	if homeResp.Header.Get("Cache-Control") != "no-cache" {
 		t.Fatalf("home shell cache = %q", homeResp.Header.Get("Cache-Control"))
+	}
+	if homeResp.Header.Get("Cloudflare-CDN-Cache-Control") != "no-store" {
+		t.Fatalf("home shell edge cache = %q", homeResp.Header.Get("Cloudflare-CDN-Cache-Control"))
 	}
 	for _, personal := range []string{"Signed in", "Session expired", "Saved Drama", "Resume at"} {
 		if strings.Contains(string(home), personal) {
