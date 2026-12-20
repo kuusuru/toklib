@@ -112,7 +112,11 @@ func (s *Server) setRateLimitClock(now func() time.Time) {
 }
 
 func (s *Server) rateLimit(w http.ResponseWriter, r *http.Request) bool {
-	if loopbackRequest(r) || strings.HasPrefix(r.URL.Path, "/admin") || strings.HasPrefix(r.URL.Path, "/static/") {
+	// Exempt only direct loopback clients (tests, ops). Tunnel traffic arrives from
+	// loopback too (cloudflared on the same host) but carries CF-Connecting-IP, and
+	// must be limited per real visitor.
+	if (loopbackRequest(r) && strings.TrimSpace(r.Header.Get("CF-Connecting-IP")) == "") ||
+		strings.HasPrefix(r.URL.Path, "/admin") || strings.HasPrefix(r.URL.Path, "/static/") {
 		return true
 	}
 	rl := s.rateLimits()

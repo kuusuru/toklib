@@ -364,7 +364,7 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		cat = ""
 	}
-	force := r.URL.Query().Get("refresh") == "1"
+	force := s.adminParam(r, "refresh")
 	v := DiscoverView{Title: "Discover", Tab: tab, Query: q, CategoryID: cat}
 	if q != "" {
 		v.SearchMode = true
@@ -432,8 +432,11 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "drama", DramaPageView{Title: "Drama", Error: "That drama was not found."}, http.StatusNotFound)
 		return
 	}
-	force := r.URL.Query().Get("refresh") == "1"
-	v := DramaPageView{Title: "Drama", RefreshURL: "/drama/" + id + "?refresh=1"}
+	force := s.adminParam(r, "refresh")
+	v := DramaPageView{Title: "Drama"}
+	if s.isAdminRequest(r) {
+		v.RefreshURL = "/drama/" + id + "?refresh=1"
+	}
 	d, err := s.svc.DramaByID(ctx, id, force)
 	if err != nil {
 		log.Printf("drama detail %s: %v", id, err)

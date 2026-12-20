@@ -217,3 +217,79 @@ func TestGate1RateLimitHandler(t *testing.T) {
 	}
 	_ = httptest.NewServer
 }
+
+func TestGate1LoopbackTunnelTrafficLimited(t *testing.T) {
+	env := newStage2TestEnv(t, "active")
+	srv, err := NewServer(env.cfg, env.svc, env.st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.setRateLimitClock(time.Now)
+	newReq := func(ip string) *http.Request {
+		req := httptest.NewRequest(http.MethodGet, "/api/config", nil)
+		req.RemoteAddr = "127.0.0.1:5555"
+		if ip != "" {
+			req.Header.Set("CF-Connecting-IP", ip)
+		}
+		return req
+	}
+	limited, retry := false, ""
+	for i := 0; i < 301; i++ {
+		rec := httptest.NewRecorder()
+		if !srv.rateLimit(rec, newReq("203.0.113.77")) {
+			limited, retry = rec.Code == http.StatusTooManyRequests, rec.Header().Get("Retry-After")
+			break
+		}
+	}
+	if !limited || retry == "" {
+		t.Fatalf("tunnel traffic from loopback never limited (retry %q)", retry)
+	}
+	if !srv.rateLimit(httptest.NewRecorder(), newReq("203.0.113.78")) {
+		t.Fatal("second visitor blocked by the first visitor's bucket")
+	}
+	for i := 0; i < 400; i++ {
+		if !srv.rateLimit(httptest.NewRecorder(), newReq("")) {
+			t.Fatalf("unforwarded loopback request %d blocked", i)
+		}
+	}
+}
+
+func TestGate1RefreshParamsAdminOnly(t *testing.T) {
+	env := newStage2TestEnv(t, "active")
+	t.Setenv("TOKLIB_ADMIN_TOKEN", "correct-horse")
+	mainID := "7715233405928641556"
+	if err := env.st.CachePut("drama:"+mainID, Drama{ID: mainID, Title: "Cached Drama Title"}, 7*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	query := "cached-query"
+	if err := env.st.CachePut("search:v2:"+query+":0", &DramaList{Items: []Drama{{ID: mainID, Title: "Cached Search Drama", NumVideos: 116}}}, 5*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string, admin bool) string {
+		req, _ := http.NewRequest(http.MethodGet, env.app.URL+path, nil)
+		if admin {
+			req.Header.Set("Cookie", adminCookie+"=correct-horse")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	// Anonymous refresh is ignored: the fresh cache row is served.
+	if body := get("/drama/"+mainID+"?refresh=1", false); !strings.Contains(body, "Cached Drama Title") {
+		t.Fatal("anonymous drama refresh bypassed the cache")
+	}
+	if body := get("/discover?q="+query+"&refresh=1", false); !strings.Contains(body, "Cached Search Drama") {
+		t.Fatal("anonymous discover refresh bypassed the cache")
+	}
+	// Admin refresh is honoured: upstream is hit, so the cache row is not served.
+	if body := get("/drama/"+mainID+"?refresh=1", true); strings.Contains(body, "Cached Drama Title") {
+		t.Fatal("admin drama refresh served the cache")
+	}
+	if body := get("/discover?q="+query+"&refresh=1", true); strings.Contains(body, "Cached Search Drama") {
+		t.Fatal("admin discover refresh served the cache")
+	}
+}
