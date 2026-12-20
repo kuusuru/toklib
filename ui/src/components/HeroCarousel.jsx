@@ -18,9 +18,18 @@ export function HeroCarousel({ items }) {
   return (
     <section aria-label="Featured drama" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }} className="relative overflow-hidden rounded-2xl border border-white/[.07] bg-card md:rounded-3xl">
       <div className="relative h-[19rem] w-full md:h-[22rem]">
-        {item.cover ? <img src={item.cover} alt="" loading="eager" fetchPriority="high" decoding="async" className="absolute inset-0 h-full w-full object-cover opacity-80" /> : <span className="absolute inset-0 bg-gradient-to-br from-rose-900/70 to-neutral-950" />}
+        {item.cover ? (
+          <>
+            <img src={item.cover} alt="" loading="eager" fetchPriority="high" decoding="async" className="absolute inset-0 h-full w-full object-cover object-[center_12%] opacity-80 md:object-[center_25%]" />
+          </>
+        ) : <span className="absolute inset-0 bg-gradient-to-br from-rose-900/70 to-neutral-950" />}
         <div className="hero-fade absolute inset-0" />
-        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-4 md:p-6">
+        {item.cover ? (
+          <div className="pointer-events-none absolute right-20 top-1/2 hidden w-44 -translate-y-1/2 overflow-hidden rounded-xl shadow-2xl ring-1 ring-white/25 md:block lg:right-24 lg:w-52">
+            <img src={item.cover} alt="" loading="eager" fetchPriority="high" decoding="async" className="aspect-[3/4] h-full w-full object-cover" />
+          </div>
+        ) : null}
+        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-4 md:p-6 md:pr-80 lg:pr-96">
           <span className="w-fit rounded-full bg-primary/20 px-2 py-0.5 text-[.6rem] font-extrabold uppercase tracking-widest text-rose-200">Featured</span>
           <h2 className="text-shadow-lg max-w-xl text-2xl font-black leading-tight md:text-3xl">{item.title}</h2>
           {item.description ? <p className="text-shadow line-clamp-2 max-w-xl text-xs leading-relaxed text-white/75 md:text-sm">{item.description}</p> : null}
