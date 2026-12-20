@@ -176,7 +176,7 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .epbtn:active:not(:disabled) { transform: scale(.97); }
 .paidslide .episodesbtn { pointer-events: auto; margin-top: .5rem; }
 
-/* Pass 8 Stage 2: dark Discover, drama detail, player and My List */
+
 :root { --burg: #15090f; --rose: #fe2c55; --gold: #ffd233; --teal: #12b8a6; }
 .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: .12rem .55rem; font-size: .64rem; font-weight: 800; letter-spacing: .04em; line-height: 1.45; color: #fff; background: rgba(255,255,255,.16); }
 .badge.hot { background: var(--rose); color: #fff; }
@@ -301,14 +301,11 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .watchtoptext { min-width: 0; display: flex; flex-direction: column; gap: .05rem; }
 .watchtoptext strong { font-size: .95rem; font-weight: 750; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62vw; text-shadow: 0 2px 8px #000; }
 .watchtoptext small { color: #d8c9cf; font-size: .74rem; text-shadow: 0 1px 6px #000; }
-/* Firefox paints its native PiP hover toggle at the video box's right edge (UA CSS:
-   top: calc(70% - 40px); right: calc(40px + 18px)), which overlaps the rail. Reserve the rail
-   lane on the stage so native video chrome can never sit under a rail control, while PiP
-   stays available from the video itself (disablepictureinpicture would remove it entirely). */
+/* Reserve rail lane so Firefox PiP toggle stays off controls. */
 .watchstage { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; background: #000; }
 .watchvideo { width: 100%; height: 100%; object-fit: contain; background: #000; transition: opacity .18s ease; }
 .watchvideo.fading { opacity: 0; }
-/* Dual-video standby: both elements keep their decoded frames, visibility is a class. */
+
 .watchvideo.standby { position: absolute; inset: 0; z-index: 1; opacity: 0; pointer-events: none; transition: opacity 140ms linear; }
 .watchvideo.active { z-index: 2; opacity: 1; transition: opacity 140ms linear; }
 .playcircle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 12; width: 3.7rem; height: 3.7rem; border-radius: 50%; border: 0; background: rgba(0,0,0,.5); color: #fff; font-size: 1.25rem; display: grid; place-items: center; cursor: pointer; backdrop-filter: blur(8px); box-shadow: 0 4px 20px rgba(0,0,0,.4); padding-left: .1rem; transition: opacity .15s ease; }
@@ -335,13 +332,13 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .railtab svg { width: .9rem; height: .9rem; }
 .watchroot.uihidden .watchrail, .watchroot.uihidden .watchbottom { opacity: 0; pointer-events: none; }
 .watchrail, .watchbottom { transition: opacity .2s ease; }
-/* Transient auto-advance tooltip (Mikaeel 18 Dec): non-blocking, auto-dismiss ~2.6 s. */
+
 .watchadvance { position: fixed; left: 50%; bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: .45rem; padding: .35rem .6rem; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; background: rgba(24,14,18,.88); color: #fff; font-size: .78rem; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 24px rgba(0,0,0,.45); pointer-events: auto; transition: opacity .25s ease; }
 .watchadvance[hidden] { display: none; }
 .watchadvance.fade { opacity: 0; }
 .watchadvance-replay { display: inline-flex; align-items: center; gap: .3rem; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: .68rem; font-weight: 700; padding: .18rem .55rem; cursor: pointer; white-space: nowrap; }
 .watchadvance-replay svg { width: .8rem; height: .8rem; }
-/* Up-next countdown (P3.5): non-blocking card above the controls; Cancel is a 44 px tap target. */
+
 .watchupnext { position: fixed; left: 50%; bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 45; display: grid; gap: .35rem; width: min(22rem, calc(100vw - 2rem)); padding: .7rem .8rem; border: 1px solid rgba(255,255,255,.18); border-radius: .9rem; background: rgba(24,14,18,.94); color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.45); text-align: center; }
 .watchupnext[hidden] { display: none; }
 .watchupnext-label { margin: 0; font-size: .9rem; font-weight: 800; }
@@ -354,8 +351,7 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .epbtn .epdone { position: absolute; top: .2rem; right: .25rem; font-size: .62rem; font-weight: 800; color: var(--gold); }
 .watchgrid .epbtn .epdone { color: #041415; }
 .watchgrid .epbtn.current .epdone { color: #041415; }
-/* Seamless episode swap (Mikaeel 18 Dec): spinner, sheet slide, tooltip fade, press states.
-   Transform/opacity only, 150-250 ms, no layout thrash; all disabled under reduced motion. */
+
 .watchswapspin { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 14; width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: watchspin .8s linear infinite; pointer-events: none; }
 .watchswapspin[hidden] { display: none; }
 @keyframes watchspin { to { transform: translate(-50%,-50%) rotate(1turn); } }
@@ -395,9 +391,7 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 }
 .wctl { appearance: none; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; color: #fff; text-decoration: none; padding: .34rem .72rem; font-size: .74rem; font-weight: 650; cursor: pointer; }
 .wctl.on { background: #fe2c55; border-color: #fe2c55; }
-/* The hide/fullscreen button carries only an SVG glyph; without an explicit size the
-   icon collapses on WebKit/Safari (Mikaeel's phone, 18 Dec) while other engines size it
-   by their own defaults, so the pill renders empty there. Pin it like every other icon. */
+/* Explicit SVG size stops WebKit collapsing the icon. */
 .wctl svg { width: 1.05rem; height: 1.05rem; display: block; }
 .watchnote { color: #bca9b0; font-size: .7rem; white-space: nowrap; }
 .watchsheet { z-index: 50; background: #140c11; overflow: hidden; }
@@ -464,7 +458,7 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
 
-/* Sign-in and profile picker */
+
 .clerkbox { display: grid; place-items: center; min-height: 4rem; }
 .profilegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.9rem; margin: 1.2rem 0; }
 .profilecard { display: grid; justify-items: center; gap: 0.5rem; padding: 1rem 0.6rem; border: 1px solid var(--line, #2a2a33); border-radius: 14px; background: var(--card, #14141a); color: inherit; cursor: pointer; }

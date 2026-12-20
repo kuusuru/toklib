@@ -146,8 +146,8 @@ func playRows(t *testing.T, st *Store) int {
 // 1, and /api/home carries the same honest source label.
 func TestTrendingPageAndHome(t *testing.T) {
 	env := newStage2TestEnv(t, "anonymous")
-	putDrama(t, env.st, Drama{ID: "7719000000000000901", Title: "High View Drama", Views: 5000}, "theme:1", 0)
-	putDrama(t, env.st, Drama{ID: "7719000000000000902", Title: "Low View Drama", Views: 10}, "theme:1", 0)
+	putDrama(t, env.st, Drama{ID: "7719000000000000901", Title: "High View Drama", Cover: "/s/d/7719000000000000901", Views: 5000}, "theme:1", 0)
+	putDrama(t, env.st, Drama{ID: "7719000000000000902", Title: "Low View Drama", Cover: "/s/d/7719000000000000902", Views: 10}, "theme:1", 0)
 
 	status, page := env.get(t, "/trending")
 	if status != 200 || !strings.Contains(page, "Most watched right now") {

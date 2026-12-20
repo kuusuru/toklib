@@ -173,7 +173,7 @@ func TestHomeCarriesGenreRails(t *testing.T) {
 	env := newStage2TestEnv(t, "anonymous")
 	for i := 0; i < 3; i++ {
 		id := "77190000000000005" + twoDigits(i)
-		putDrama(t, env.st, Drama{ID: id, Title: "Rail drama " + twoDigits(i), Themes: []DramaTag{{Name: "Test Romance"}}}, "theme:1", 0)
+		putDrama(t, env.st, Drama{ID: id, Title: "Rail drama " + twoDigits(i), Cover: "/s/d/" + id, Themes: []DramaTag{{Name: "Test Romance"}}}, "theme:1", 0)
 	}
 	status, body := env.get(t, "/api/home")
 	if status != 200 {
