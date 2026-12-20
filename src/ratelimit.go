@@ -42,7 +42,7 @@ func (l *rateLimiter) allow(key string) (bool, int) {
 	}
 	if len(kept) >= l.limit {
 		l.hits[key] = kept
-		retry := int(time.Until(kept[0].Add(l.window)).Seconds()) + 1
+		retry := int(kept[0].Add(l.window).Sub(now).Seconds()) + 1
 		if retry < 1 {
 			retry = 1
 		}
@@ -94,17 +94,21 @@ type serverRateLimits struct {
 
 func (s *Server) rateLimits() *serverRateLimits {
 	if s.rl == nil {
-		s.rl = &serverRateLimits{now: time.Now}
-	}
-	if s.rl.general == nil {
-		s.rl.general = newRateLimiter(300, time.Minute, s.rl.now)
-		s.rl.expensive = newRateLimiter(60, time.Minute, s.rl.now)
+		s.rl = newServerRateLimits(time.Now)
 	}
 	return s.rl
 }
 
+func newServerRateLimits(now func() time.Time) *serverRateLimits {
+	return &serverRateLimits{
+		now:       now,
+		general:   newRateLimiter(300, time.Minute, now),
+		expensive: newRateLimiter(60, time.Minute, now),
+	}
+}
+
 func (s *Server) setRateLimitClock(now func() time.Time) {
-	s.rl = &serverRateLimits{now: now}
+	s.rl = newServerRateLimits(now)
 }
 
 func (s *Server) rateLimit(w http.ResponseWriter, r *http.Request) bool {

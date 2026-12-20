@@ -1,6 +1,26 @@
 // Small shared helpers for the TokLib hub. No template data, no placeholder catalog.
+// Profile cookie contract (server reads it in viewerForUser): numeric id,
+// Path=/, SameSite=Lax, 1 year, Secure only on https.
+const profileCookieSuffix = () => '; Path=/; SameSite=Lax' + (typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : '');
+
+export function setProfileCookie(id) {
+  if (!id) { clearProfileCookie(); return; }
+  try { document.cookie = 'toklib_profile=' + encodeURIComponent(id) + '; Max-Age=' + (365 * 24 * 60 * 60) + profileCookieSuffix(); } catch (e) {}
+}
+
+export function clearProfileCookie() {
+  try { document.cookie = 'toklib_profile=; Max-Age=0' + profileCookieSuffix(); } catch (e) {}
+}
+
 export async function apiJSON(path, opts) {
-  const res = await fetch(path, Object.assign({ headers: { accept: 'application/json' } }, opts || {}));
+  const headers = Object.assign({}, (opts && opts.headers) || {});
+  let picked = null;
+  try { picked = localStorage.getItem('toklibProfile'); } catch (e) {}
+  if (picked) {
+    headers['X-Profile-Id'] = picked;
+    setProfileCookie(picked);
+  }
+  const res = await fetch(path, Object.assign({ headers: Object.assign({ accept: 'application/json' }, headers) }, opts || {}));
   if (!res.ok) throw new Error('request failed (' + res.status + ')');
   return res.json();
 }

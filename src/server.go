@@ -96,7 +96,7 @@ func NewServer(_ *Config, svc *Service, st *Store) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{svc: svc, up: svc.up, st: st, tpl: tpl, mux: http.NewServeMux()}
+	s := &Server{svc: svc, up: svc.up, st: st, tpl: tpl, mux: http.NewServeMux(), rl: newServerRateLimits(time.Now)}
 	if u := clerkJWKSURL(); u != "" {
 		s.clerk = newJWKSCache(u, clerkIssuer())
 	}

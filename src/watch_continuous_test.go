@@ -40,10 +40,10 @@ func TestWatchContinuousWiringAndServedSource(t *testing.T) {
 		`commitPage: (prep, o) => watchSwap.commit(prep, o)`,
 		`watchContinuous.maybeWarm(video.currentTime / dur, dur - video.currentTime)`,
 		`delayMs: 0,`,
-		`stage.requestFullscreen({ navigationUI: 'hide' })`,
+		`root.requestFullscreen({ navigationUI: 'hide' })`,
 		`video.webkitEnterFullscreen()`,
 		`webkitendfullscreen`,
-		`function unlockBoth()`,
+		`function createWatchUnlock(opts)`, `const watchUnlock = createWatchUnlock({ getElements: () => [videoA, videoB] })`,
 		`flipWatchdog`,
 	} {
 		if !strings.Contains(js, want) {

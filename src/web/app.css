@@ -357,7 +357,7 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .watchswapspin { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 14; width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: watchspin .8s linear infinite; pointer-events: none; }
 .watchswapspin[hidden] { display: none; }
 @keyframes watchspin { to { transform: translate(-50%,-50%) rotate(1turn); } }
-.watchloading { position: absolute; inset: 0; z-index: 15; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; background: #000; pointer-events: none; }
+.watchloading { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; background: #000; pointer-events: none; }
 .watchloading[hidden] { display: none; }
 .watchloading-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .45; }
 .watchloading-spinner { position: relative; z-index: 1; width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: watchloadspin .8s linear infinite; }
@@ -386,7 +386,11 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .nextdrama strong { font-size: .95rem; }
 .watchscrub { width: 100%; height: 1.25rem; accent-color: var(--rose); margin: 0; }
 .watchtime { display: flex; justify-content: space-between; align-items: center; color: #e8dce0; font-size: .74rem; font-variant-numeric: tabular-nums; }
-.watchctlrow { display: flex; align-items: center; gap: .45rem; margin-top: .1rem; }
+.watchctlrow { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .1rem; }
+@media (max-width: 480px) {
+  .watchctlrow .watchnote { display: none; }
+  .watchbottom { padding-left: .5rem; padding-right: .5rem; }
+}
 .wctl { appearance: none; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; color: #fff; text-decoration: none; padding: .34rem .72rem; font-size: .74rem; font-weight: 650; cursor: pointer; }
 .wctl.on { background: #fe2c55; border-color: #fe2c55; }
 /* The hide/fullscreen button carries only an SVG glyph; without an explicit size the

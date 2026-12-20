@@ -67,6 +67,7 @@ function makeEnv(opts) {
     root,
     video,
     getVideo: () => currentVideo,
+    isAutoplayOn: opts.isAutoplayOn || (() => true),
     ...(opts.countdownMs == null ? {} : { countdownMs: opts.countdownMs }),
     episode: opts.episode == null ? 2 : opts.episode,
     getNextHref: opts.getNextHref || (() => '/watch/ep3'),
@@ -204,6 +205,28 @@ test('countdownMs 8000 counts for eight seconds', () => {
   assert.deepStrictEqual(env.navs, [], 'still counting at 7.999 s');
   env.advance(1000); env.flush(0);
   assert.deepStrictEqual(env.navs, ['/watch/ep3']);
+});
+
+test('autoplay off keeps the end card: no countdown, no navigation', () => {
+  const env = makeEnv({ episode: 2, isAutoplayOn: () => false });
+  env.video.fire('play');
+  assert.strictEqual(env.engine.handleEnded(), false, 'autoplay off means no advance');
+  assert.strictEqual(env.engine.isCounting(), false);
+  assert.ok(!env.root.children.some((c) => c.id === 'watchUpNext'), 'no up-next card');
+  env.flush(6000);
+  assert.deepStrictEqual(env.navs, []);
+});
+
+test('tip Replay acts on the current video element after a swap', () => {
+  const env = makeEnv({ episode: 2 });
+  const standby = makeVideo();
+  env.engine.showTip(3);
+  const tip = env.root.children[env.root.children.length - 1];
+  env.swapTo(standby);
+  tip.children[1].fire('click');
+  assert.strictEqual(standby.currentTime, 0, 'replay seeks the promoted element');
+  assert.strictEqual(standby.plays, 1);
+  assert.strictEqual(env.video.plays, 0, 'old element untouched');
 });
 
 test('next label reflects a skipped paid episode', () => {
