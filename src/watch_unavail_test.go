@@ -31,8 +31,8 @@ func TestWatchUnavailableWiringAndServedSource(t *testing.T) {
 		`// WATCH_UNAVAIL_BEGIN`, `// WATCH_UNAVAIL_END`,
 		`function createWatchUnavailable(opts)`,
 		`panel.className = 'unavailpanel'`,
-		`function onPlayingActive() { watchUnavailable.hide(); }`,
-		`function onMediaError() { setPlayIcon(false); watchUnavailable.show(); }`,
+		`function onPlayingActive() { hideLoading(); watchUnavailable.hide(); }`,
+		`function onMediaError() { hideLoading(); setPlayIcon(false); watchUnavailable.show(); }`,
 		`['playing', onPlayingActive],`,
 		`['error', onMediaError],`,
 	} {

@@ -571,8 +571,9 @@
       <span class="spacer"></span>
     </header>
     <section id="watchStage" class="watchstage">
-      <video id="watchVideo" class="watchvideo" src="{{.Video.Play}}" poster="{{.Video.Cover}}" playsinline webkit-playsinline preload="metadata" controlslist="nopictureinpicture"></video>
+      <video id="watchVideo" class="watchvideo" src="{{.Video.Play}}" poster="{{.Video.Cover}}" playsinline webkit-playsinline preload="auto" controlslist="nopictureinpicture"></video>
       <video id="watchVideoB" class="watchvideo standby" muted playsinline webkit-playsinline preload="auto" aria-hidden="true" controlslist="nopictureinpicture"></video>
+      <div id="watchLoading" class="watchloading" hidden>{{if .Video.Cover}}<img class="watchloading-poster" src="{{.Video.Cover}}" alt="">{{end}}<div class="watchloading-spinner" aria-hidden="true"></div><p>Loading episode…</p></div>
       <button id="watchPlayBtn" class="playcircle" type="button" aria-label="Play"><span id="watchPlayIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg></span></button>
       <div id="watchPauseFlash" class="pauseflash" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.4" height="16" rx="1.2"/><rect x="14.1" y="4" width="4.4" height="16" rx="1.2"/></svg></div>
       <div class="watchrail" aria-label="Video actions">

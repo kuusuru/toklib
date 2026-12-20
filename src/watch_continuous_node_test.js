@@ -24,6 +24,7 @@ function fakeVideo(name) {
     playbackRate: 1,
     currentTime: 0,
     paused: true,
+    ended: false,
     played: 0,
     loads: 0,
     pauses: 0,
@@ -121,6 +122,12 @@ function makeEnv(opts) {
   return env;
 }
 
+function drainTimer(env, ms) {
+  const t = env.timers.find((x) => x.ms === ms && !x.cancelled);
+  assert.ok(t, 'timer ' + ms + ' scheduled');
+  t.cancelled = true;
+  t.fn();
+}
 const tests = [];
 function test(name, fn) { tests.push([name, fn]); }
 
@@ -167,7 +174,10 @@ test('ready needs HAVE_FUTURE_DATA, then the flip waits for a played frame', asy
   assert.strictEqual(env.cur(), env.active, 'no flip before a decoded frame');
   env.standby.fire('playing');
   assert.strictEqual(env.cur(), env.standby, 'standby is active after the flip');
-  assert.strictEqual(env.active.getAttribute('src'), null, 'old decoder released');
+  assert.strictEqual(env.engine.isPromoting(), true, 'flip settles under the watchdog');
+  drainTimer(env, 700);
+  assert.strictEqual(env.engine.isPromoting(), false, 'watchdog settled');
+  assert.strictEqual(env.active.getAttribute('src'), null, 'old decoder released after the watchdog');
   assert.strictEqual(env.standby.muted, false, 'unmuted at the flip when the viewer is not muted');
   assert.strictEqual(env.standby.srcWrites, 1, 'the flip never rewrites src');
   const commitAt = env.calls.indexOf('commit:/watch/22222');
@@ -218,11 +228,34 @@ test('the chain continues: after a flip the warm can start for N+2', async () =>
   env.standby.fire('canplay');
   env.engine.promote('/watch/22222', {});
   env.standby.fire('playing');
+  drainTimer(env, 700);
   env.currentId = '22222';
   env.nextHref = '/watch/33333';
   assert.strictEqual(env.engine.maybeWarm(0.2, 40), true, 'N+2 warm starts after the flip');
   await tick();
   assert.ok(env.calls.includes('prepare:/watch/33333'));
+});
+
+test('a transient pause of the promoted element falls back to the unlocked old element', async () => {
+  const env = makeEnv();
+  env.engine.onPlaying();
+  env.engine.maybeWarm(0.5, 30);
+  await tick();
+  env.standby.readyState = 3;
+  env.standby.fire('canplay');
+  env.engine.promote('/watch/22222', {});
+  env.standby.fire('playing');
+  assert.strictEqual(env.cur(), env.standby, 'promoted before the pause');
+  const activePlays = env.active.played;
+  env.standby.fire('pause');
+  assert.strictEqual(env.cur(), env.active, 'old element is active again');
+  assert.strictEqual(env.standby.muted, true, 'standby re-muted');
+  assert.strictEqual(env.active.muted, false, 'old element takes the viewer mute state');
+  assert.ok(env.active.played > activePlays, 'old element replayed');
+  assert.ok(env.standby.pauses >= 1, 'promoted element paused');
+  assert.ok(env.standby.classes.has('standby') && env.active.classes.has('active'), 'classes swapped back');
+  assert.strictEqual(env.engine.isPromoting(), false, 'watchdog settled by the fallback');
+  assert.strictEqual(env.engine.maybeWarm(0.5, 30), false, 'same warm is not retried');
 });
 
 test('the setting defaults on and persists off', () => {

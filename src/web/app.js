@@ -1539,6 +1539,7 @@
     let failedHref = '';
     let deadline = 0;
     let token = 0;
+    let flipWatchdog = 0;
     const record = {};
 
     function readEnabled() {
@@ -1553,6 +1554,7 @@
     function mark(k, v) { record[k] = v; }
     function state() { return { phase, enabled, href: prep ? prep.href : '', ready: phase === 'ready', record: Object.assign({}, record) }; }
     function clearDeadline() { if (deadline) { cancel(deadline); deadline = 0; } }
+    function clearFlipWatchdog() { if (flipWatchdog) { cancel(flipWatchdog); flipWatchdog = 0; } }
     function release(el) {
       if (!el) return;
       try { el.pause(); } catch (e) {}
@@ -1561,6 +1563,7 @@
     function abort(reason) {
       token++;
       clearDeadline();
+      clearFlipWatchdog();
       if (prep || phase !== 'idle') {
         release(getStandby());
         mark('aborted', reason || true);
@@ -1574,6 +1577,7 @@
       const wait = pending;
       token++;
       clearDeadline();
+      clearFlipWatchdog();
       release(getStandby());
       mark('failed', reason || true);
       failedHref = p ? p.href : '';
@@ -1691,8 +1695,10 @@
       const old = getActive();
       const next = getStandby();
       const page = prep.page;
+      const href = prep.href;
       const wait = pending || {};
       clearDeadline();
+      clearFlipWatchdog();
       phase = 'flipping';
       // The ending episode is silent before the standby is unmuted, so there is no
       // double audio; its pause handler still sees it as the active element.
@@ -1707,13 +1713,46 @@
       old.classList.add('standby');
       next.muted = activeMuted();
       saveStarted(prep);
-      release(old);
       mark('flipped', true);
-      prep = null;
-      pending = null;
-      failedHref = '';
       started = true;
-      phase = 'idle';
+      // Keep the old element until a short watchdog confirms the promoted element
+      // really stays playing: iOS sometimes pauses a just-unmuted element even after
+      // the first frame, and that pause must fall back to the unlocked old element
+      // instead of dropping the episode. Only then is the old decoder released.
+      let settled = false;
+      const onNextPause = () => {
+        if (settled || next.ended) return;
+        settled = true;
+        clearFlipWatchdog();
+        try { next.pause(); } catch (e) {}
+        try { next.muted = true; } catch (e) {}
+        next.classList.remove('active');
+        next.classList.add('standby');
+        old.classList.remove('standby');
+        old.classList.add('active');
+        rebindOld();
+        onActive(old);
+        old.muted = activeMuted();
+        try { const p = old.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+        mark('flip_fallback', true);
+        failedHref = href;
+        prep = null;
+        pending = null;
+        phase = 'idle';
+        onFlip();
+      };
+      function rebindOld() { bindVideo(old); unbindVideo(next); }
+      try { next.addEventListener('pause', onNextPause); } catch (e) {}
+      flipWatchdog = schedule(() => {
+        if (settled) return;
+        settled = true;
+        flipWatchdog = 0;
+        try { release(old); } catch (e) {}
+        prep = null;
+        pending = null;
+        failedHref = '';
+        phase = 'idle';
+      }, 700);
       onFlip();
       return true;
     }
@@ -1995,6 +2034,12 @@
     const PLAY_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
     const PAUSE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.4" height="16" rx="1.2"/><rect x="14.1" y="4" width="4.4" height="16" rx="1.2"/></svg>';
     const pauseFlash = document.getElementById('watchPauseFlash');
+    const loadingEl = document.getElementById('watchLoading');
+    function showLoading() { if (loadingEl) loadingEl.hidden = false; }
+    function hideLoading() { if (loadingEl) loadingEl.hidden = true; }
+    // Show until the active element is actually playing (or already has a frame);
+    // errors hide it too, and a flip never flashes it for a ready standby.
+    if (video && video.readyState >= 3) hideLoading(); else showLoading();
     let flashTimer = 0;
     function flashPause() {
       if (!pauseFlash) return;
@@ -2056,6 +2101,9 @@
       watchContinuous.onPlaying();
     }
     function onPause() {
+      // Transient pause of the outgoing element during a promotion/flip: the
+      // promoted element is already playing, so the icon must not flip back.
+      if (watchContinuous.isPromoting()) return;
       setPlayIcon(false);
       saveProgress();
       // Transient pause indicator: flash the pause glyph, then fade it out. Skip the
@@ -2072,8 +2120,9 @@
       if (watchAutoAdv.handleEnded()) return;
       if (endCard) endCard.hidden = false;
     }
-    function onPlayingActive() { watchUnavailable.hide(); }
-    function onMediaError() { setPlayIcon(false); watchUnavailable.show(); }
+    function onPlayingActive() { hideLoading(); watchUnavailable.hide(); }
+    function onMediaError() { hideLoading(); setPlayIcon(false); watchUnavailable.show(); }
+    function onCanPlay(ev) { if (ev && ev.target && ev.target.readyState >= 3) hideLoading(); }
     function onRateChange() { if (video.playbackRate !== speeds[speedIdx]) applySpeed(); }
     const videoHandlers = [
       ['loadedmetadata', onLoadedMeta],
@@ -2082,6 +2131,7 @@
       ['pause', onPause],
       ['ended', onEnded],
       ['playing', onPlayingActive],
+      ['canplay', onCanPlay],
       ['error', onMediaError],
       ['ratechange', onRateChange],
     ];
@@ -2291,6 +2341,7 @@
         // Ride-along: the scrub preview follows the episode that is actually active.
         pvReady = false;
         pvVideo.src = video.currentSrc || video.src || '';
+        if (video && video.readyState >= 3) hideLoading(); else if (!info.continuous) showLoading();
         if (info.continuous) setPlayIcon(true);
         if (info.wasPlaying) {
           const p = video.play();
@@ -2347,9 +2398,29 @@
     const fsBtn = document.getElementById('watchFullscreen');
     function setUiHidden(h) { root.classList.toggle('uihidden', h); }
     function revealUi() { if (root.classList.contains('uihidden')) setUiHidden(false); }
-    if (fsBtn) fsBtn.addEventListener('click', () => {
+    function enterFullscreen() {
+      // Real fullscreen on the stage first (root as fallback), with navigationUI
+      // hidden; the uihidden class is only the fallback when neither API works.
+      const stageFs = stage && typeof stage.requestFullscreen === 'function';
+      const rootFs = typeof root.requestFullscreen === 'function';
+      if (stageFs || rootFs) {
+        try {
+          const p = stageFs ? stage.requestFullscreen({ navigationUI: 'hide' }) : root.requestFullscreen();
+          if (p && p.catch) p.catch(() => setUiHidden(true));
+        } catch (e) { setUiHidden(true); }
+        return;
+      }
+      // iOS: element fullscreen is unavailable, so use the active video element
+      // (not the initial videoA) and restore the UI when it ends.
+      if (video && typeof video.webkitEnterFullscreen === 'function') {
+        try { video.webkitEnterFullscreen(); setUiHidden(true); } catch (e) { setUiHidden(true); }
+        return;
+      }
       setUiHidden(true);
-      try { const p = root.requestFullscreen && root.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+    }
+    if (fsBtn) fsBtn.addEventListener('click', enterFullscreen);
+    [videoA, videoB].filter(Boolean).forEach((el) => {
+      el.addEventListener('webkitendfullscreen', revealUi);
     });
     root.addEventListener('pointermove', () => { if (root.classList.contains('uihidden')) revealUi(); });
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) revealUi(); });
@@ -2464,6 +2535,7 @@
       unbindVideo: unbindVideo,
       onActive: (el) => { video = el; },
       onFallback: (href, opt) => watchSwap.swap(href, opt),
+      onFlip: () => { if (video && video.readyState >= 3) hideLoading(); else showLoading(); },
       activeMuted: () => muted,
     });
     const contBtn = document.getElementById('watchContinuous');
@@ -2476,6 +2548,25 @@
     }
     if (contBtn) contBtn.addEventListener('click', () => { watchContinuous.setEnabled(!watchContinuous.isEnabled()); paintContinuous(); });
     paintContinuous();
+    // iOS PWA autoplay: prime BOTH elements once, on the first user gesture, with a
+    // muted play then pause, so a later unmuted play is not blocked.
+    let gestureUnlocked = false;
+    function unlockBoth() {
+      if (gestureUnlocked) return;
+      gestureUnlocked = true;
+      for (const el of [videoA, videoB].filter(Boolean)) {
+        const wasMuted = el.muted;
+        try {
+          el.muted = true;
+          const p = el.play();
+          const done = () => { try { el.pause(); } catch (e) {} el.muted = wasMuted; };
+          if (p && p.then) p.then(done).catch(() => { el.muted = wasMuted; });
+          else done();
+        } catch (e) { el.muted = wasMuted; }
+      }
+    }
+    const unlockOnce = () => unlockBoth();
+    ['pointerdown', 'touchend', 'keydown'].forEach((ev) => document.addEventListener(ev, unlockOnce, { once: true }));
     window.__toklibWatchPerf = () => {
       const nav = performance.getEntriesByType('navigation')[0];
       return Object.assign(watchPreload.state(), {

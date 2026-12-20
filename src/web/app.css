@@ -344,6 +344,12 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .watchswapspin { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 14; width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: watchspin .8s linear infinite; pointer-events: none; }
 .watchswapspin[hidden] { display: none; }
 @keyframes watchspin { to { transform: translate(-50%,-50%) rotate(1turn); } }
+.watchloading { position: absolute; inset: 0; z-index: 15; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; background: #000; pointer-events: none; }
+.watchloading[hidden] { display: none; }
+.watchloading-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .45; }
+.watchloading-spinner { position: relative; z-index: 1; width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: watchloadspin .8s linear infinite; }
+@keyframes watchloadspin { to { transform: rotate(1turn); } }
+.watchloading p { position: relative; z-index: 1; margin: 0; color: #fff; font-weight: 700; font-size: .95rem; text-shadow: 0 2px 8px #000; }
 @keyframes sheetup { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes sheetdown { from { transform: translateY(0); } to { transform: translateY(100%); } }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
@@ -355,7 +361,7 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .railbtn .railico, .wctl, .pillbtn, .bigplay { transition: transform .15s ease; }
 .railbtn:active .railico, .wctl:active, .pillbtn:active, .bigplay:active { transform: scale(.94); }
 @media (prefers-reduced-motion: reduce) {
-  .episodesheet, .episodesheet.closing, .sheetbackdrop, .watchadvance, .watchvideo, .watchswapspin, .pauseflash, .likeburst { animation: none; transition: none; }
+  .episodesheet, .episodesheet.closing, .sheetbackdrop, .watchadvance, .watchvideo, .watchswapspin, .watchloading-spinner, .pauseflash, .likeburst { animation: none; transition: none; }
   .railbtn .railico, .wctl, .pillbtn, .bigplay, .watchrail, .railtab, .railhandle, .watchbottom { transition: none; }
 }
 .watchbottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 18; display: grid; gap: .3rem; padding: .6rem 1rem calc(env(safe-area-inset-bottom) + .7rem); background: linear-gradient(transparent, rgba(0,0,0,.86) 30%); }

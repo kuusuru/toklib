@@ -40,6 +40,11 @@ func TestWatchContinuousWiringAndServedSource(t *testing.T) {
 		`commitPage: (prep, o) => watchSwap.commit(prep, o)`,
 		`watchContinuous.maybeWarm(video.currentTime / dur, dur - video.currentTime)`,
 		`delayMs: 0,`,
+		`stage.requestFullscreen({ navigationUI: 'hide' })`,
+		`video.webkitEnterFullscreen()`,
+		`webkitendfullscreen`,
+		`function unlockBoth()`,
+		`flipWatchdog`,
 	} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("served app.js missing %q", want)
@@ -51,7 +56,8 @@ func TestWatchContinuousWiringAndServedSource(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("/watch ep3 status=%d", status)
 	}
-	for _, want := range []string{`id="watchVideoB"`, `class="watchvideo standby"`, `id="watchContinuous"`, `aria-pressed="true"`} {
+	for _, want := range []string{`id="watchVideoB"`, `class="watchvideo standby"`, `id="watchContinuous"`, `aria-pressed="true"`,
+		`preload="auto"`, `id="watchLoading"`, `Loading episode…`} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("watch page missing %q", want)
 		}
@@ -59,7 +65,7 @@ func TestWatchContinuousWiringAndServedSource(t *testing.T) {
 
 	// The standby styling and the on-state of the toggle are served.
 	_, css := env.get(t, "/static/app.css")
-	for _, want := range []string{`.watchvideo.standby`, `.watchvideo.active`, `.wctl.on`} {
+	for _, want := range []string{`.watchvideo.standby`, `.watchvideo.active`, `.wctl.on`, `.watchloading`, `.watchloading-spinner`} {
 		if !strings.Contains(css, want) {
 			t.Fatalf("served app.css missing %q", want)
 		}
