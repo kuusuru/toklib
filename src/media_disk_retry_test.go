@@ -1,0 +1,138 @@
+package main
+
+import (
+	"encoding/base64"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// A stale poster URL (404) or expired signed URL (403) must heal on the first
+// hit: serveDiskImage re-resolves the row and retries once, instead of the
+// old async-only path that left the first view blank. Non-healable answers
+// (500, non-image 200) still pass through untouched.
+func TestGate2DiskImageRefreshesStaleAndDeniedOnFirstHit(t *testing.T) {
+	coverBytes, _ := base64.StdEncoding.DecodeString(stage2CoverB64)
+	var coverHits atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/cover/"):
+			coverHits.Add(1)
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write(coverBytes)
+		case strings.HasPrefix(r.URL.Path, "/stale/"):
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte("media not found"))
+		case strings.HasPrefix(r.URL.Path, "/denied/"):
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte("Access Denied"))
+		case strings.HasPrefix(r.URL.Path, "/err/"):
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte("boom"))
+		case strings.HasPrefix(r.URL.Path, "/html/"):
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte("<html>login-gated</html>"))
+		default:
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	defer upstream.Close()
+	t.Setenv("FAKE_MEDIA_BASE", upstream.URL)
+
+	dir := t.TempDir()
+	profile := filepath.Join(dir, "profile")
+	if err := os.MkdirAll(profile, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "collect.js"), []byte(stage2WorkerScript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "login-state.json"), []byte(`{"state":"active"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{
+		DataDir: dir, ProfileDir: profile,
+		CollectorPath: filepath.Join(dir, "collect.js"), CollectorNode: "node", CollectorWorker: true,
+		MaxFeedItems: 10, ProfilePages: 3, CollectTimeout: 5 * time.Second,
+		MetadataTTL: time.Minute, FeedTTL: time.Minute, RequestTimeout: 5 * time.Second,
+		MaxBodyBytes: 8 << 20, MaxUpstreamConcurrency: 2, UpstreamMinInterval: 0,
+		MediaCacheDir: filepath.Join(dir, "media-cache"),
+	}
+	st, err := OpenStore(filepath.Join(dir, "retry.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	up, err := NewUpstream(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	up.mobileBase, up.webBase = upstream.URL, upstream.URL
+	svc := NewService(cfg, up, st)
+	srv, err := NewServer(cfg, svc, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := httptest.NewServer(srv.Handler())
+	defer app.Close()
+
+	get := func(path string) (int, string) {
+		resp, err := http.Get(app.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	seed := func(id, urlPath string) {
+		if err := st.MediaPut(ProxyStream{Key: "d:" + id, URL: upstream.URL + urlPath, Kind: "image", ContentType: "image/jpeg"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 404: stale stored URL must re-resolve and serve the fresh cover on hit 1.
+	const mainID = "7715233405928641556"
+	seed(mainID, "/stale/"+mainID)
+	if status, body := get("/s/d/" + mainID); status != http.StatusOK || body != string(coverBytes) {
+		t.Fatalf("404 first hit = %d %q, want 200 fresh cover", status, body)
+	}
+	if coverHits.Load() != 1 {
+		t.Fatalf("cover hits after 404 heal = %d, want 1", coverHits.Load())
+	}
+	if status, _ := get("/s/d/" + mainID); status != http.StatusOK {
+		t.Fatalf("second hit = %d", status)
+	}
+	if coverHits.Load() != 1 {
+		t.Fatalf("cover hits after disk hit = %d, want 1 (disk cache)", coverHits.Load())
+	}
+
+	// 403: expired signed URL heals on hit 1, not hit 2.
+	const deniedID = "7720000000000000001"
+	seed(deniedID, "/denied/"+deniedID)
+	if status, body := get("/s/d/" + deniedID); status != http.StatusOK || body != string(coverBytes) {
+		t.Fatalf("403 first hit = %d %q, want 200 fresh cover", status, body)
+	}
+
+	// 500 and non-image 200 pass through, no refresh, no cache.
+	const errID = "7720000000000000002"
+	seed(errID, "/err/"+errID)
+	if status, body := get("/s/d/" + errID); status != http.StatusInternalServerError || body != "boom" {
+		t.Fatalf("500 pass-through = %d %q", status, body)
+	}
+	const htmlID = "7720000000000000003"
+	seed(htmlID, "/html/"+htmlID)
+	if status, body := get("/s/d/" + htmlID); status != http.StatusOK || body != "<html>login-gated</html>" {
+		t.Fatalf("non-image pass-through = %d %q", status, body)
+	}
+}

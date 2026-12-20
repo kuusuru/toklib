@@ -350,8 +350,34 @@ func (s *Server) serveDiskImage(w http.ResponseWriter, r *http.Request, kind, id
 		return true
 	}
 	defer resp.Body.Close()
+	// A 404 means the stored URL is dead, like a 401/403/410: re-resolve the row
+	// and retry once on the fresh URL, bounded like the video path in handleMedia,
+	// instead of leaving the poster blank until a second hit.
+	if resp.StatusCode == http.StatusNotFound || mediaDenied(resp.StatusCode) {
+		resp.Body.Close()
+		done := make(chan struct{}, 1)
+		go func() {
+			_, _ = s.svc.prefetchFlight.Do("refresh:"+key, func() (*prebufEntry, error) {
+				rctx, cancel := context.WithTimeout(context.Background(), mediaRefreshTimeout)
+				defer cancel()
+				_, _, rerr := s.svc.RefreshMediaKey(rctx, key)
+				return nil, rerr
+			})
+			done <- struct{}{}
+		}()
+		select {
+		case <-done:
+		case <-time.After(mediaRefreshWait):
+		}
+		if fresh, ok, ferr := s.st.MediaGet(key); ferr == nil && ok && fresh.URL != "" && fresh.URL != row.URL {
+			if resp2, err2 := s.up.OpenMediaImageCookie(r.Context(), fresh.URL, http.MethodGet, "", fresh.Cookie); err2 == nil {
+				resp, row = resp2, fresh
+				defer resp.Body.Close()
+			}
+		}
+	}
 	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "image/") {
-		if mediaDenied(resp.StatusCode) {
+		if resp.StatusCode == http.StatusNotFound || mediaDenied(resp.StatusCode) {
 			s.svc.RefreshMediaKeyAsync(key)
 		}
 		w.Header().Set("Cache-Control", "no-store")
