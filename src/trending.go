@@ -15,6 +15,10 @@ const playWindow = 7 * 24 * time.Hour
 // is not a second play.
 const playDedupe = 30 * time.Minute
 
+// playRetention keeps the aggregate play log small: plays older than this cannot reach the
+// seven-day ranking and are pruned on the next accepted play.
+const playRetention = 90 * 24 * time.Hour
+
 // RecordPlay logs one real play of an episode for the trending ranking. The same episode
 // counts once per playDedupe window. No profile or viewer identity is stored, only the
 // drama and episode ids.
@@ -23,10 +27,18 @@ func (s *Store) RecordPlay(dramaID, videoID string, at time.Time) error {
 		return nil
 	}
 	ts := at.Unix()
-	_, err := s.db.Exec(`INSERT INTO play_events(drama_id,video_id,played_at)
+	res, err := s.db.Exec(`INSERT INTO play_events(drama_id,video_id,played_at)
 		SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM play_events WHERE video_id=? AND played_at>=?)`,
 		dramaID, videoID, ts, videoID, ts-int64(playDedupe/time.Second))
-	return err
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		// Housekeeping on the same write: plays older than the retention window are no
+		// longer rankable and are dropped. The time index keeps this a range delete.
+		_, _ = s.db.Exec(`DELETE FROM play_events WHERE played_at<?`, ts-int64(playRetention/time.Second))
+	}
+	return nil
 }
 
 // PlayCountsSince returns the number of recorded plays per drama since the given time.
@@ -75,7 +87,8 @@ func (s *Server) recordPlay(r *http.Request, video Video) {
 	if video.DramaID == "" || video.Paid {
 		return
 	}
-	if r.Header.Get("Sec-Fetch-Dest") == "empty" {
+	if r.Method == http.MethodHead || r.Header.Get("Sec-Fetch-Dest") == "empty" ||
+		r.Header.Get("Sec-Purpose") != "" || r.Header.Get("Purpose") != "" {
 		return
 	}
 	if err := s.st.RecordPlay(video.DramaID, video.ID, time.Now()); err != nil {
@@ -99,14 +112,17 @@ func (s *Server) handleTrendingPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plays, _ := s.st.PlayCountsSince(time.Now().Add(-playWindow))
+	ranked := rankTrending(rows, plays, 100)
+	// The plays label is only honest when a ranked drama actually has plays.
 	v.Source = "tiktok_views"
-	if len(plays) > 0 {
+	if len(ranked) > 0 && plays[ranked[0].ID] > 0 {
 		v.Source = "plays_7d"
 	}
 	v.Subtitle = TrendingLabel(v.Source)
-	for i, row := range rankTrending(rows, plays, 100) {
+	for i, row := range ranked {
 		v.Items = append(v.Items, dramaItemView(row.Drama, i+1))
 	}
+	w.Header().Set("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60")
 	s.render(w, "trending", v, http.StatusOK)
 }
 
