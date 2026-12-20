@@ -532,7 +532,7 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 		if resume != nil && resume.Part > 0 {
 			v.ResumeNumber = resume.Part
 			v.PlayHref = "/watch/" + resume.VideoID + "?t=" + strconv.FormatInt(resume.PositionMs, 10)
-			v.PlayLabel = "Continue · Episode " + strconv.Itoa(resume.Part)
+			v.PlayLabel = "Resume episode " + strconv.Itoa(resume.Part)
 			v.CanPlay = true
 			v.Episodes = episodeViews(ds, resume.Part)
 			for i := range v.Episodes {
@@ -544,13 +544,16 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 			for _, p := range ds.Parts {
 				if !p.Video.Paid && p.Video.HasPlay && p.Video.ID != "" {
 					v.PlayHref = "/watch/" + p.Video.ID
-					v.PlayLabel = "Play · " + p.Label
+					v.PlayLabel = "Play episode " + strconv.Itoa(p.Number)
 					v.CanPlay = true
 					break
 				}
 			}
 		}
 	}
+	// Same saved positions the player uses: watched, in-progress and current marks on
+	// each episode card. Best effort and profile-scoped, so anonymous pages stay plain.
+	s.applyEpisodeProgress(v.Episodes, sid, s.viewer(r).ProfileID)
 	if !v.CanPlay && v.Note == "" {
 		v.Note = "No free episodes are available to play right now."
 	}
