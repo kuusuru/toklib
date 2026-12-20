@@ -2855,7 +2855,12 @@
         clerk.addListener(({ user }) => {
           if (user && !navigated) { navigated = true; leaveAfterSync(clerk, redirect); }
         });
-        const mountOpts = { signInUrl: '/signin', signUpUrl: '/signup' };
+        // afterSignInUrl/afterSignUpUrl point at the same redirect the listener
+        // uses, so a Google/OAuth return does not fall back to /. /profiles only
+        // reads the server session (it does not sync it), so a native navigation
+        // that lands before syncServerSession finishes bounces back to /signin,
+        // where the clerk.user check above re-syncs and forwards again.
+        const mountOpts = { signInUrl: '/signin', signUpUrl: '/signup', afterSignInUrl: redirect, afterSignUpUrl: redirect };
         if (clerkRoot.dataset.clerkMode === 'signup') clerk.mountSignUp(clerkRoot, mountOpts);
         else clerk.mountSignIn(clerkRoot, mountOpts);
       }

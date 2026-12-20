@@ -4,6 +4,8 @@ import { coverSrcset, cx, withWidth } from '../lib.js';
 export function HeroCarousel({ items }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
+  const [sideFailed, setSideFailed] = useState(false);
   const count = items.length;
   useEffect(() => {
     if (count < 2 || paused) return undefined;
@@ -12,6 +14,7 @@ export function HeroCarousel({ items }) {
     const timer = setInterval(() => setIndex((i) => (i + 1) % count), 7000);
     return () => clearInterval(timer);
   }, [count, paused]);
+  useEffect(() => { setPosterFailed(false); setSideFailed(false); }, [items && items[Math.min(index, count - 1)] && items[Math.min(index, count - 1)].id]);
   if (!count) return null;
   const item = items[Math.min(index, count - 1)];
   const isFirstItem = items.length > 0 && items[0].id === item.id;
@@ -19,13 +22,13 @@ export function HeroCarousel({ items }) {
   return (
     <section aria-label="Featured drama" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }} className="relative overflow-hidden rounded-2xl border border-white/[.07] bg-card md:rounded-3xl">
       <div className="relative h-[19rem] w-full md:h-[22rem]">
-        {item.cover ? (
-          <img src={withWidth(item.cover, isFirstItem ? 1080 : 720)} srcSet={coverSrcset(item.cover, [720, 1080])} sizes="(max-width: 768px) 100vw, 1152px" alt="" loading={isFirstItem ? 'eager' : 'lazy'} fetchPriority={isFirstItem ? 'high' : 'auto'} decoding="async" className="absolute inset-0 h-full w-full object-cover object-[center_12%] opacity-80 md:object-[center_25%]" />
+        {item.cover && !posterFailed ? (
+          <img src={withWidth(item.cover, isFirstItem ? 1080 : 720)} srcSet={coverSrcset(item.cover, [720, 1080])} sizes="(max-width: 768px) 100vw, 1152px" alt="" loading={isFirstItem ? 'eager' : 'lazy'} fetchPriority={isFirstItem ? 'high' : 'auto'} decoding="async" onError={() => setPosterFailed(true)} className="absolute inset-0 h-full w-full object-cover object-[center_12%] opacity-80 md:object-[center_25%]" />
         ) : <span className="absolute inset-0 bg-gradient-to-br from-rose-900/70 to-neutral-950" />}
         <div className="hero-fade absolute inset-0" />
-        {item.cover ? (
+        {item.cover && !sideFailed ? (
           <div className="pointer-events-none absolute right-20 top-1/2 hidden w-44 -translate-y-1/2 overflow-hidden rounded-xl shadow-2xl ring-1 ring-white/25 md:block lg:right-24 lg:w-52">
-            <img src={withWidth(item.cover, 320)} alt="" loading="lazy" fetchPriority="auto" decoding="async" className="aspect-[3/4] h-full w-full object-cover" />
+            <img src={withWidth(item.cover, 320)} alt="" loading="lazy" fetchPriority="auto" decoding="async" onError={() => setSideFailed(true)} className="aspect-[3/4] h-full w-full object-cover" />
           </div>
         ) : null}
         <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-4 md:p-6 md:pr-80 lg:pr-96">

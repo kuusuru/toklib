@@ -36,8 +36,29 @@ export function Header({ onSearch, active = 'home', path = '/' }) {
   const [session, setSession] = useState(null);
   useEffect(() => {
     let alive = true;
-    apiJSON('/api/session').then((d) => { if (alive) setSession(d); }).catch(() => {});
-    return () => { alive = false; };
+    let retryTimer = null;
+    const load = () => {
+      apiJSON('/api/session').then((d) => {
+        if (!alive) return;
+        setSession(d);
+        // A first signed_in=false can beat the server session sync after Clerk
+        // sign-in: retry once shortly after, then trust the result.
+        if (d && d.signed_in === false && !retryTimer) {
+          retryTimer = setTimeout(() => { retryTimer = null; load(); }, 800);
+        }
+      }).catch(() => {});
+    };
+    load();
+    // Sign-in happens on another page/tab; re-check when this page returns.
+    const onVisible = () => { if (!document.hidden) load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      alive = false;
+      clearTimeout(retryTimer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   }, []);
   return (
     <>

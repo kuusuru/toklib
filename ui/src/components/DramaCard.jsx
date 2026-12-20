@@ -1,8 +1,13 @@
-import React from 'react';
-import { coverPlaceholderClass, coverSrcset, cx, labelsOf, withWidth } from '../lib.js';
+import React, { useState } from 'react';
+import { coverSrcset, cx, labelsOf, withWidth } from '../lib.js';
 
 // Plain anchor card (no JS click handler, no overlay) so a tap always navigates, with or without JS.
+// Poster grids only: a card shows only once its poster loads. No cover URL, or a poster that
+// fails to retrieve, hides the card; the /s/ request itself retries the poster in the
+// background, so the card returns on the next load once the poster is back.
 export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
+  const [failed, setFailed] = useState(false);
+  if (!item.cover || failed) return null;
   const badges = labelsOf(item);
   return (
     <a
@@ -13,11 +18,11 @@ export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
       <span
         className={cx(
           'relative block overflow-hidden rounded-xl border border-white/[.07] bg-gradient-to-br',
-          compact ? 'aspect-[3/4]' : 'aspect-[3/4]',
-          item.cover ? 'bg-card' : coverPlaceholderClass(index)
+          'aspect-[3/4]',
+          'bg-card'
         )}
       >
-        {item.cover ? <img src={withWidth(item.cover, 320)} srcSet={coverSrcset(item.cover, [240, 320, 480])} sizes={compact ? '(max-width: 640px) 42vw, 134px' : '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 200px'} alt="" loading="lazy" fetchPriority="auto" decoding="async" className="h-full w-full object-cover" /> : <span aria-hidden="true" className="absolute inset-0 grid place-items-center text-2xl text-white/50">▶</span>}
+        <img src={withWidth(item.cover, 320)} srcSet={coverSrcset(item.cover, [240, 320, 480])} sizes={compact ? '(max-width: 640px) 42vw, 134px' : '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 200px'} alt="" loading="lazy" fetchPriority="auto" decoding="async" onError={() => setFailed(true)} className="h-full w-full object-cover" />
         {item.quality === 'high' ? (
           <span className="absolute right-1.5 top-1.5 rounded-full bg-emerald-300/95 px-1.5 py-px text-[.56rem] font-extrabold tracking-wide text-emerald-950" title={'High quality' + (item.quality_score ? ' · score ' + item.quality_score : '')}>HQ</span>
         ) : null}
