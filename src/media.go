@@ -399,10 +399,21 @@ func (s *Server) serveEpisodeCoverFallback(w http.ResponseWriter, r *http.Reques
 			d = d2
 		}
 	}
-	if d == nil || d.FirstEpisodeID == "" {
+	epID := ""
+	if d != nil {
+		epID = d.FirstEpisodeID
+	}
+	if epID == "" {
+		// Cached drama rows often carry no first_episode_id (the detail
+		// payload does not carry it). Derive it from the episode list,
+		// first page, first video, in episode order.
+		if ex, eerr := s.up.CollectDramaEpisodes(ctx, id); eerr == nil && ex != nil && len(ex.Videos) > 0 {
+			epID = ex.Videos[0].ID
+		}
+	}
+	if epID == "" {
 		return false
 	}
-	epID := d.FirstEpisodeID
 	if _, found, merr := s.st.MediaGet("c:" + epID); merr != nil || !found {
 		if _, verr := s.svc.ResolveVideo(ctx, epID, true); verr != nil {
 			return false

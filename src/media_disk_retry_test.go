@@ -333,3 +333,124 @@ func TestGate2DiskImageEpisodeCoverFallback(t *testing.T) {
 		t.Fatalf("direct 200 = %d %q, direct hits %d", status, body, directHits.Load())
 	}
 }
+
+// Round 2: cached drama rows have no first_episode_id, so the fallback must
+// derive the first episode from the episode list (Videos[0]) instead of
+// giving up. Detail returns firstEpisodeID:"" + a dead cover; episodes mode
+// returns one episode whose cover loads.
+func TestGate2DiskImageEpisodeDerivedFromList(t *testing.T) {
+	coverBytes, _ := base64.StdEncoding.DecodeString(stage2CoverB64)
+	var epCoverHits atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/cover/7715280724953156885.jpg"):
+			epCoverHits.Add(1)
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write(coverBytes)
+		case strings.HasPrefix(r.URL.Path, "/dead/"):
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte("media not found"))
+		default:
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	defer upstream.Close()
+	t.Setenv("FAKE_MEDIA_BASE", upstream.URL)
+
+	const workerScript = `'use strict';
+const fs = require('fs');
+const path = require('path');
+const readline = require('readline');
+const calls = path.join(__dirname, 'calls.log');
+const mediaBase = process.env.FAKE_MEDIA_BASE || 'https://v16-webapp-prime.tiktok.com';
+const dramaID = '7715233405928641556';
+const epID = '7715280724953156885';
+const cookie = [{ name: 'sessionid', value: 'fake-session-id-value-123456', domain: '.tiktok.com' }];
+const epItem = () => ({
+  id: epID, desc: 'Episode 1', createTime: 1797400000, isAd: false,
+  author: { id: '9', uniqueId: 'skybridgetv_ca_01', nickname: 'Skybridge TV' },
+  stats: { diggCount: 1, commentCount: 1, shareCount: 1, playCount: 1 },
+  video: { duration: 273, width: 576, height: 1024, cover: mediaBase + '/cover/' + epID + '.jpg', playAddr: mediaBase + '/video/' + epID + '.mp4', downloadAddr: '', playable: true, bitrateInfo: [{ Bitrate: 1 }] },
+  dramaInfo: { dramaID, dramaName: 'Fallback Drama', numVideos: 1, isLimitedFree: true, DramaVideoData: { EpisodeNumber: 1 } },
+});
+const drama = { id: dramaID, name: 'Fallback Drama', desc: 'desc', cover: mediaBase + '/dead/' + dramaID + '.jpg', authorUID: '9', authorHandle: 'skybridgetv_ca_01', authorNickname: 'Skybridge TV', authorAvatar: mediaBase + '/avatar.jpg', numVideos: 1, numWatched: '1', totalDuration: '1800', isLimitedFree: false, labelHot: false, labelNew: false, firstEpisodeID: '', themes: [] };
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  let r = {}; try { r = JSON.parse(line); } catch (e) { return; }
+  const reply = (o) => { o.id = r.id; process.stdout.write(JSON.stringify(o) + '\n'); };
+  fs.appendFileSync(calls, JSON.stringify({ mode: r.mode || r.cmd || '', arg: r.arg || '', useSession: !!r.useSession }) + '\n');
+  if (r.mode === 'dramas' && r.useSession && r.op === 'detail' && String(r.arg) === dramaID) {
+    return reply({ ok: true, kind: 'drama_detail', drama, cookies: cookie, user_agent: 'FakeUA/1.0' });
+  }
+  if (r.mode === 'episodes' && r.useSession && String(r.arg) === dramaID) {
+    return reply({ ok: true, kind: 'episodes', items: [epItem()], drama_id: r.arg, total: 1, pages: 1, incomplete: false, warning: '', cookies: cookie, user_agent: 'FakeUA/1.0' });
+  }
+  if (r.mode === 'video' && r.useSession && String(r.arg) === epID) {
+    return reply({ ok: true, kind: 'video', items: [epItem()], creator: { id: '9', uniqueId: 'skybridgetv_ca_01', nickname: 'Skybridge TV' }, playlist: '', cookies: cookie, user_agent: 'FakeUA/1.0', has_more: false });
+  }
+  return reply({ ok: false, error: 'unexpected command' });
+});
+`
+	dir := t.TempDir()
+	profile := filepath.Join(dir, "profile")
+	if err := os.MkdirAll(profile, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "collect.js"), []byte(workerScript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "login-state.json"), []byte(`{"state":"active"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{
+		DataDir: dir, ProfileDir: profile,
+		CollectorPath: filepath.Join(dir, "collect.js"), CollectorNode: "node", CollectorWorker: true,
+		MaxFeedItems: 10, ProfilePages: 3, CollectTimeout: 5 * time.Second,
+		MetadataTTL: time.Minute, FeedTTL: time.Minute, RequestTimeout: 5 * time.Second,
+		MaxBodyBytes: 8 << 20, MaxUpstreamConcurrency: 2, UpstreamMinInterval: 0,
+		MediaCacheDir: filepath.Join(dir, "media-cache"),
+	}
+	st, err := OpenStore(filepath.Join(dir, "derived.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	up, err := NewUpstream(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	up.mobileBase, up.webBase = upstream.URL, upstream.URL
+	svc := NewService(cfg, up, st)
+	srv, err := NewServer(cfg, svc, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := httptest.NewServer(srv.Handler())
+	defer app.Close()
+
+	const dramaID = "7715233405928641556"
+	if err := st.MediaPut(ProxyStream{Key: "d:" + dramaID, URL: upstream.URL + "/dead/" + dramaID, Kind: "image", ContentType: "image/jpeg"}); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) (int, []byte) {
+		resp, err := http.Get(app.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, b
+	}
+	if status, body := get("/s/d/" + dramaID); status != http.StatusOK || string(body) != string(coverBytes) {
+		t.Fatalf("derived first hit = %d %q, want 200 episode cover", status, body)
+	}
+	calls, _ := os.ReadFile(filepath.Join(dir, "calls.log"))
+	if !strings.Contains(string(calls), `"mode":"episodes"`) {
+		t.Fatalf("episodes mode not called: %s", calls)
+	}
+	if status, _ := get("/s/d/" + dramaID); status != http.StatusOK || epCoverHits.Load() != 1 {
+		t.Fatalf("second hit = %d, episode cover hits %d, want 200 and disk hit", status, epCoverHits.Load())
+	}
+}
