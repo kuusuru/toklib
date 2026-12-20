@@ -387,6 +387,56 @@ func resizeJPEG(b []byte, w int) []byte {
 	}
 }
 
+// serveEpisodeCoverFallback resolves a drama's first episode and serves its
+// cover under the drama's disk-cache key. Returns false (caller passes the
+// original answer through) when the drama/episode/cover cannot be resolved.
+func (s *Server) serveEpisodeCoverFallback(w http.ResponseWriter, r *http.Request, id, cacheKey string, variantW int) bool {
+	ctx, cancel := context.WithTimeout(r.Context(), mediaRefreshTimeout)
+	defer cancel()
+	d, err := s.svc.DramaByID(ctx, id, false)
+	if err != nil || d == nil || d.FirstEpisodeID == "" {
+		if d2, err2 := s.svc.DramaByID(ctx, id, true); err2 == nil && d2 != nil {
+			d = d2
+		}
+	}
+	if d == nil || d.FirstEpisodeID == "" {
+		return false
+	}
+	epID := d.FirstEpisodeID
+	if _, found, merr := s.st.MediaGet("c:" + epID); merr != nil || !found {
+		if _, verr := s.svc.ResolveVideo(ctx, epID, true); verr != nil {
+			return false
+		}
+	}
+	epRow, found, err := s.st.MediaGet("c:" + epID)
+	if err != nil || !found || epRow.URL == "" {
+		return false
+	}
+	resp, err := s.up.OpenMediaImageCookie(ctx, epRow.URL, http.MethodGet, "", epRow.Cookie)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "image/") {
+		return false
+	}
+	maxBytes := s.svc.cfg.MaxBodyBytes
+	if maxBytes <= 0 {
+		maxBytes = 8 << 20
+	}
+	b, rerr := readAllImage(resp.Body, maxBytes)
+	if rerr != nil || len(b) == 0 || int64(len(b)) > maxBytes {
+		return false
+	}
+	ct := "image/jpeg"
+	if variantW > 0 {
+		b = resizeJPEG(b, variantW)
+	}
+	_ = s.svc.imageCache.put(cacheKey, b)
+	serveImageBytes(w, r, "d", ct, b)
+	return true
+}
+
 func (s *Server) serveDiskImage(w http.ResponseWriter, r *http.Request, kind, id, key string, row ProxyStream) bool {
 	ic := s.svc.imageCache
 	if ic == nil {
@@ -459,6 +509,14 @@ func (s *Server) serveDiskImage(w http.ResponseWriter, r *http.Request, kind, id
 		}
 	}
 	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "image/") {
+		// The drama cover row itself may be dead even after a refresh; the first
+		// episode's cover (kind c) usually still loads. Serve it under the d: key
+		// (and its ?w= variant) so the poster is disk-cached on first hit.
+		if kind == "d" && (resp.StatusCode == http.StatusNotFound || mediaDenied(resp.StatusCode)) {
+			if s.serveEpisodeCoverFallback(w, r, id, cacheKey, variantW) {
+				return true
+			}
+		}
 		if resp.StatusCode == http.StatusNotFound || mediaDenied(resp.StatusCode) {
 			s.svc.RefreshMediaKeyAsync(key)
 		}
