@@ -17,7 +17,7 @@ export function Header({ onSearch, active = 'home', path = '/' }) {
     return () => { alive = false; };
   }, []);
   return (
-    <header className="sticky top-0 z-40 border-b border-white/5 bg-background/75 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-white/5 bg-background/75 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4">
         <a href="/" className="flex items-center gap-2 no-underline">
           <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-primary to-rose-700 text-[.72rem] font-black text-white">TL</span>
