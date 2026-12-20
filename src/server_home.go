@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -17,8 +18,18 @@ type HomeView struct {
 
 func (s *Server) handleDramaHome(w http.ResponseWriter, r *http.Request) {
 	v := HomeView{Title: "Dramas"}
-	resp := s.svc.HomeData(r.Context())
-	v.Notice = resp.Notice
+	// The shell only ever showed resp.Notice, so building the full HomeData
+	// (400-row sample + per-row quality lookups) here was pure TTFB. Keep
+	// the cold-seed side effect and the empty-catalog notice via cheap
+	// counts only; the React island fetches /api/home for the payload.
+	s.svc.EnsureCatalogSeed(r.Context())
+	if counts, err := s.st.CatalogCounts(); err == nil && counts.Total == 0 {
+		if s.svc.CatalogSyncing() {
+			v.Notice = "Building the live drama catalog…"
+		} else {
+			v.Notice = "The drama catalog is still loading. Try again shortly."
+		}
+	}
 	// The shell must never be stale after a deploy: the hub bundle it points at is
 	// versioned per build, and a cached shell would keep loading the previous one.
 	w.Header().Set("Cache-Control", "no-cache")
@@ -27,18 +38,32 @@ func (s *Server) handleDramaHome(w http.ResponseWriter, r *http.Request) {
 
 // handleHomeJSON serves the hub data for the static React bundle. A cold signed-in catalog seed
 // happens inside HomeData (synchronous, bounded); a full category walk runs in the background.
+// The anonymous payload is cached 30s (Service.homeJSON, singleflight, invalidated by
+// syncCatalog); For You is injected per request on top of the cached bytes.
 func (s *Server) handleHomeJSON(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
-	resp := s.svc.HomeData(r.Context())
+	body, err := s.svc.homeJSON(r.Context())
+	if err != nil {
+		writeJSONError(w, err)
+		return
+	}
 	// For You is additive and per-profile: only a signed-in profile with
 	// onboarding picks gets a shelf; anonymous and un-onboarded users get none.
 	if pv := s.viewer(r); pv.SignedIn() && pv.ProfileID > 0 {
-		resp.ForYou = s.svc.ForYouForProfile(pv.ProfileID)
+		var resp HomeDataResp
+		if jsonErr := json.Unmarshal(body, &resp); jsonErr == nil {
+			resp.ForYou = s.svc.ForYouForProfile(pv.ProfileID)
+			if encoded, encErr := json.Marshal(resp); encErr == nil {
+				body = encoded
+			}
+		}
 	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, resp)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
 	if time.Since(started) > 2*time.Second {
-		log.Printf("home data: %d items in %s", resp.Catalog.Total, time.Since(started).Round(time.Millisecond))
+		log.Printf("home data: %d bytes in %s", len(body), time.Since(started).Round(time.Millisecond))
 	}
 	if s.svc.cfg != nil && s.svc.cfg.CatalogFullAsync && s.svc.up != nil && s.svc.up.LoginState() == loginActive && !s.svc.CatalogSyncing() {
 		cov := s.svc.loadCatalogCoverage()

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"sort"
@@ -262,6 +263,7 @@ func (s *Service) syncCatalog(ctx context.Context, full bool) error {
 		s.catalogSyncing = false
 		s.catalogMu.Unlock()
 	}()
+	defer s.invalidateHomeCache()
 
 	cov := s.loadCatalogCoverage()
 	now := time.Now().Unix()
@@ -781,6 +783,52 @@ func (s *Service) posterGated(items []HomeDrama) []HomeDrama {
 		out = append(out, it)
 	}
 	return out
+}
+
+// homeCacheTTL bounds how stale the cached anonymous /api/home payload may be.
+// Catalog syncs invalidate it immediately (see syncCatalog); 30s covers the
+// background-refresh gap without rebuilding the 400-row sample per request.
+const homeCacheTTL = 30 * time.Second
+
+// homeJSON returns the marshalled anonymous HomeData payload, building it once
+// per TTL window. Concurrent misses coalesce on homeFlight, so a cold cache
+// costs one build, not one per waiting request.
+func (s *Service) homeJSON(ctx context.Context) ([]byte, error) {
+	s.homeMu.Lock()
+	if s.homeBody != nil && time.Since(s.homeAt) < homeCacheTTL {
+		body := s.homeBody
+		s.homeMu.Unlock()
+		return body, nil
+	}
+	s.homeMu.Unlock()
+	return s.homeFlight.Do("home", func() ([]byte, error) {
+		// A leader may have filled the cache while this call waited.
+		s.homeMu.Lock()
+		if s.homeBody != nil && time.Since(s.homeAt) < homeCacheTTL {
+			body := s.homeBody
+			s.homeMu.Unlock()
+			return body, nil
+		}
+		s.homeMu.Unlock()
+		body, err := json.Marshal(s.HomeData(ctx))
+		if err != nil {
+			return nil, err
+		}
+		s.homeMu.Lock()
+		s.homeBody, s.homeAt = body, time.Now()
+		s.homeBuilds++
+		s.homeMu.Unlock()
+		return body, nil
+	})
+}
+
+// invalidateHomeCache drops the cached /api/home payload; the next request
+// rebuilds it. Called at the end of every syncCatalog pass.
+func (s *Service) invalidateHomeCache() {
+	s.homeMu.Lock()
+	s.homeBody = nil
+	s.homeAt = time.Time{}
+	s.homeMu.Unlock()
 }
 
 func hasCatalogData(r HomeDataResp) bool {

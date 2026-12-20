@@ -43,6 +43,15 @@ type Service struct {
 	catalogMu      sync.Mutex
 	catalogSyncing bool
 
+	// homeBody is the marshalled anonymous /api/home payload, cached for
+	// homeCacheTTL (see Service.homeJSON). For You is injected per request
+	// on top of it, never cached.
+	homeMu     sync.Mutex
+	homeBody   []byte
+	homeAt     time.Time
+	homeBuilds int
+	homeFlight flightGroup[[]byte]
+
 	mediaCache *MediaCache
 	imageCache *imageCache
 	// posterStore holds compressed poster masters (<=1080 wide, <=250KB),
