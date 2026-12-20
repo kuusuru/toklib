@@ -25,7 +25,7 @@ type imageCache struct {
 const imageCacheDefaultMax int64 = 512 << 20
 
 func newImageCache(dir string, max int64) *imageCache {
-	if max <= 0 {
+	if max == 0 {
 		max = imageCacheDefaultMax
 	}
 	return &imageCache{dir: dir, max: max, inFlight: map[string]chan struct{}{}}
@@ -98,6 +98,9 @@ func (c *imageCache) end(key string, ch chan struct{}) {
 
 // evict removes oldest (by mtime) files until the total fits the cap.
 func (c *imageCache) evict() {
+	if c.max < 0 {
+		return // permanent store: never evict
+	}
 	var total int64
 	type ent struct {
 		path string

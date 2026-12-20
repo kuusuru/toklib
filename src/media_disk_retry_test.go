@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -452,5 +456,107 @@ rl.on('line', (line) => {
 	}
 	if status, _ := get("/s/d/" + dramaID); status != http.StatusOK || epCoverHits.Load() != 1 {
 		t.Fatalf("second hit = %d, episode cover hits %d, want 200 and disk hit", status, epCoverHits.Load())
+	}
+}
+
+// Oversize posters (8.6-9.7MB, over the 8MiB generic cap) must compress to a
+// permanent master instead of 404ing: first hit stores it, ?w=320 serves from
+// it within budget, and once the upstream is dead the poster still serves.
+func TestGate2DiskImagePosterMasterStore(t *testing.T) {
+	// Synthetic noisy 4000x3000 JPEG, >8MiB at q95 (noise compresses poorly,
+	// like a real photo poster).
+	img := image.NewRGBA(image.Rect(0, 0, 4000, 3000))
+	seed := uint32(0x9e3779b9)
+	next := func() uint32 { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed }
+	for y := 0; y < 3000; y++ {
+		for x := 0; x < 4000; x++ {
+			img.SetRGBA(x, y, color.RGBA{R: uint8(next()), G: uint8(next()), B: uint8(next()), A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 95}); err != nil {
+		t.Fatal(err)
+	}
+	big := buf.Bytes()
+	if len(big) <= 8<<20 {
+		t.Fatalf("synthetic poster = %d bytes, want >8MiB", len(big))
+	}
+	var upstreamHits atomic.Int32
+	var dead atomic.Bool
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamHits.Add(1)
+		if dead.Load() {
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte("media not found"))
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write(big)
+	}))
+	defer upstream.Close()
+
+	dir := t.TempDir()
+	cfg := &Config{
+		DataDir: dir, ProfileDir: filepath.Join(dir, "profile"),
+		MaxBodyBytes: 8 << 20, RequestTimeout: 10 * time.Second,
+		MediaCacheDir: filepath.Join(dir, "media-cache"),
+	}
+	st, err := OpenStore(filepath.Join(dir, "master.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	up, err := NewUpstream(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	up.mobileBase, up.webBase = upstream.URL, upstream.URL
+	svc := NewService(cfg, up, st)
+	srv, err := NewServer(cfg, svc, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := httptest.NewServer(srv.Handler())
+	defer app.Close()
+
+	const id = "7688212294971216916"
+	if err := st.MediaPut(ProxyStream{Key: "d:" + id, URL: upstream.URL + "/cover/" + id + ".jpg", Kind: "image", ContentType: "image/jpeg"}); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) (int, []byte) {
+		resp, err := http.Get(app.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, b
+	}
+	// First hit: compresses and serves a small master, not the 9MB original.
+	status, body := get("/s/d/" + id)
+	if status != http.StatusOK {
+		t.Fatalf("first hit = %d, want 200", status)
+	}
+	if len(body) > 250<<10 {
+		t.Fatalf("first hit served %d bytes, want compressed <=250KB", len(body))
+	}
+	master, err := jpeg.Decode(bytes.NewReader(body))
+	if err != nil || master.Bounds().Dx() > 1080 {
+		t.Fatalf("first hit width = %v (err %v), want <=1080", master.Bounds(), err)
+	}
+	if stored := svc.posterStore.get("d:" + id); stored == nil || len(stored) > 250<<10 {
+		t.Fatalf("stored master = %d bytes, want present and <=250KB", len(stored))
+	}
+	// ?w=320 within budget.
+	if status, body := get("/s/d/" + id + "?w=320"); status != http.StatusOK || len(body) > 40<<10 {
+		t.Fatalf("?w=320 = %d, %d bytes, want 200 and <=40KB", status, len(body))
+	}
+	// Upstream dies: poster still serves from the permanent store.
+	hits := upstreamHits.Load()
+	dead.Store(true)
+	if status, body := get("/s/d/" + id); status != http.StatusOK || len(body) == 0 || upstreamHits.Load() != hits {
+		t.Fatalf("dead upstream hit = %d, %d bytes, upstream hits %d -> %d, want 200 from store, no fetch", status, len(body), hits, upstreamHits.Load())
 	}
 }

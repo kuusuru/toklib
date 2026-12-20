@@ -107,8 +107,9 @@ func TestPerfPosterBudgets(t *testing.T) {
 			t.Fatalf("w=%d: %d bytes, width %d; budget %d, width %d", tc.w, len(b), widthOf(b), tc.budget, tc.w)
 		}
 	}
-	// Unknown w falls back byte-for-byte to the upstream JPEG.
-	if status, b := get("/s/d/" + dramaID + "?w=9999"); status != http.StatusOK || !bytes.Equal(b, bigJPEG) {
+	// Unknown w falls back to the stored compressed master (<=1080 wide,
+	// <=250KB), not the full-size upstream JPEG.
+	if status, b := get("/s/d/" + dramaID + "?w=9999"); status != http.StatusOK || len(b) > 250<<10 || bytes.Equal(b, bigJPEG) || widthOf(b) > 1080 {
 		t.Fatalf("bad w: status %d, %d bytes vs source %d", status, len(b), len(bigJPEG))
 	}
 	if _, err := os.Stat(filepath.Join(cfg.MediaCacheDir, "images")); err != nil {

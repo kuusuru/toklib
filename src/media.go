@@ -387,10 +387,67 @@ func resizeJPEG(b []byte, w int) []byte {
 	}
 }
 
+// posterFetchCap is the read limit for poster fetches: upstream covers can be
+// 8.6-9.7MB, above the generic MaxBodyBytes (8MiB), so posters are fetched
+// with headroom and then compressed instead of 404ing on the cap.
+const posterFetchCap int64 = 16 << 20
+
+// compressPosterMaster re-encodes a poster as a permanent master: at most
+// 1080 wide (never upscale), JPEG q78, quality dropping by 7 until <=250KB
+// or the floor of 45. Already-small posters are returned unchanged.
+func compressPosterMaster(b []byte) []byte {
+	src, err := jpeg.Decode(bytes.NewReader(b))
+	if err != nil {
+		return b
+	}
+	sb := src.Bounds()
+	if sb.Dx() <= 1080 && int64(len(b)) <= 250<<10 {
+		return b
+	}
+	var dst image.Image = src
+	if sb.Dx() > 1080 {
+		scaled := image.NewRGBA(image.Rect(0, 0, 1080, sb.Dy()*1080/sb.Dx()))
+		draw.CatmullRom.Scale(scaled, scaled.Bounds(), src, sb, draw.Over, nil)
+		dst = scaled
+	}
+	quality := 78
+	for {
+		var buf bytes.Buffer
+		if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: quality}); err != nil {
+			return b
+		}
+		if buf.Len() <= 250<<10 || quality <= 45 {
+			return buf.Bytes()
+		}
+		quality -= 7
+	}
+}
+
+// servePosterMaster serves a stored compressed master, resizing via the
+// existing ?w= path when a variant was requested. Returns false on a miss.
+func (s *Server) servePosterMaster(w http.ResponseWriter, r *http.Request, kind, key, cacheKey string, variantW int) bool {
+	if s.svc.posterStore == nil {
+		return false
+	}
+	master := s.svc.posterStore.get(key)
+	if master == nil {
+		return false
+	}
+	out := master
+	if variantW > 0 {
+		out = resizeJPEG(master, variantW)
+		if s.svc.imageCache != nil {
+			_ = s.svc.imageCache.put(cacheKey, out)
+		}
+	}
+	serveImageBytes(w, r, kind, "image/jpeg", out)
+	return true
+}
+
 // serveEpisodeCoverFallback resolves a drama's first episode and serves its
 // cover under the drama's disk-cache key. Returns false (caller passes the
 // original answer through) when the drama/episode/cover cannot be resolved.
-func (s *Server) serveEpisodeCoverFallback(w http.ResponseWriter, r *http.Request, id, cacheKey string, variantW int) bool {
+func (s *Server) serveEpisodeCoverFallback(w http.ResponseWriter, r *http.Request, id, key, cacheKey string, variantW int) bool {
 	ctx, cancel := context.WithTimeout(r.Context(), mediaRefreshTimeout)
 	defer cancel()
 	d, err := s.svc.DramaByID(ctx, id, false)
@@ -431,20 +488,21 @@ func (s *Server) serveEpisodeCoverFallback(w http.ResponseWriter, r *http.Reques
 	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "image/") {
 		return false
 	}
-	maxBytes := s.svc.cfg.MaxBodyBytes
-	if maxBytes <= 0 {
-		maxBytes = 8 << 20
-	}
-	b, rerr := readAllImage(resp.Body, maxBytes)
-	if rerr != nil || len(b) == 0 || int64(len(b)) > maxBytes {
+	b, rerr := readAllImage(resp.Body, max(max(s.svc.cfg.MaxBodyBytes, posterFetchCap), int64(8<<20)))
+	if rerr != nil || len(b) == 0 {
 		return false
 	}
-	ct := "image/jpeg"
+	master := compressPosterMaster(b)
+	if s.svc.posterStore != nil {
+		_ = s.svc.posterStore.put(key, master)
+	}
 	if variantW > 0 {
-		b = resizeJPEG(b, variantW)
+		b = resizeJPEG(master, variantW)
+	} else {
+		b = master
 	}
 	_ = s.svc.imageCache.put(cacheKey, b)
-	serveImageBytes(w, r, "d", ct, b)
+	serveImageBytes(w, r, "d", "image/jpeg", b)
 	return true
 }
 
@@ -465,6 +523,11 @@ func (s *Server) serveDiskImage(w http.ResponseWriter, r *http.Request, kind, id
 	}
 	if b := ic.get(cacheKey); b != nil {
 		serveImageBytes(w, r, kind, ct, b)
+		return true
+	}
+	// A stored compressed master outlives the upstream URL: serve it before
+	// fetching, so an expired cover never disappears once fetched.
+	if (kind == "d" || kind == "c") && s.servePosterMaster(w, r, kind, key, cacheKey, variantW) {
 		return true
 	}
 	ch, lead := ic.begin(cacheKey)
@@ -520,11 +583,14 @@ func (s *Server) serveDiskImage(w http.ResponseWriter, r *http.Request, kind, id
 		}
 	}
 	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "image/") {
+		if (kind == "d" || kind == "c") && s.servePosterMaster(w, r, kind, key, cacheKey, variantW) {
+			return true
+		}
 		// The drama cover row itself may be dead even after a refresh; the first
 		// episode's cover (kind c) usually still loads. Serve it under the d: key
 		// (and its ?w= variant) so the poster is disk-cached on first hit.
 		if kind == "d" && (resp.StatusCode == http.StatusNotFound || mediaDenied(resp.StatusCode)) {
-			if s.serveEpisodeCoverFallback(w, r, id, cacheKey, variantW) {
+			if s.serveEpisodeCoverFallback(w, r, id, key, cacheKey, variantW) {
 				return true
 			}
 		}
@@ -547,18 +613,43 @@ func (s *Server) serveDiskImage(w http.ResponseWriter, r *http.Request, kind, id
 	if maxBytes <= 0 {
 		maxBytes = 8 << 20
 	}
-	b, rerr := readAllImage(resp.Body, maxBytes)
-	if rerr != nil || len(b) == 0 || int64(len(b)) > maxBytes {
+	// Posters are fetched with headroom and compressed to a permanent master
+	// instead of 404ing over the generic cap.
+	fetchCap := maxBytes
+	if kind == "d" || kind == "c" {
+		fetchCap = max(maxBytes, posterFetchCap)
+	}
+	b, rerr := readAllImage(resp.Body, fetchCap)
+	if rerr != nil || len(b) == 0 || int64(len(b)) > fetchCap {
+		if (kind == "d" || kind == "c") && s.servePosterMaster(w, r, kind, key, cacheKey, variantW) {
+			return true
+		}
+		if kind == "d" && s.serveEpisodeCoverFallback(w, r, id, key, cacheKey, variantW) {
+			return true
+		}
 		mediaNotFound(w)
 		return true
 	}
-	ct = resp.Header.Get("Content-Type")
-	if variantW > 0 {
+	if kind == "d" || kind == "c" {
+		master := compressPosterMaster(b)
+		if s.svc.posterStore != nil {
+			_ = s.svc.posterStore.put(key, master)
+		}
 		ct = "image/jpeg"
-		b = resizeJPEG(b, variantW)
-	}
-	if ct == "" {
-		ct = "image/jpeg"
+		if variantW > 0 {
+			b = resizeJPEG(master, variantW)
+		} else {
+			b = master
+		}
+	} else {
+		ct = resp.Header.Get("Content-Type")
+		if variantW > 0 {
+			ct = "image/jpeg"
+			b = resizeJPEG(b, variantW)
+		}
+		if ct == "" {
+			ct = "image/jpeg"
+		}
 	}
 	if perr := ic.put(cacheKey, b); perr != nil {
 		// Cache write failure still serves this request.

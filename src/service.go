@@ -45,7 +45,10 @@ type Service struct {
 
 	mediaCache *MediaCache
 	imageCache *imageCache
-	coldPre    *dramaColdPrefetch
+	// posterStore holds compressed poster masters (<=1080 wide, <=250KB),
+	// never evicted, so a poster survives upstream expiry once fetched.
+	posterStore *imageCache
+	coldPre     *dramaColdPrefetch
 
 	translator     *geminiClient
 	translateNudge chan struct{}
@@ -55,6 +58,7 @@ func NewService(cfg *Config, up *Upstream, st *Store) *Service {
 	s := &Service{cfg: cfg, up: up, st: st, pre: NewPrebuffer(cfg.PrefetchEntries, cfg.PrefetchBytes)}
 	if cfg != nil && strings.TrimSpace(cfg.MediaCacheDir) != "" {
 		s.imageCache = newImageCache(filepath.Join(cfg.MediaCacheDir, "images"), 0)
+		s.posterStore = newImageCache(filepath.Join(cfg.MediaCacheDir, "masters"), -1)
 	}
 	if cfg != nil && cfg.MediaCache && cfg.MediaCacheBytes > 0 && strings.TrimSpace(cfg.MediaCacheDir) != "" {
 		if bs, err := NewLocalDiskStore(cfg.MediaCacheDir, cfg.MediaCacheBytes); err != nil {
