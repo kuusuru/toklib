@@ -101,6 +101,36 @@ func TestRecordPlayFromWatchRequest(t *testing.T) {
 	if n := playRows(t, env.st); n != 1 {
 		t.Fatalf("plays after paid = %d, want 1", n)
 	}
+	// HEAD and browser prefetch hints (Sec-Purpose/Purpose) are not plays either.
+	srv.recordPlay(httptest.NewRequest("HEAD", "/watch/"+video.ID, nil), Video{ID: fakeEpisodeID(3), DramaID: video.DramaID})
+	byPurpose := httptest.NewRequest("GET", "/watch/"+video.ID, nil)
+	byPurpose.Header.Set("Sec-Purpose", "prefetch")
+	srv.recordPlay(byPurpose, Video{ID: fakeEpisodeID(4), DramaID: video.DramaID})
+	byLegacyPurpose := httptest.NewRequest("GET", "/watch/"+video.ID, nil)
+	byLegacyPurpose.Header.Set("Purpose", "prefetch")
+	srv.recordPlay(byLegacyPurpose, Video{ID: fakeEpisodeID(5), DramaID: video.DramaID})
+	if n := playRows(t, env.st); n != 1 {
+		t.Fatalf("plays after HEAD/prefetch = %d, want 1", n)
+	}
+}
+
+// TestPlayRetention: old plays are pruned on the next accepted play and can no longer rank.
+func TestPlayRetention(t *testing.T) {
+	env := newStage2TestEnv(t, "active")
+	now := time.Now()
+	if err := env.st.RecordPlay("d-old", "v-old", now.Add(-100*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.st.RecordPlay("d-new", "v-new", now); err != nil {
+		t.Fatal(err)
+	}
+	var old int
+	if err := env.st.db.QueryRow(`SELECT COUNT(*) FROM play_events WHERE video_id='v-old'`).Scan(&old); err != nil {
+		t.Fatal(err)
+	}
+	if old != 0 {
+		t.Fatalf("expired play row = %d, want pruned", old)
+	}
 }
 
 func playRows(t *testing.T, st *Store) int {

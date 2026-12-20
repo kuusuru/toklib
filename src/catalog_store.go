@@ -180,12 +180,18 @@ func (s *Store) CatalogPut(d Drama, source string, rank int) (bool, error) {
 		if err == nil {
 			err = s.SyncDramaGenres(d)
 		}
+		if err == nil {
+			err = s.SyncDramaSearch(d)
+		}
 		return true, err
 	}
 	_, err = s.db.Exec(`UPDATE drama_catalog SET title=?, data=?, sources=?, rank=?, views=?, limited_free=?, label_hot=?, label_new=?, episodes=?, release_at=CASE WHEN ?>0 THEN ? ELSE release_at END, last_seen=?, updated_at=? WHERE id=?`,
 		d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, d.NumVideos, d.ReleaseAt, d.ReleaseAt, now, now, id)
 	if err == nil {
 		err = s.SyncDramaGenres(d)
+	}
+	if err == nil {
+		err = s.SyncDramaSearch(d)
 	}
 	return false, err
 }
@@ -298,11 +304,6 @@ func (s *Store) CatalogPage(offset, limit int) ([]CatalogRow, error) {
 		ORDER BY views DESC, id ASC LIMIT ? OFFSET ?`, limit, offset)
 }
 
-func escapeLike(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return r.Replace(s)
-}
-
 func (s *Store) CatalogSearch(q string, offset, limit int) ([]CatalogRow, int, error) {
 	q = strings.TrimSpace(strings.ToLower(CleanText(q, 80)))
 	if offset < 0 {
@@ -317,14 +318,19 @@ func (s *Store) CatalogSearch(q string, offset, limit int) ([]CatalogRow, int, e
 	if q == "" {
 		return []CatalogRow{}, 0, nil
 	}
-	pat := "%" + escapeLike(q) + "%"
+	match := ftsQuery(q)
+	if match == "" {
+		return []CatalogRow{}, 0, nil
+	}
+	// FTS5 over title, synopsis and theme names only: a creator handle, nickname or
+	// caption is not in the index and can never match here.
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM drama_catalog WHERE lower(title) LIKE ? ESCAPE '\' OR lower(data) LIKE ? ESCAPE '\'`, pat, pat).Scan(&total); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM drama_fts WHERE drama_fts MATCH ?`, match).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at FROM drama_catalog
-		WHERE lower(title) LIKE ? ESCAPE '\' OR lower(data) LIKE ? ESCAPE '\'
-		ORDER BY views DESC, id ASC LIMIT ? OFFSET ?`, pat, pat, limit, offset)
+	rows, err := s.catalogRowsQuery(`SELECT c.data,c.sources,c.rank,c.first_seen,c.release_at,c.last_seen,c.updated_at
+		FROM drama_catalog c JOIN drama_fts ON drama_fts.id=c.id WHERE drama_fts MATCH ?
+		ORDER BY c.views DESC, c.id ASC LIMIT ? OFFSET ?`, match, limit, offset)
 	return rows, total, err
 }
 
