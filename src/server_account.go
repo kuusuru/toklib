@@ -54,6 +54,7 @@ func (s *Server) handleAPISession(w http.ResponseWriter, r *http.Request) {
 	pv := s.viewer(r)
 	out := map[string]any{"clerk_enabled": clerkConfigured(), "signed_in": pv.SignedIn()}
 	if pv.SignedIn() {
+		out["is_admin"] = pv.Role == "admin"
 		if p, ok, err := s.st.ProfileForUser(pv.UserID, pv.ProfileID); err == nil && ok {
 			out["profile_name"] = p.Name
 		}

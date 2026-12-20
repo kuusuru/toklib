@@ -58,6 +58,12 @@ export function cx(...parts) {
   return parts.filter(Boolean).join(' ');
 }
 
+export function initialsOf(title) {
+  const words = String(title || 'Drama').trim().split(/\s+/).filter(Boolean).slice(0, 2);
+  const out = words.map((w) => w.charAt(0)).join('').toUpperCase();
+  return out || 'TL';
+}
+
 // Real-only label helpers: a badge is rendered only when TikTok returned the field.
 export function labelsOf(item) {
   const out = [];

@@ -111,7 +111,8 @@ type WatchView struct {
 // ContinueItem is one Continue watching card: the saved position plus the drama title.
 type ContinueItem struct {
 	Progress
-	Title string `json:"title"`
+	Title        string `json:"title"`
+	EpisodeTotal int    `json:"episode_total,omitempty"`
 }
 
 type ProgressView struct {

@@ -18,7 +18,7 @@ export function HeroCarousel({ items }) {
   if (!count) return null;
   const item = items[Math.min(index, count - 1)];
   const isFirstItem = items.length > 0 && items[0].id === item.id;
-  const watchHref = (item.href || '') + '?play=1';
+  const watchHref = item.href ? item.href + '?play=1' : '/discover';
   return (
     <section aria-label="Featured drama" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }} className="relative overflow-hidden rounded-2xl border border-white/[.07] bg-card md:rounded-3xl">
       <div className="relative h-[19rem] w-full md:h-[22rem]">
@@ -34,8 +34,8 @@ export function HeroCarousel({ items }) {
         ) : <span className="absolute inset-0 bg-gradient-to-br from-rose-900/70 to-neutral-950" />}
         <div className="hero-fade absolute inset-0" />
         {item.cover && !sideFailed ? (
-          <div className="pointer-events-none absolute right-20 top-1/2 hidden w-44 -translate-y-1/2 overflow-hidden rounded-xl shadow-2xl ring-1 ring-white/25 md:block lg:right-24 lg:w-52">
-            <img src={withWidth(item.cover, 320)} alt="" loading="lazy" fetchPriority="auto" decoding="async" onError={() => setSideFailed(true)} className="aspect-[3/4] h-full w-full object-cover" />
+          <div className="pointer-events-none absolute right-20 top-1/2 hidden w-40 -translate-y-1/2 overflow-hidden rounded-xl shadow-2xl ring-1 ring-white/25 md:block lg:right-24 lg:w-48">
+            <img src={withWidth(item.cover, 320)} srcSet={coverSrcset(item.cover, [240, 320, 480])} sizes="192px" width="320" height="480" alt="" loading="lazy" fetchPriority="auto" decoding="async" onError={() => setSideFailed(true)} className="aspect-[2/3] h-full w-full object-cover" />
           </div>
         ) : null}
         <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-4 md:p-6 md:pr-80 lg:pr-96">
@@ -43,7 +43,7 @@ export function HeroCarousel({ items }) {
           <h2 className="text-shadow-lg max-w-xl text-2xl font-black leading-tight md:text-3xl">{item.title}</h2>
           {item.description ? <p className="text-shadow line-clamp-2 max-w-xl text-xs leading-relaxed text-white/75 md:text-sm">{item.description}</p> : null}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <a href={watchHref} className="rounded-full bg-white px-5 py-2 text-sm font-extrabold text-neutral-950 no-underline">Watch now</a>
+            <a href={watchHref} className="rounded-full bg-white px-5 py-2 text-sm font-extrabold text-neutral-950 no-underline">Play now</a>
             <a href={item.href} className="rounded-full border border-white/20 bg-black/30 px-4 py-2 text-sm font-semibold no-underline backdrop-blur">More info</a>
             {item.ep_label ? <span className="text-[.68rem] font-semibold text-white/60">{item.ep_label}{item.views_label ? ' · ' + item.views_label : ''}</span> : null}
           </div>
