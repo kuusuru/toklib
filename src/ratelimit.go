@@ -90,6 +90,7 @@ type serverRateLimits struct {
 	now       func() time.Time
 	general   *rateLimiter
 	expensive *rateLimiter
+	media     *rateLimiter
 }
 
 func (s *Server) rateLimits() *serverRateLimits {
@@ -104,6 +105,9 @@ func newServerRateLimits(now func() time.Time) *serverRateLimits {
 		now:       now,
 		general:   newRateLimiter(300, time.Minute, now),
 		expensive: newRateLimiter(60, time.Minute, now),
+		// Posters/media (/s/{kind}/{id}) fire dozens per page view; keep them off
+		// the general budget so scrolling does not starve page/API requests.
+		media: newRateLimiter(1200, time.Minute, now),
 	}
 }
 
@@ -121,7 +125,10 @@ func (s *Server) rateLimit(w http.ResponseWriter, r *http.Request) bool {
 	}
 	rl := s.rateLimits()
 	bucket := rl.general
-	if isExpensivePath(r.URL.Path) {
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/s/"):
+		bucket = rl.media
+	case isExpensivePath(r.URL.Path):
 		bucket = rl.expensive
 	}
 	ok, retry := bucket.allow(rateLimitKey(r))

@@ -254,6 +254,65 @@ func TestGate1LoopbackTunnelTrafficLimited(t *testing.T) {
 	}
 }
 
+func TestGate1MediaBucketDoesNotStarveGeneral(t *testing.T) {
+	env := newStage2TestEnv(t, "active")
+	srv, err := NewServer(env.cfg, env.svc, env.st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.setRateLimitClock(time.Now)
+	newReq := func(path, ip string) *http.Request {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = "127.0.0.1:5555"
+		if ip != "" {
+			req.Header.Set("CF-Connecting-IP", ip)
+		}
+		return req
+	}
+	const ip = "203.0.113.99"
+	// 301+ poster hits from one visitor must not eat the general budget.
+	for i := range 350 {
+		if !srv.rateLimit(httptest.NewRecorder(), newReq("/s/d/7715233405928641556", ip)) {
+			t.Fatalf("poster hit %d blocked", i)
+		}
+	}
+	for _, path := range []string{"/api/config", "/discover"} {
+		if !srv.rateLimit(httptest.NewRecorder(), newReq(path, ip)) {
+			t.Fatalf("%s blocked after 350 poster hits", path)
+		}
+	}
+	// Media bucket still caps at 1200/min: the 1201st poster hit is 429.
+	limited := false
+	for range 851 { // 350 already used + 851 = 1201st hit
+		rec := httptest.NewRecorder()
+		if !srv.rateLimit(rec, newReq("/s/d/7715233405928641556", ip)) {
+			if rec.Code != http.StatusTooManyRequests {
+				t.Fatalf("poster limit code = %d", rec.Code)
+			}
+			limited = true
+			break
+		}
+	}
+	if !limited {
+		t.Fatal("poster bucket never limited at 1200/min")
+	}
+	// General 300/min still applies to a fresh visitor on page/API paths.
+	limited = false
+	for range 301 {
+		rec := httptest.NewRecorder()
+		if !srv.rateLimit(rec, newReq("/discover", "203.0.113.100")) {
+			if rec.Code != http.StatusTooManyRequests {
+				t.Fatalf("general limit code = %d", rec.Code)
+			}
+			limited = true
+			break
+		}
+	}
+	if !limited {
+		t.Fatal("general bucket never limited at 300/min")
+	}
+}
+
 func TestGate1RefreshParamsAdminOnly(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
 	t.Setenv("TOKLIB_ADMIN_TOKEN", "correct-horse")
