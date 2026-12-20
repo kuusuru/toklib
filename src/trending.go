@@ -99,7 +99,7 @@ func (s *Server) handleTrendingPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plays, _ := s.st.PlayCountsSince(time.Now().Add(-playWindow))
-	v.Source = "tiktok_views"
+	v.Source = "views"
 	if len(plays) > 0 {
 		v.Source = "plays_7d"
 	}
@@ -115,5 +115,5 @@ func TrendingLabel(source string) string {
 	if source == "plays_7d" {
 		return "Most played in the last 7 days"
 	}
-	return "Most watched on TikTok"
+	return "Most watched right now"
 }

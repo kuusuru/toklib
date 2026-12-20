@@ -64,6 +64,7 @@ type LoginView struct {
 	StateLabel    string
 	PasswordSaved bool
 	Users         []AdminUserView
+	Catalog       CatalogCounts
 	SignedIn      bool
 	ClerkEnabled  bool
 	ClerkPK       string
@@ -157,6 +158,7 @@ func (s *Server) routes() {
 	f("GET /signin", s.handleSignInPage)
 	f("GET /profiles", s.handleProfilesPage)
 	f("GET /api/config", s.handleAPIConfig)
+	f("GET /api/session", s.handleAPISession)
 	f("GET /api/profiles", s.handleAPIProfilesList)
 	f("POST /api/profiles", s.handleAPIProfilesCreate)
 	f("GET /resolve", s.handleResolvePage)
@@ -189,6 +191,10 @@ func (s *Server) routes() {
 		s.serveEmbedded(w, r, "manifest.webmanifest", "application/manifest+json")
 	})
 	f("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
+		// The service worker must be revalidated on every load: a stale worker keeps
+		// serving the previous shell.
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
 		s.serveEmbedded(w, r, "sw.js", "text/javascript; charset=utf-8")
 	})
 	f("GET /icons/{name}", func(w http.ResponseWriter, r *http.Request) {
@@ -211,6 +217,9 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) render(w http.ResponseWriter, name string, data any, status int) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// HTML is never edge-cached: Cloudflare honours this even where it would cache by
+	// default extension rules.
+	w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
 	if w.Header().Get("Cache-Control") == "" {
 		w.Header().Set("Cache-Control", "no-store")
 	}
@@ -223,13 +232,13 @@ func (s *Server) render(w http.ResponseWriter, name string, data any, status int
 func friendlyError(err error) string {
 	switch {
 	case errors.Is(err, ErrBadInput):
-		return "That does not look like a TikTok link, @handle or video ID."
+		return "That does not look like a link, @handle or video ID."
 	case errors.Is(err, ErrNotFound):
 		return "Nothing was found for that link."
 	case errors.Is(err, ErrSoftBlocked):
-		return "TikTok is challenging requests from this server right now. Add an UPSTREAM_PROXY or wait a moment and try again."
+		return "The source is challenging requests from this server right now. Try again in a moment."
 	case errors.Is(err, ErrNoItems):
-		return "TikTok did not return a playable video for that link. It may need a TikTok login, or be private, removed or region-limited."
+		return "That video is not playable right now. It may need a login, or be private, removed or region-limited."
 	}
 	return "Could not load that right now. Check the link or try again shortly."
 }
@@ -358,6 +367,7 @@ func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 	if pv := s.viewer(r); pv.SignedIn() {
 		v.SignedIn = true
 	}
+	v.Catalog, _ = s.st.CatalogCounts()
 	if users, err := s.st.AdminUsers(); err == nil {
 		for _, u := range users {
 			av := AdminUserView{ClerkID: u.ClerkID, Role: u.Role}
@@ -522,7 +532,7 @@ func (s *Server) handleAPIFeed(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleResolvePage(w http.ResponseWriter, r *http.Request) {
 	q := queryInput(r)
 	if q == "" {
-		s.render(w, "index", IndexView{Title: "Home", Error: "Paste a TikTok link or @handle."}, http.StatusOK)
+		s.render(w, "index", IndexView{Title: "Home", Error: "Paste a link or @handle."}, http.StatusOK)
 		return
 	}
 	res, err := s.svc.ResolveInput(r.Context(), q)

@@ -276,11 +276,11 @@ func friendlyDramaError(err error) string {
 	case errors.Is(err, ErrLoginUnavailable), errors.Is(err, ErrNotLoggedIn), errors.Is(err, ErrSessionExpired):
 		return "Dramas are not available right now. Try again shortly."
 	case errors.Is(err, ErrBadInput), errors.Is(err, ErrNotFound):
-		return "That drama was not found on TikTok."
+		return "That drama was not found."
 	case errors.Is(err, ErrNoItems):
-		return "TikTok did not return that drama right now. Try again."
+		return "The drama source did not return that drama right now. Try again."
 	default:
-		return "Could not reach TikTok dramas right now. Try again in a moment."
+		return "Could not reach dramas right now. Try again in a moment."
 	}
 }
 
@@ -353,7 +353,7 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 				v.Items = dramaItemViews(list.Items, 0)
 			}
 		} else if v.Error == "" {
-			v.Notice = "Pick a category to see the dramas TikTok returns for it."
+			v.Notice = "Pick a category to see its dramas."
 		}
 	} else {
 		list, err := s.svc.DiscoverDramas(ctx, tab, cat, "", force)
@@ -380,7 +380,7 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id, ok := CanonicalVideoID(r.PathValue("id"))
 	if !ok {
-		s.render(w, "drama", DramaPageView{Title: "Drama", Error: "That drama was not found on TikTok."}, http.StatusNotFound)
+		s.render(w, "drama", DramaPageView{Title: "Drama", Error: "That drama was not found."}, http.StatusNotFound)
 		return
 	}
 	force := r.URL.Query().Get("refresh") == "1"

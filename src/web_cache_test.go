@@ -57,7 +57,7 @@ func TestServiceWorkerCacheVersionedAndFreshInstall(t *testing.T) {
 	}
 	for _, want := range []string{
 		"cache: 'reload'", "cache: 'no-cache'", "self.skipWaiting()", "self.clients.claim()",
-		"ignoreSearch: true", "url.pathname.startsWith('/s/')", "url.pathname.startsWith('/api/')",
+		"url.pathname.startsWith('/s/')", "url.pathname.startsWith('/api/')",
 	} {
 		if !strings.Contains(sw, want) {
 			t.Fatalf("sw.js missing %q", want)
@@ -65,6 +65,11 @@ func TestServiceWorkerCacheVersionedAndFreshInstall(t *testing.T) {
 	}
 	if strings.Contains(sw, "c.addAll(SHELL)") || strings.Contains(sw, "caches.match(req).then((hit) => hit || fetch(req))") {
 		t.Fatal("sw.js still installs or serves the old cache-first shell")
+	}
+	// The offline fallback must keep the versioned query string: ignoreSearch would serve a
+	// stale hub bundle under a newer ?v=.
+	if strings.Contains(sw, "ignoreSearch") {
+		t.Fatal("sw.js still ignores version query strings")
 	}
 	sum := sha256.Sum256(body)
 	wantETag := `"` + hex.EncodeToString(sum[:]) + `"`

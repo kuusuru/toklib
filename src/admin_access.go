@@ -52,6 +52,7 @@ func adminTokenValid(r *http.Request) bool {
 func adminRequestForwarded(r *http.Request) bool {
 	return r.Header.Get("CF-Connecting-IP") != "" ||
 		r.Header.Get("X-Forwarded-For") != "" ||
+		r.Header.Get("Forwarded") != "" || r.Header.Get("X-Real-IP") != "" ||
 		strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")) != ""
 }
 
@@ -74,17 +75,6 @@ func loopbackRequest(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// adminEnvIDs parses a comma-separated id list (TOKLIB_ADMIN_USER_IDS).
-func adminEnvIDs(name string) map[string]bool {
-	out := map[string]bool{}
-	for _, id := range strings.Split(os.Getenv(name), ",") {
-		if id = strings.TrimSpace(id); id != "" {
-			out[id] = true
-		}
-	}
-	return out
-}
-
 // adminHTMLView reports a human-facing admin page, the only kind of request that may get
 // a login redirect. API paths and every non-GET stay machine answers.
 func adminHTMLView(r *http.Request) bool {
@@ -92,7 +82,13 @@ func adminHTMLView(r *http.Request) bool {
 		return false
 	}
 	p := r.URL.Path
-	return !strings.HasPrefix(p, "/admin/api/") && !strings.HasPrefix(p, "/api/")
+	if strings.HasPrefix(p, "/admin/api/") || strings.HasPrefix(p, "/api/") {
+		return false
+	}
+	// A file request (qr.png and friends) is not a page: it must not get a login
+	// redirect that a browser would try to render as an image.
+	last := p[strings.LastIndex(p, "/")+1:]
+	return !strings.Contains(last, ".")
 }
 
 type adminVerdict int
@@ -155,7 +151,7 @@ func adminClientIP(r *http.Request) string {
 // adminAudit writes one structured line per admin access decision. Only the actor, the
 // request shape and the outcome: no token, cookie, query string or body.
 func adminAudit(r *http.Request, actor, outcome string) {
-	log.Printf("admin audit actor=%q method=%s path=%q action=access outcome=%s ip=%s",
+	log.Printf("admin audit actor=%q method=%s path=%q action=access outcome=%s ip=%q",
 		actor, r.Method, r.URL.Path, outcome, adminClientIP(r))
 }
 

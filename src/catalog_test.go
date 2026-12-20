@@ -164,7 +164,7 @@ func TestCatalogHubHomeBuildsRealCatalogAndFiltersPaid(t *testing.T) {
 	if home.Catalog.Pages.Theme != 6 || len(home.Categories) != 2 || home.Catalog.CategoriesCount != 2 {
 		t.Fatalf("catalog pages/categories = %+v cats=%d", home.Catalog.Pages, len(home.Categories))
 	}
-	if home.HotSource != "tiktok_ranking" || len(home.Hot) != 2 || home.Hot[0].ID != "7716799289175790593" || home.Hot[0].Rank != 1 {
+	if home.HotSource != "ranking" || len(home.Hot) != 2 || home.Hot[0].ID != "7716799289175790593" || home.Hot[0].Rank != 1 {
 		t.Fatalf("what's hot = source:%q items:%+v", home.HotSource, home.Hot)
 	}
 	if _, ok := findHomeDrama(home.Hot, catalogPaidID); ok {

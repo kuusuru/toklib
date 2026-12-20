@@ -36,7 +36,7 @@ export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
         {item.views_label ? <><span aria-hidden="true">·</span><span>{item.views_label}</span></> : null}
       </span>
       {item.date_label ? (
-        <span className="text-[.62rem] text-muted-foreground/80" title={item.date_label.startsWith('Released') ? 'TikTok publish date of the first episode' : 'First seen by TokLib; TikTok had not given a publish date yet'}>{item.date_label}</span>
+        <span className="text-[.62rem] text-muted-foreground/80" title={item.date_label.startsWith('Released') ? 'Release date of the first episode' : 'First seen by TokLib; no publish date was given yet'}>{item.date_label}</span>
       ) : null}
     </a>
   );

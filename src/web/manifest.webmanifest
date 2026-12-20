@@ -1,7 +1,7 @@
 {
   "name": "TokLib",
   "short_name": "TokLib",
-  "description": "Clean, private, ad-free TikTok viewer",
+  "description": "Clean, private, ad-free drama streaming",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -37,6 +37,20 @@ func clerkConfigured() bool {
 	return strings.TrimSpace(os.Getenv("CLERK_PUBLISHABLE_KEY")) != "" && clerkFrontendAPI() != ""
 }
 
+// handleAPISession is the public account state the hub header needs: whether Clerk is
+// configured and whether this visitor is signed in. It never carries a secret.
+func (s *Server) handleAPISession(w http.ResponseWriter, r *http.Request) {
+	pv := s.viewer(r)
+	out := map[string]any{"clerk_enabled": clerkConfigured(), "signed_in": pv.SignedIn()}
+	if pv.SignedIn() {
+		if p, ok, err := s.st.ProfileForUser(pv.UserID, pv.ProfileID); err == nil && ok {
+			out["profile_name"] = p.Name
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (s *Server) handleSignInPage(w http.ResponseWriter, r *http.Request) {
 	v := SignInView{Title: "Sign in", Enabled: clerkConfigured()}
 	if pv := s.viewer(r); pv.SignedIn() {

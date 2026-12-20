@@ -229,7 +229,7 @@ func (c *jwksCache) verify(token string) (*clerkClaims, error) {
 	}
 	// azp pins the origin that started the session to the public site when the
 	// deployment names one, so a token minted for another app is refused here.
-	if origin := strings.TrimSpace(os.Getenv("TOKLIB_PUBLIC_ORIGIN")); origin != "" && claims.Azp != origin {
+	if origin := strings.TrimSuffix(strings.TrimSpace(os.Getenv("TOKLIB_PUBLIC_ORIGIN")), "/"); origin != "" && strings.TrimSuffix(claims.Azp, "/") != origin {
 		return nil, errClerkUnauthorized
 	}
 	return &claims, nil

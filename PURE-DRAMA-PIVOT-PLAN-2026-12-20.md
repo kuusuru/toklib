@@ -55,3 +55,7 @@ The Gemini web UI plan is saved at `NEON-PLAN-2026-12-20.md`. It is extra spec, 
 - **Phase 3 (waits on CodeCanyon code):** Dramora/SnapReels parity list from NEON §Phase 4 (genres, trending, FTS5 search on title/synopsis/tags only, per-profile watchlist, ratings, up-next countdown, episode grid progress).
 - **Phase 4:** pre-publish HQ gate: drama status `ingested -> scanning -> published | quarantined`, hub shows only published, ffprobe checks (vertical, >=720p, audio, bitrate floor), admin override. MP4 metadata scrub (`-map_metadata -1 -c copy`) at ingest.
 - **Phase 5:** Telegram offload priority by `play_count_7d`, featured, episode order; local `telegram-bot-api --local`; viewers never fall back to a live TikTok URL. Tariq plans the infra side.
+
+## Standing product rule (set 20 Dec 2026 by Mikaeel)
+
+Viewers never log in to TikTok. They create TokLib accounts (Clerk) and watch dramas imported by the background TikTok worker. A paid/VIP model may later layer onto these Clerk accounts and profiles; payments are not built yet, and the user/profile model stays clean for it. No public surface names TikTok as a viewer login or viewing origin.

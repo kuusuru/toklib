@@ -19,9 +19,9 @@ func (s *Server) handleDramaHome(w http.ResponseWriter, r *http.Request) {
 	v := HomeView{Title: "Dramas"}
 	resp := s.svc.HomeData(r.Context())
 	v.Notice = resp.Notice
-	// The shell has no session or catalog data (the island fetches those), so the CDN may hold
-	// it briefly while the private APIs behind it stay no-store.
-	w.Header().Set("Cache-Control", "public, s-maxage=60, stale-while-revalidate=60")
+	// The shell must never be stale after a deploy: the hub bundle it points at is
+	// versioned per build, and a cached shell would keep loading the previous one.
+	w.Header().Set("Cache-Control", "no-cache")
 	s.render(w, "index", v, http.StatusOK)
 }
 
