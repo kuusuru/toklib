@@ -157,9 +157,15 @@ func (s *Server) routes() {
 	f("GET /mylist", s.handleMyListPage)
 	f("GET /signin", s.handleSignInPage)
 	f("GET /signup", s.handleSignUpPage)
+	// Clerk's /sso-callback lands on a subpath of the sign-in pages; the wildcard keeps
+	// the handoff on the same shell instead of a 404.
+	f("GET /signin/{rest...}", s.handleSignInPage)
+	f("GET /signup/{rest...}", s.handleSignUpPage)
 	f("GET /profiles", s.handleProfilesPage)
 	f("GET /api/config", s.handleAPIConfig)
 	f("GET /api/session", s.handleAPISession)
+	f("POST /api/auth/session", s.handleAuthSession)
+	f("POST /api/auth/signout", s.handleAuthSignout)
 	f("GET /api/profiles", s.handleAPIProfilesList)
 	f("POST /api/profiles", s.handleAPIProfilesCreate)
 	f("GET /resolve", s.handleResolvePage)
@@ -170,6 +176,7 @@ func (s *Server) routes() {
 	// Admin surface: the TikTok account worker and the raw feed with creator handles.
 	// Every admin route goes through the gate (token, or direct loopback when no token).
 	f("GET /admin/login", s.handleAdminLoginPage)
+	f("GET /admin/login/{rest...}", s.handleAdminLoginPage)
 	f("GET /admin", s.adminOnly(s.handleAdminPage))
 	f("GET /admin/genres", s.adminOnly(s.handleAdminGenresPage))
 	f("POST /admin/genres/rename", s.adminOnly(s.handleAdminGenreRename))

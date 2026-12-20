@@ -2625,23 +2625,53 @@
       await window.Clerk.load(opts);
       return window.Clerk;
     };
+    // The server session outlives Clerk's short-lived cookie: exchange a fresh token
+    // for it before leaving the sign-in page, and only navigate when it is stored.
+    const syncServerSession = async (clerk) => {
+      try {
+        const token = clerk.session ? await clerk.session.getToken() : null;
+        if (!token) return false;
+        const res = await fetch('/api/auth/session', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { Authorization: 'Bearer ' + token },
+        });
+        return res.ok;
+      } catch (e) { return false; }
+    };
+    const leaveAfterSync = (clerk, redirect) => {
+      syncServerSession(clerk).then((ok) => {
+        if (ok) { location.href = redirect; return; }
+        flash('Sign-in could not be saved. Try again.');
+      });
+    };
     loadClerk().then((clerk) => {
       // Admin sign-in lands on /admin; the viewer's own sign-in lands on /profiles.
       const redirect = (clerkRoot && clerkRoot.dataset.clerkRedirect) || '/profiles';
       if (clerkRoot) {
-        if (clerk.user) { location.href = redirect; return; }
+        // iOS keeps a Home Screen app's cookies apart from Safari's, so an OAuth
+        // round trip through Safari never comes back. Email sign-in stays inside.
+        if (window.navigator.standalone === true) {
+          const note = document.createElement('p');
+          note.className = 'pwa-signin-note';
+          note.textContent = 'In the Home Screen app, sign in with email: iOS keeps Safari sign-in separate from this app.';
+          clerkRoot.parentNode.insertBefore(note, clerkRoot);
+        }
+        if (clerk.user) { leaveAfterSync(clerk, redirect); return; }
         let navigated = false;
         clerk.addListener(({ user }) => {
-          if (user && !navigated) { navigated = true; location.href = redirect; }
+          if (user && !navigated) { navigated = true; leaveAfterSync(clerk, redirect); }
         });
         const mountOpts = { signInUrl: '/signin', signUpUrl: '/signup' };
         if (clerkRoot.dataset.clerkMode === 'signup') clerk.mountSignUp(clerkRoot, mountOpts);
         else clerk.mountSignIn(clerkRoot, mountOpts);
       }
+      // Sign out revokes the server session first, then ends the Clerk session.
+      const serverSignOut = () => fetch('/api/auth/signout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
       const out = document.getElementById('signOutBtn');
-      if (out) out.addEventListener('click', () => clerk.signOut().then(() => { location.href = '/signin'; }));
+      if (out) out.addEventListener('click', () => serverSignOut().then(() => clerk.signOut()).then(() => { location.href = '/signin'; }));
       const adminOut = document.getElementById('adminSignOut');
-      if (adminOut) adminOut.addEventListener('click', () => clerk.signOut().then(() => { location.href = '/admin/login'; }));
+      if (adminOut) adminOut.addEventListener('click', () => serverSignOut().then(() => clerk.signOut()).then(() => { location.href = '/admin/login'; }));
     }).catch(() => flash('Sign-in could not load. Try again in a moment.'));
   }
 

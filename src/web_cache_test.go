@@ -19,7 +19,7 @@ func TestServiceWorkerCacheVersionedAndFreshInstall(t *testing.T) {
 	base := fstest.MapFS{
 		"web/app.css":              &fstest.MapFile{Data: []byte("body{}")},
 		"web/app.js":               &fstest.MapFile{Data: []byte("console.log(1)")},
-		"web/sw.js":                &fstest.MapFile{Data: []byte("const CACHE = 'toklib-shell-v4-__SW_VERSION__';")},
+		"web/sw.js":                &fstest.MapFile{Data: []byte("const CACHE = 'toklib-shell-v5-__SW_VERSION__';")},
 		"web/pages.html.tmpl":      &fstest.MapFile{Data: []byte("<html></html>")},
 		"web/icons/icon-192.png":   &fstest.MapFile{Data: []byte("png")},
 		"web/manifest.webmanifest": &fstest.MapFile{Data: []byte("{}")},
@@ -37,7 +37,7 @@ func TestServiceWorkerCacheVersionedAndFreshInstall(t *testing.T) {
 	for k, v := range base {
 		changedSW[k] = &fstest.MapFile{Data: append([]byte(nil), v.Data...)}
 	}
-	changedSW["web/sw.js"].Data = []byte("const CACHE = 'toklib-shell-v4-__SW_VERSION__';\nself.addEventListener('install', () => {});")
+	changedSW["web/sw.js"].Data = []byte("const CACHE = 'toklib-shell-v5-__SW_VERSION__';\nself.addEventListener('install', () => {});")
 	if v3 := computeShellVersion(changedSW); v3 == v1 {
 		t.Fatalf("cache version did not change after sw.js content changed: %q", v3)
 	}
@@ -48,7 +48,7 @@ func TestServiceWorkerCacheVersionedAndFreshInstall(t *testing.T) {
 		t.Fatalf("/sw.js status=%d allowed=%q cache=%q", resp.StatusCode, resp.Header.Get("Service-Worker-Allowed"), resp.Header.Get("Cache-Control"))
 	}
 	sw := string(body)
-	wantCache := "const CACHE = 'toklib-shell-v4-" + shellVersion + "';"
+	wantCache := "const CACHE = 'toklib-shell-v5-" + shellVersion + "';"
 	if !strings.Contains(sw, wantCache) {
 		t.Fatalf("sw.js missing content-derived cache name %q", wantCache)
 	}

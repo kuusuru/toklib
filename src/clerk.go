@@ -290,10 +290,15 @@ func (s *Server) viewer(r *http.Request) Viewer {
 	return s.resolveViewer(r)
 }
 
-// resolveViewer verifies the Clerk session (cookie or Bearer) if one is present and
-// resolves the profile: the X-Profile-Id header only counts when that profile belongs to
-// the user, otherwise the user's first profile (created on first sign-in) is used.
+// resolveViewer accepts either our own long-lived server session cookie or a Clerk
+// session (the __session cookie or a Bearer token). The server session is checked first:
+// it outlives Clerk's short-lived JWT on pages that never load Clerk JS.
 func (s *Server) resolveViewer(r *http.Request) Viewer {
+	if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" {
+		if v, ok := s.sessionViewer(r, c.Value); ok {
+			return v
+		}
+	}
 	tok := ""
 	if c, err := r.Cookie("__session"); err == nil {
 		tok = c.Value
@@ -312,13 +317,20 @@ func (s *Server) resolveViewer(r *http.Request) Viewer {
 	if err != nil {
 		return Viewer{}
 	}
-	v := Viewer{ClerkID: claims.Sub, UserID: u.ID, Role: u.Role}
+	return s.viewerForUser(r, claims.Sub, u.ID, u.Role)
+}
+
+// viewerForUser resolves the acting profile for a known user: the X-Profile-Id header
+// only counts when that profile belongs to the user, otherwise the user's first profile
+// (created on first sign-in) is used.
+func (s *Server) viewerForUser(r *http.Request, clerkID string, userID int64, role string) Viewer {
+	v := Viewer{ClerkID: clerkID, UserID: userID, Role: role}
 	for _, id := range strings.Split(os.Getenv("TOKLIB_ADMIN_USER_IDS"), ",") {
-		if strings.TrimSpace(id) == claims.Sub {
+		if strings.TrimSpace(id) == clerkID {
 			v.Role = "admin"
 		}
 	}
-	profs, err := s.st.ProfilesForUser(u.ID)
+	profs, err := s.st.ProfilesForUser(userID)
 	if err != nil {
 		return v
 	}
@@ -331,7 +343,7 @@ func (s *Server) resolveViewer(r *http.Request) Viewer {
 		}
 	}
 	if len(profs) == 0 {
-		if p, cerr := s.st.CreateProfile(u.ID, "Me"); cerr == nil {
+		if p, cerr := s.st.CreateProfile(userID, "Me"); cerr == nil {
 			v.ProfileID = p.ID
 		}
 		return v

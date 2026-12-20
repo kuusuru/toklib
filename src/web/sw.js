@@ -1,4 +1,4 @@
-const CACHE = 'toklib-shell-v4-__SW_VERSION__';
+const CACHE = 'toklib-shell-v5-__SW_VERSION__';
 const SHELL = [
   '/',
   '/static/app.css',
@@ -40,16 +40,21 @@ self.addEventListener('fetch', (e) => {
   // Media byte-range streams and live API state always go straight to the server.
   if (url.pathname.startsWith('/s/') || url.pathname.startsWith('/api/')) return;
   if (req.mode === 'navigate') {
+    // Only the app shell at '/' is cached for offline use. /signin, /admin and every
+    // other page must never be stored under the '/' key or served in its place.
+    const shell = url.pathname === '/';
     e.respondWith(
       fetch(req)
         .then((res) => {
-          if (res && res.ok) {
+          if (shell && res && res.ok) {
             const copy = res.clone();
             caches.open(CACHE).then((c) => c.put('/', copy)).catch(() => {});
           }
           return res;
         })
-        .catch(() => caches.match('/').then((hit) => hit || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })))
+        .catch(() => shell
+          ? caches.match('/').then((hit) => hit || offlineNav())
+          : Promise.resolve(offlineNav()))
     );
     return;
   }
