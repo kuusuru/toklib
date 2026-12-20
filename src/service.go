@@ -815,6 +815,10 @@ func (s *Service) ensureFeedBuf() {
 			progressed := queuedItemsLocked(s.feedBuf) > startQueued || s.feedPopped != startPopped
 			if progressed {
 				s.feedBackoff = 2 * time.Second
+			} else if !s.cfg.FeedWarm {
+				// Nobody is watching the anonymous feed: stop after a stalled pass instead of
+				// retrying in the background forever (TikTok repeating items never fills the reserve).
+				s.feedBackoff = 0
 			} else if s.feedBackoff == 0 {
 				s.feedBackoff = 6 * time.Second
 			} else {
@@ -869,8 +873,16 @@ func (s *Service) popFeedBuf(exclude map[string]bool) []Video {
 }
 
 // Start warms the home feed and next batch on boot and keeps them fresh before the TTL expires.
+//
+// The anonymous For You feed is an admin-only collector input since the pure-drama pivot, so the
+// background warm loop is opt-in (TOKLIB_FEED_WARM=1). With it off the feed is collected on demand
+// when an admin opens it, and nothing runs in the background with no viewer.
 func (s *Service) Start(ctx context.Context) {
 	if !s.cfg.CollectorReady() {
+		return
+	}
+	if !s.cfg.FeedWarm {
+		log.Printf("home feed warm loop off (set TOKLIB_FEED_WARM=1 to enable)")
 		return
 	}
 	s.wg.Add(1)

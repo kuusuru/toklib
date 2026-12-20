@@ -28,6 +28,7 @@ type Config struct {
 	CollectTimeout         time.Duration
 	FeedTTL                time.Duration
 	FeedBufferItems        int
+	FeedWarm               bool
 	MaxFeedItems           int
 	CollectorWorkers       int
 	MediaDirect            bool
@@ -131,6 +132,7 @@ func LoadConfig() (*Config, error) {
 		CollectTimeout:         envDur("TOKLIB_COLLECT_TIMEOUT", 75*time.Second),
 		FeedTTL:                envDur("TOKLIB_FEED_TTL", 3*time.Minute),
 		FeedBufferItems:        envNum("TOKLIB_FEED_BUFFER_ITEMS", 50),
+		FeedWarm:               env("TOKLIB_FEED_WARM", "") == "1",
 		MaxFeedItems:           envNum("TOKLIB_FEED_MAX_ITEMS", 30),
 		CollectorWorkers:       envNum("TOKLIB_COLLECTOR_WORKERS", 3),
 		MediaDirect:            env("TOKLIB_MEDIA_DIRECT", "1") != "0",

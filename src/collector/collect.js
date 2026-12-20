@@ -110,12 +110,22 @@ async function readSSRVideo(page, id) {
   } catch (e) { return null; }
 }
 
-function launchOptions() {
+// TOKLIB_GPU_OFF: unset or 'anon' = software-GL off for the anonymous browser only (canary-proven:
+// an idle TikTok page burns ~2.8 cores in the SwiftShader GPU process without it, ~0.15 with it, same
+// feed items); 'all' = also the signed-in session browser (opt-in, episodes not canary-tested);
+// '0' = never. --disable-gpu alone does not help: the GPU process falls back to SwiftShader.
+function gpuOff(session) {
+  const v = process.env.TOKLIB_GPU_OFF || 'anon';
+  if (v === '0') return false;
+  return session ? v === 'all' : true;
+}
+function launchOptions(session) {
   const opts = {
     headless: process.env.TOKLIB_HEADLESS !== '0',
     proxy: proxyOptions(process.env.TOKLIB_PROXY),
     args: ['--disable-blink-features=AutomationControlled', '--disable-dev-shm-usage'],
   };
+  if (gpuOff(!!session)) opts.args.push('--disable-gpu', '--disable-software-rasterizer');
   if (process.env.TOKLIB_CHROME) opts.executablePath = process.env.TOKLIB_CHROME;
   if (process.env.TOKLIB_NO_SANDBOX === '1') opts.args.push('--no-sandbox');
   return opts;
@@ -143,7 +153,7 @@ async function ensureSessionCtx() {
   fs.mkdirSync(SESSION_DIR, { recursive: true, mode: 0o700 });
   try { fs.chmodSync(SESSION_DIR, 0o700); } catch (e) { /* best effort */ }
   if (sessionCtx) return sessionCtx;
-  sessionCtx = await chromium.launchPersistentContext(SESSION_DIR, Object.assign(launchOptions(), contextOptions(process.env.TOKLIB_UA || UA_DEFAULT)));
+  sessionCtx = await chromium.launchPersistentContext(SESSION_DIR, Object.assign(launchOptions(true), contextOptions(process.env.TOKLIB_UA || UA_DEFAULT)));
   return sessionCtx;
 }
 
@@ -1137,17 +1147,56 @@ async function oneShot(mode, arg) {
   }
 }
 
+const WATCHDOG_MS = parseInt(process.env.TOKLIB_WATCHDOG_MS || '30000', 10) || 30000;
+const LOGIN_PAGE_MAX_IDLE_MS = parseInt(process.env.TOKLIB_LOGIN_PAGE_MAX_MS || '300000', 10) || 300000;
+
+// idleSweep closes what nothing is using. Called only while the worker is idle (no command in
+// flight), so every page or context it finds besides a fresh login page is a leak.
+async function idleSweep(getBrowser, getLastLoginCmdAt) {
+  const now = Date.now();
+  let closed = 0;
+  const keepLogin = loginPage && !loginPage.isClosed() &&
+    now - Math.max(loginPageAt, getLastLoginCmdAt()) < LOGIN_PAGE_MAX_IDLE_MS;
+  if (loginPage && !loginPage.isClosed() && !keepLogin) { await closeLoginPage(); closed++; }
+  if (sessionCtx) {
+    for (const pg of sessionCtx.pages()) {
+      if (pg === loginPage && keepLogin) continue;
+      let url = '';
+      try { url = pg.url(); } catch (e) { /* page gone */ }
+      if (url === 'about:blank') continue;
+      await pg.close().catch(() => {});
+      closed++;
+    }
+  }
+  const br = getBrowser();
+  if (br && br.isConnected()) {
+    for (const c of br.contexts()) { await c.close().catch(() => {}); closed++; }
+  }
+  if (closed) process.stderr.write('collector-watchdog: closed ' + closed + ' idle page/context(s)\n');
+}
+
 async function serve() {
   chromium = loadPlaywright().chromium;
   let browser = await chromium.launch(launchOptions());
   process.stderr.write('collector-ready\n');
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
   let chain = Promise.resolve();
+  // Idle watchdog: a TikTok page left open keeps the Chromium GPU process (SwiftShader) spinning
+  // forever. Only acts while no command is in flight, so it can never close a page mid-capture.
+  let busy = 0;
+  let lastLoginCmdAt = 0;
+  const wd = setInterval(() => {
+    if (busy > 0) return;
+    idleSweep(() => browser, () => lastLoginCmdAt).catch(() => {});
+  }, WATCHDOG_MS);
+  wd.unref();
   rl.on('line', (line) => {
     chain = chain.then(async () => {
       let req = {};
       try { req = JSON.parse(line); } catch (e) { return; }
       const id = req.id || 0;
+      busy++;
+      if (req.cmd) lastLoginCmdAt = Date.now();
       try {
         let out;
         if (req.cmd) {
@@ -1160,10 +1209,14 @@ async function serve() {
         process.stdout.write(JSON.stringify(out) + '\n');
       } catch (e) {
         process.stdout.write(JSON.stringify({ id, ok: false, error: String((e && e.message) || e).slice(0, 300) }) + '\n');
+      } finally {
+        busy--;
+        if (req.cmd) lastLoginCmdAt = Date.now();
       }
     });
   });
   rl.on('close', async () => {
+    clearInterval(wd);
     await chain.catch(() => {});
     try { if (sessionCtx) await sessionCtx.close(); } catch (e) { /* ignore */ }
     try { await browser.close(); } catch (e) { /* ignore */ }
