@@ -741,6 +741,20 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 		}
 	}
 
+	// Poster shelves only: a drama with no cover never renders a card until a
+	// background repair lands one; text-only lists are built elsewhere and
+	// untouched. Failing covers are hidden client-side on img error.
+	resp.Hero = s.posterGated(resp.Hero)
+	resp.Hot = s.posterGated(resp.Hot)
+	resp.New = s.posterGated(resp.New)
+	resp.Century = s.posterGated(resp.Century)
+	resp.Trending = s.posterGated(resp.Trending)
+	for i := range resp.Themes {
+		resp.Themes[i].Items = s.posterGated(resp.Themes[i].Items)
+	}
+	for i := range resp.Genres {
+		resp.Genres[i].Items = s.posterGated(resp.Genres[i].Items)
+	}
 	if summary.Total == 0 {
 		if summary.Refreshing {
 			resp.Notice = "Building the live drama catalog…"
@@ -749,6 +763,23 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 		}
 	}
 	return resp
+}
+
+// posterGated drops items with no cover from a poster shelf, kicking a
+// background media repair for each so the drama reappears on a later load
+// once a poster lands.
+func (s *Service) posterGated(items []HomeDrama) []HomeDrama {
+	out := make([]HomeDrama, 0, len(items))
+	for _, it := range items {
+		if it.Cover == "" {
+			if s.cfg != nil && s.cfg.LoginReady() {
+				s.RefreshMediaKeyAsync("d:" + it.ID)
+			}
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
 }
 
 func hasCatalogData(r HomeDataResp) bool {

@@ -556,3 +556,16 @@ func TestLearnSeriesRelease(t *testing.T) {
 		t.Fatalf("date label = %q", hd.DateLabel)
 	}
 }
+
+func TestPosterGatedDropsCoverlessItems(t *testing.T) {
+	svc := &Service{cfg: &Config{}} // LoginReady false: no background goroutine
+	in := []HomeDrama{
+		{ID: "7715233405928641556", Title: "has poster", Cover: "/s/d/7715233405928641556"},
+		{ID: "7718000000000000001", Title: "no poster", Cover: ""},
+		{ID: "7718000000000000002", Title: "has poster", Cover: "/s/d/7718000000000000002"},
+	}
+	got := svc.posterGated(in)
+	if len(got) != 2 || got[0].ID != "7715233405928641556" || got[1].ID != "7718000000000000002" {
+		t.Fatalf("posterGated = %+v, want only the two covered items", got)
+	}
+}
