@@ -43,11 +43,13 @@ function fakeVideo(name) {
   el.getAttribute = (n) => (n in el.attrs ? el.attrs[n] : null);
   el.removeAttribute = (n) => { delete el.attrs[n]; };
   el.addEventListener = (ev, fn) => { (el.listeners[ev] = el.listeners[ev] || []).push(fn); };
+  el.removeEventListener = (ev, fn) => { el.listeners[ev] = (el.listeners[ev] || []).filter((f) => f !== fn); };
   el.fire = (ev) => {
     const list = (el.listeners[ev] || []).slice();
     el.listeners[ev] = (el.listeners[ev] || []).filter((f) => list.indexOf(f) < 0);
     for (const f of list) f({ target: el });
   };
+  el.fireKeep = (ev) => { for (const f of (el.listeners[ev] || []).slice()) f({ target: el }); };
   el.play = () => {
     el.paused = false;
     el.played++;
@@ -256,6 +258,30 @@ test('a transient pause of the promoted element falls back to the unlocked old e
   assert.ok(env.standby.classes.has('standby') && env.active.classes.has('active'), 'classes swapped back');
   assert.strictEqual(env.engine.isPromoting(), false, 'watchdog settled by the fallback');
   assert.strictEqual(env.engine.maybeWarm(0.5, 30), false, 'same warm is not retried');
+});
+
+test('onNextPause is removed after firing and after the watchdog settles', async () => {
+  const env = makeEnv();
+  env.engine.onPlaying();
+  env.engine.maybeWarm(0.5, 30);
+  await tick();
+  env.standby.readyState = 3;
+  env.standby.fire('canplay');
+  env.engine.promote('/watch/22222', {});
+  env.standby.fire('playing');
+  assert.ok((env.standby.listeners.pause || []).length >= 1, 'one-shot pause handler attached');
+  env.standby.fireKeep('pause');
+  assert.strictEqual((env.standby.listeners.pause || []).length, 0, 'handler removed after firing');
+  const env2 = makeEnv();
+  env2.engine.onPlaying();
+  env2.engine.maybeWarm(0.5, 30);
+  await tick();
+  env2.standby.readyState = 3;
+  env2.standby.fire('canplay');
+  env2.engine.promote('/watch/22222', {});
+  env2.standby.fire('playing');
+  drainTimer(env2, 700);
+  assert.strictEqual((env2.standby.listeners.pause || []).length, 0, 'handler removed by the watchdog');
 });
 
 test('data-autoplay-default 0 starts off unless a stored choice wins', () => {

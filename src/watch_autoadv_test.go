@@ -48,8 +48,40 @@ func TestWatchAutoAdvanceWiringAndServedSource(t *testing.T) {
 	}
 
 	cssResp, cssBody := getBody(t, env.app.URL+"/static/app.css", nil)
-	if cssResp.StatusCode != 200 || !strings.Contains(string(cssBody), `.watchupnext.reduced`) {
+	css := string(cssBody)
+	if cssResp.StatusCode != 200 || !strings.Contains(css, `.watchupnext.reduced`) {
 		t.Fatalf("served app.css missing .watchupnext.reduced rule")
+	}
+	if !strings.Contains(css, `.watchloading { position: absolute; inset: 0; z-index: 10;`) {
+		t.Fatalf("watch loading overlay must sit under the controls (z-index 10)")
+	}
+	if !strings.Contains(css, `.watchctlrow { display: flex; flex-wrap: wrap;`) {
+		t.Fatalf("watch control row must wrap at 375 px")
+	}
+	for _, want := range []string{
+		`// WATCH_UNLOCK_BEGIN`, `function createWatchUnlock(opts)`,
+		`root.requestFullscreen({ navigationUI: 'hide' })`,
+		`isAutoplayOn: () => autoplayGate()`,
+		`toklib_profile=`, `SameSite=Lax`, `Max-Age=0`,
+		`createWatchUnlock({ getElements: () => [videoA, videoB] })`,
+	} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("served app.js missing %q", want)
+		}
+	}
+	// The episode sheet closes before navigating, and sign-out binds outside loadClerk.
+	sheetIdx := strings.Index(js, `if (sheet) sheet.addEventListener`)
+	if sheetIdx < 0 || !strings.Contains(js[sheetIdx:sheetIdx+300], "closeSheet();\n        go(") {
+		t.Fatalf("episode sheet must close on select")
+	}
+	if strings.Index(js, `const out = document.getElementById('signOutBtn')`) < strings.Index(js, `.catch(() => flash('Sign-in could not load`) {
+		t.Fatalf("sign-out buttons must bind outside loadClerk()")
+	}
+	if !strings.Contains(js, `navigated = false;`) {
+		t.Fatalf("failed sign-in sync must reset navigated")
+	}
+	if strings.Contains(js, `stage.requestFullscreen`) {
+		t.Fatalf("fullscreen must target #watchRoot, not the stage")
 	}
 
 	// Episode 3 has a free next (episode 4), so the auto-advance has a real target.

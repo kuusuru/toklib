@@ -1274,6 +1274,7 @@
     const getNextLabel = opts.getNextLabel || (() => 'Episode ' + (getEpisode() + 1));
     const onCancel = opts.onCancel || (() => {});
     const reducedMotion = opts.reducedMotion || (() => false);
+    const isAutoplayOn = opts.isAutoplayOn || (() => true);
     const store = opts.store !== undefined ? opts.store : (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
     const nav = opts.nav || ((href) => { location.href = href; });
     const now = opts.now || (() => Date.now());
@@ -1377,8 +1378,10 @@
       // back to the system emoji font and the button wrapped into an oversized circle.
       rp.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg><span>Replay</span>';
       rp.addEventListener('click', () => {
-        video.currentTime = 0;
-        const p = video.play();
+        const current = getVideo();
+        if (!current) return;
+        current.currentTime = 0;
+        const p = current.play();
         if (p && p.catch) p.catch(() => {});
       });
       tip.appendChild(msg);
@@ -1411,6 +1414,9 @@
       if (counting) return true;
       const natural = !getVideo().seeking && (playing || lastPauseAt > lastSeekedAt) && !autoAdvanced;
       const href = getNextHref();
+      // Autoplay off (user toggle or admin default 0 with no stored choice): the
+      // end card stays and no countdown starts.
+      if (!isAutoplayOn()) return false;
       if (natural && href && href.indexOf('/watch/') === 0) {
         autoAdvanced = true;
         try { store && store.setItem(KEY, String(getEpisode() + 1)); } catch (e) {}
@@ -1434,6 +1440,33 @@
     };
   }
   // WATCH_AUTOADV_END
+
+  // WATCH_UNLOCK_BEGIN
+  // iOS PWA autoplay prime: muted play then pause, once, on the first gesture.
+  // Never touch a standby with no src yet, and never prime twice (a double tap
+  // fires pointerdown and touchend for the same gesture).
+  function createWatchUnlock(opts) {
+    const getElements = opts.getElements || (() => []);
+    let unlocked = false;
+    function unlock() {
+      if (unlocked) return false;
+      unlocked = true;
+      for (const el of (getElements() || []).filter(Boolean)) {
+        if (!el.getAttribute || (!el.getAttribute('src') && !el.currentSrc)) continue;
+        const wasMuted = el.muted;
+        try {
+          el.muted = true;
+          const p = el.play();
+          const done = () => { try { el.pause(); } catch (e) {} el.muted = wasMuted; };
+          if (p && p.then) p.then(done).catch(() => { el.muted = wasMuted; });
+          else done();
+        } catch (e) { el.muted = wasMuted; }
+      }
+      return true;
+    }
+    return { unlock, isUnlocked: () => unlocked };
+  }
+  // WATCH_UNLOCK_END
 
   // WATCH_SWAP_BEGIN
   // In-place episode swap (Mikaeel 18 Dec, via Tariq): episode switching updates the
@@ -1837,6 +1870,7 @@
       const onNextPause = () => {
         if (settled || next.ended) return;
         settled = true;
+        next.removeEventListener('pause', onNextPause);
         clearFlipWatchdog();
         try { next.pause(); } catch (e) {}
         try { next.muted = true; } catch (e) {}
@@ -1860,6 +1894,7 @@
       flipWatchdog = schedule(() => {
         if (settled) return;
         settled = true;
+        next.removeEventListener('pause', onNextPause);
         flipWatchdog = 0;
         try { release(old); } catch (e) {}
         prep = null;
@@ -2209,6 +2244,7 @@
       }
     }
     function onPlay() {
+      hideLoading();
       setPlayIcon(true);
       if (endCard) endCard.hidden = true;
       hidePauseFlash();
@@ -2250,6 +2286,7 @@
       ['ratechange', onRateChange],
     ];
     let rebindAutoAdv = () => {};
+    let autoplayGate = () => true;
     function bindVideo(el) { if (el) for (const h of videoHandlers) el.addEventListener(h[0], h[1]); rebindAutoAdv(); }
     function unbindVideo(el) { if (el) for (const h of videoHandlers) el.removeEventListener(h[0], h[1]); }
     // Auto-advance to the next episode on natural playback end (Mikaeel 18 Dec, via
@@ -2259,6 +2296,7 @@
       root,
       video,
       getVideo: () => video,
+      isAutoplayOn: () => autoplayGate(),
       episode,
       delayMs: 0,
       ...(upNextAttr !== null && upNextAttr !== '' ? { countdownMs: Number(upNextAttr) } : {}),
@@ -2532,13 +2570,10 @@
     function setUiHidden(h) { root.classList.toggle('uihidden', h); }
     function revealUi() { if (root.classList.contains('uihidden')) setUiHidden(false); }
     function enterFullscreen() {
-      // Real fullscreen on the stage first (root as fallback), with navigationUI
-      // hidden; the uihidden class is only the fallback when neither API works.
-      const stageFs = stage && typeof stage.requestFullscreen === 'function';
-      const rootFs = typeof root.requestFullscreen === 'function';
-      if (stageFs || rootFs) {
+      // Fullscreen targets #watchRoot only: children change on swaps and flips.
+      if (typeof root.requestFullscreen === 'function') {
         try {
-          const p = stageFs ? stage.requestFullscreen({ navigationUI: 'hide' }) : root.requestFullscreen();
+          const p = root.requestFullscreen({ navigationUI: 'hide' });
           if (p && p.catch) p.catch(() => setUiHidden(true));
         } catch (e) { setUiHidden(true); }
         return;
@@ -2586,6 +2621,14 @@
       }
     });
     if (endCard) endCard.addEventListener('click', (ev) => {
+      // Delegated: the end card innerHTML is re-mirrored on every swap, so the
+      // Replay / skip nodes are new each time but this handler survives.
+      const skip = ev.target.closest('#nextDramaSkip');
+      if (skip) {
+        const box = endCard.querySelector('#nextDrama');
+        if (box) box.hidden = true;
+        return;
+      }
       const rp = ev.target.closest('#endReplay');
       if (!rp) return;
       video.currentTime = 0;
@@ -2595,17 +2638,13 @@
       const p = video.play();
       if (p && p.catch) p.catch(() => {});
     });
-    const nextDramaSkip = document.getElementById('nextDramaSkip');
-    if (nextDramaSkip) nextDramaSkip.addEventListener('click', () => {
-      const box = document.getElementById('nextDrama');
-      if (box) box.hidden = true;
-    });
     if (closeSheetBtn) closeSheetBtn.addEventListener('click', closeSheet);
     if (backdrop) backdrop.addEventListener('click', closeSheet);
     if (sheet) sheet.addEventListener('click', (ev) => {
       const t = ev.target.closest('a.epbtn[href^="/watch/"]');
       if (t) {
         ev.preventDefault();
+        closeSheet();
         go(t.getAttribute('href'));
       }
     });
@@ -2681,25 +2720,12 @@
     }
     if (contBtn) contBtn.addEventListener('click', () => { watchContinuous.setEnabled(!watchContinuous.isEnabled()); paintContinuous(); });
     paintContinuous();
-    // iOS PWA autoplay: prime BOTH elements once, on the first user gesture, with a
+    // iOS PWA autoplay: prime both elements once, on the first user gesture, with a
     // muted play then pause, so a later unmuted play is not blocked.
-    let gestureUnlocked = false;
-    function unlockBoth() {
-      if (gestureUnlocked) return;
-      gestureUnlocked = true;
-      for (const el of [videoA, videoB].filter(Boolean)) {
-        const wasMuted = el.muted;
-        try {
-          el.muted = true;
-          const p = el.play();
-          const done = () => { try { el.pause(); } catch (e) {} el.muted = wasMuted; };
-          if (p && p.then) p.then(done).catch(() => { el.muted = wasMuted; });
-          else done();
-        } catch (e) { el.muted = wasMuted; }
-      }
-    }
-    const unlockOnce = () => unlockBoth();
+    const watchUnlock = createWatchUnlock({ getElements: () => [videoA, videoB] });
+    const unlockOnce = () => watchUnlock.unlock();
     ['pointerdown', 'touchend', 'keydown'].forEach((ev) => document.addEventListener(ev, unlockOnce, { once: true }));
+    autoplayGate = () => watchContinuous.isEnabled();
     window.__toklibWatchPerf = () => {
       const nav = performance.getEntriesByType('navigation')[0];
       return Object.assign(watchPreload.state(), {
@@ -2713,8 +2739,10 @@
       unlocked = true;
       video.muted = muted;
       const p = video.play();
-      if (p && p.catch) p.catch(() => {});
-    } catch {}
+      // iOS autoplay rejection: the frame (if any) is already in, so drop the
+      // spinner instead of leaving it up until the first tap.
+      if (p && p.catch) p.catch(() => hideLoading());
+    } catch { hideLoading(); }
     updateTime();
   }
 
@@ -2733,6 +2761,18 @@
   const clerkPk = (clerkRoot && clerkRoot.dataset.clerkPk) || document.body.dataset.clerkPk || '';
   const clerkScript = (clerkRoot && clerkRoot.dataset.clerkScript) || document.body.dataset.clerkScript || '';
   const clerkUiScript = (clerkRoot && clerkRoot.dataset.clerkUi) || document.body.dataset.clerkUi || '';
+  // Profile cookie contract (server reads it in viewerForUser): numeric id,
+  // Path=/, SameSite=Lax, 1 year, Secure only on https.
+  const profileCookieSuffix = '; Path=/; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+  function setProfileCookie(id) {
+    if (!id) { clearProfileCookie(); return; }
+    try { document.cookie = 'toklib_profile=' + encodeURIComponent(id) + '; Max-Age=' + (365 * 24 * 60 * 60) + profileCookieSuffix; } catch (e) {}
+  }
+  function clearProfileCookie() {
+    try { document.cookie = 'toklib_profile=; Max-Age=0' + profileCookieSuffix; } catch (e) {}
+  }
+  let clerkInstance = null;
+  let navigated = false;
   if (clerkPk && clerkScript) {
     const loadScript = (src, attrs) => new Promise((resolve, reject) => {
       const sc = document.createElement('script');
@@ -2775,10 +2815,13 @@
     const leaveAfterSync = (clerk, redirect) => {
       syncServerSession(clerk).then((ok) => {
         if (ok) { location.href = redirect; return; }
+        // A failed/slow sync must not lock the page: allow the next user event to retry.
+        navigated = false;
         flash('Sign-in could not be saved. Try again.');
       });
     };
     loadClerk().then((clerk) => {
+      clerkInstance = clerk;
       // Admin sign-in lands on /admin; the viewer's own sign-in lands on /profiles.
       const redirect = (clerkRoot && clerkRoot.dataset.clerkRedirect) || '/profiles';
       if (clerkRoot) {
@@ -2791,7 +2834,6 @@
           clerkRoot.parentNode.insertBefore(note, clerkRoot);
         }
         if (clerk.user) { leaveAfterSync(clerk, redirect); return; }
-        let navigated = false;
         clerk.addListener(({ user }) => {
           if (user && !navigated) { navigated = true; leaveAfterSync(clerk, redirect); }
         });
@@ -2799,22 +2841,36 @@
         if (clerkRoot.dataset.clerkMode === 'signup') clerk.mountSignUp(clerkRoot, mountOpts);
         else clerk.mountSignIn(clerkRoot, mountOpts);
       }
-      // Sign out revokes the server session first, then ends the Clerk session.
-      const serverSignOut = () => fetch('/api/auth/signout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
-      const out = document.getElementById('signOutBtn');
-      if (out) out.addEventListener('click', () => serverSignOut().then(() => clerk.signOut()).then(() => { location.href = '/signin'; }));
-      const adminOut = document.getElementById('adminSignOut');
-      if (adminOut) adminOut.addEventListener('click', () => serverSignOut().then(() => clerk.signOut()).then(() => { location.href = '/admin/login'; }));
     }).catch(() => flash('Sign-in could not load. Try again in a moment.'));
   }
+  // Sign out revokes the server session first, then ends the Clerk session. Bound
+  // outside loadClerk() so they work even when Clerk fails to load.
+  const serverSignOut = () => fetch('/api/auth/signout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+  const out = document.getElementById('signOutBtn');
+  if (out) out.addEventListener('click', () => {
+    clearProfileCookie();
+    serverSignOut().then(() => (clerkInstance ? clerkInstance.signOut() : Promise.resolve())).then(() => { location.href = '/signin'; });
+  });
+  const adminOut = document.getElementById('adminSignOut');
+  if (adminOut) adminOut.addEventListener('click', () => {
+    clearProfileCookie();
+    serverSignOut().then(() => (clerkInstance ? clerkInstance.signOut() : Promise.resolve())).then(() => { location.href = '/admin/login'; });
+  });
 
   // Profile picker: the choice lives in localStorage and rides along as X-Profile-Id.
   const profileGrid = document.getElementById('profileGrid');
   if (profileGrid) {
+    const picked = localStorage.getItem('toklibProfile');
+    if (picked && !profileGrid.querySelector('[data-profile-id="' + picked + '"]')) {
+      // The picked profile no longer exists: drop both stores.
+      localStorage.removeItem('toklibProfile');
+      clearProfileCookie();
+    } else if (picked) setProfileCookie(picked);
     profileGrid.addEventListener('click', (ev) => {
       const card = ev.target.closest('[data-profile-id]');
       if (!card) return;
       localStorage.setItem('toklibProfile', card.dataset.profileId);
+      setProfileCookie(card.dataset.profileId);
       location.href = '/';
     });
     const newForm = document.getElementById('newProfileForm');
