@@ -45,7 +45,7 @@ func (s *Store) ReviewUpsert(profileID int64, dramaID string, rating int, body s
 	if rating < 1 || rating > 5 {
 		return Review{}, errors.New("rating must be between 1 and 5")
 	}
-	body = CleanText(body, maxReviewBodyLen)
+	body = scrubTranslationText(body, maxReviewBodyLen)
 	now := time.Now().Unix()
 	_, err := s.db.Exec(`INSERT INTO reviews(profile_id,drama_id,rating,body,status,moderated_by,created_at,updated_at)
 		VALUES(?,?,?,?,?, '', ?, ?)

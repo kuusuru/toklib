@@ -29,6 +29,13 @@ func parsePageParam(r *http.Request, name string, def, max int) int {
 	return n
 }
 
+// setReviewNoStore marks an owner-only review response private for both the
+// browser and the Cloudflare CDN. writeJSON already sets Cache-Control.
+func setReviewNoStore(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
+}
+
 // reviewPublicJSON is the public list DTO: no profile id, moderation status or
 // moderator identity ever leaves the server on the public route.
 func reviewPublicJSON(r Review) map[string]any {
@@ -60,7 +67,7 @@ func (s *Server) handleReviewsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit := parsePageParam(r, "limit", 20, 50)
-	offset := parsePageParam(r, "offset", 0, 0)
+	offset := parsePageParam(r, "offset", 0, 1000)
 	summary, err := s.st.ReviewSummary(id)
 	if err != nil {
 		log.Printf("review summary %s: %v", id, err)
@@ -85,6 +92,7 @@ func (s *Server) handleReviewsList(w http.ResponseWriter, r *http.Request) {
 
 // handleMyReview returns the signed-in profile's own review for a drama.
 func (s *Server) handleMyReview(w http.ResponseWriter, r *http.Request) {
+	setReviewNoStore(w)
 	profile, ok := s.viewer(r).DataProfile()
 	if !ok {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to see your review"})
@@ -110,6 +118,7 @@ func (s *Server) handleMyReview(w http.ResponseWriter, r *http.Request) {
 // handleReviewSave creates or edits the signed-in profile's review. Editing
 // always resets it to pending, so a stale approval never shows new text.
 func (s *Server) handleReviewSave(w http.ResponseWriter, r *http.Request) {
+	setReviewNoStore(w)
 	profile, ok := s.viewer(r).DataProfile()
 	if !ok {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to rate this drama"})
@@ -146,6 +155,7 @@ func (s *Server) handleReviewSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleReviewDelete(w http.ResponseWriter, r *http.Request) {
+	setReviewNoStore(w)
 	profile, ok := s.viewer(r).DataProfile()
 	if !ok {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to edit your review"})
@@ -191,8 +201,9 @@ func (s *Server) handleAdminReviewsPage(w http.ResponseWriter, r *http.Request) 
 	case "rejected":
 		v.Notice = "Review rejected."
 	}
-	if e := r.URL.Query().Get("error"); e != "" {
-		v.Error = e
+	switch r.URL.Query().Get("error") {
+	case "update":
+		v.Error = "Could not update that review."
 	}
 	s.render(w, "admin_reviews", v, http.StatusOK)
 }
@@ -201,10 +212,14 @@ func (s *Server) handleAdminReviewModerate(w http.ResponseWriter, r *http.Reques
 	id, _ := strconv.ParseInt(strings.TrimSpace(r.FormValue("id")), 10, 64)
 	status := r.FormValue("status")
 	actor := s.adminActor(r)
+	filter := r.FormValue("filter")
+	if filter != reviewStatusPending && filter != reviewStatusApproved && filter != reviewStatusRejected {
+		filter = reviewStatusPending
+	}
 	ok, err := s.st.ReviewSetStatus(id, status, actor)
 	if err != nil || !ok {
-		http.Redirect(w, r, "/admin/reviews?status="+r.FormValue("filter")+"&error=Could+not+update+that+review.", http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/reviews?status="+filter+"&error=update", http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/admin/reviews?status="+r.FormValue("filter")+"&done="+status, http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/reviews?status="+filter+"&done="+status, http.StatusSeeOther)
 }

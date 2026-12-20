@@ -98,7 +98,7 @@ func NewServer(_ *Config, svc *Service, st *Store) (*Server, error) {
 
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && crossSite(r) {
+		if (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) && crossSite(r) {
 			http.Error(w, "cross-site request refused", http.StatusForbidden)
 			return
 		}
