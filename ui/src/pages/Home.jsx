@@ -142,6 +142,16 @@ export function Home() {
               </section>
             ) : null}
             <ContinueRow items={cont} />
+            {categories.length ? (
+              <section aria-label="Discover by category">
+                <SectionHead title="Discover by category" subtitle="Browse drama themes" href="/discover?tab=categories" icon="▦" id="categories-heading" />
+                <div className="flex flex-wrap gap-2">
+                  {categories.slice(0, 18).map((c) => (
+                    <a key={c.id} href={'/discover?tab=categories&cat=' + c.id} className="rounded-full border border-white/10 bg-white/[.06] px-3 py-1.5 text-xs font-semibold no-underline hover:bg-white/10">{c.name}</a>
+                  ))}
+                </div>
+              </section>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" aria-pressed={highOnly} onClick={() => setHighOnly((v) => !v)} className={highOnly ? 'rounded-full bg-emerald-300 px-3 py-1.5 text-xs font-extrabold text-emerald-950' : 'rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold'}>High quality</button>
               {highOnly ? <span className="text-[.68rem] text-muted-foreground">Showing only high-quality dramas</span> : null}
@@ -152,16 +162,6 @@ export function Home() {
                 <ScrollRow label="What's Hot">
                   {keep(hot).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
                 </ScrollRow>
-              </section>
-            ) : null}
-            {categories.length ? (
-              <section aria-label="Categories">
-                <SectionHead title="Categories" subtitle="Drama themes" href="/discover?tab=categories" icon="▦" id="categories-heading" />
-                <div className="flex flex-wrap gap-2">
-                  {categories.slice(0, 18).map((c) => (
-                    <a key={c.id} href={'/discover?tab=categories&cat=' + c.id} className="rounded-full border border-white/10 bg-white/[.06] px-3 py-1.5 text-xs font-semibold no-underline hover:bg-white/10">{c.name}</a>
-                  ))}
-                </div>
               </section>
             ) : null}
             {keep(trending).length ? (
