@@ -414,6 +414,28 @@
 </body>
 </html>{{end}}
 
+{{define "onboarding"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="loginpage">
+  <header class="topbar">
+    <a class="brand" href="/">TokLib</a>
+    <span class="spacer"></span>
+    <button id="signOutBtn" class="modeswitch" type="button">Sign out</button>
+  </header>
+  <main class="loginwrap">
+    <h1>What do you like to watch?</h1>
+    <p class="sub">Pick genres and we will build your For You shelf. You can skip this and change it later.</p>
+    <div id="onboardingGenres" class="profilegrid"></div>
+    <div class="pwform">
+      <button id="onboardingSave" class="modeswitch" type="button">Save and continue</button>
+      <a id="onboardingSkip" class="modeswitch" href="/">Skip for now</a>
+    </div>
+  </main>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
 {{define "discover"}}<!doctype html>
 <html lang="en">
 <head>{{template "head" .}}</head>

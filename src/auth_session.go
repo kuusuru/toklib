@@ -126,6 +126,10 @@ func (s *Server) handleAuthSession(w http.ResponseWriter, r *http.Request) {
 	redirect := "/profiles"
 	if v.Role == "admin" {
 		redirect = "/admin"
+	} else if v.ProfileID > 0 {
+		if picks, err := s.st.ProfileGenres(v.ProfileID); err == nil && len(picks) == 0 {
+			redirect = "/onboarding"
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "signed_in": true, "redirect": redirect})
 }

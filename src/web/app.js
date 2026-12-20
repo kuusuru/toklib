@@ -2934,6 +2934,35 @@
     };
   }
 
+  // Onboarding: genre picks from the existing genre list only.
+  const onboardingEl = document.getElementById('onboardingGenres');
+  if (onboardingEl) {
+    fetch('/api/onboarding/genres')
+      .then((res) => res.json())
+      .then((d) => {
+        const picks = new Set((d.picks || []).map(Number));
+        for (const g of d.genres || []) {
+          const label = document.createElement('label');
+          label.className = 'profilecard';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.value = String(g.id);
+          cb.checked = picks.has(Number(g.id));
+          label.appendChild(cb);
+          label.appendChild(document.createTextNode(' ' + g.name));
+          onboardingEl.appendChild(label);
+        }
+      })
+      .catch(() => {});
+    const save = document.getElementById('onboardingSave');
+    if (save) save.addEventListener('click', () => {
+      const ids = Array.from(onboardingEl.querySelectorAll('input[type=checkbox]:checked')).map((cb) => Number(cb.value));
+      fetch('/api/onboarding/genres', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ genre_ids: ids }) })
+        .then(() => { location.href = '/'; })
+        .catch(() => { location.href = '/'; });
+    });
+  }
+
   const watchRootEl = document.getElementById('watchRoot');
   if (watchRootEl) initWatch(watchRootEl);
 })();

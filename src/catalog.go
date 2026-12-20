@@ -115,6 +115,7 @@ type HomeDataResp struct {
 	Categories  []DramaCategory    `json:"categories"`
 	Themes      []HomeThemeSection `json:"themes"`
 	Genres      []HomeThemeSection `json:"genres"`
+	ForYou      []HomeDrama        `json:"for_you,omitempty"`
 	Trending    []HomeDrama        `json:"trending"`
 	TrendingSrc string             `json:"trending_source"`
 	Catalog     CatalogSummary     `json:"catalog"`

@@ -66,6 +66,11 @@ CREATE TABLE IF NOT EXISTS reviews (
 );
 CREATE INDEX IF NOT EXISTS idx_reviews_drama_status ON reviews(drama_id, status);
 CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status);
+CREATE TABLE IF NOT EXISTS profile_genres (
+  profile_id INTEGER NOT NULL,
+  genre_id INTEGER NOT NULL,
+  PRIMARY KEY (profile_id, genre_id)
+);
 CREATE TABLE IF NOT EXISTS genres (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   slug TEXT NOT NULL UNIQUE,

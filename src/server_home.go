@@ -30,6 +30,11 @@ func (s *Server) handleDramaHome(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHomeJSON(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	resp := s.svc.HomeData(r.Context())
+	// For You is additive and per-profile: only a signed-in profile with
+	// onboarding picks gets a shelf; anonymous and un-onboarded users get none.
+	if pv := s.viewer(r); pv.SignedIn() && pv.ProfileID > 0 {
+		resp.ForYou = s.svc.ForYouForProfile(pv.ProfileID)
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, resp)
 	if time.Since(started) > 2*time.Second {

@@ -12,7 +12,7 @@ import (
 // drama carries. Admin renames and merges keep the slug stable while the display name and
 // grouping change. MergedInto is internal bookkeeping and never leaves the server.
 type Genre struct {
-	ID         int64  `json:"-"`
+	ID         int64  `json:"id,omitempty"`
 	Slug       string `json:"slug"`
 	Name       string `json:"name"`
 	MergedInto int64  `json:"-"`

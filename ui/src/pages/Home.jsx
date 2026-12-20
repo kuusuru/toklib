@@ -99,6 +99,7 @@ export function Home() {
   // Genre rails are the canonical browse tags; raw theme rails are only a fallback for an
   // older catalog that has themes but no derived genres yet.
   const rails = genres.length ? genres : themes;
+  const forYou = (data && data.for_you) || [];
   const trending = (data && data.trending) || [];
   const trendingSrc = (data && data.trending_source) || '';
   const catalog = data && data.catalog;
@@ -132,6 +133,14 @@ export function Home() {
           <>
             {data.notice ? <p role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/[.06] px-3 py-2 text-xs text-amber-100/90">{data.notice}</p> : null}
             {hero.length ? <HeroCarousel items={hero} /> : null}
+            {keep(forYou).length ? (
+              <section aria-labelledby="foryou-heading">
+                <SectionHead title="For You" subtitle="From the genres you picked" href="/discover" icon="♥" id="foryou-heading" />
+                <ScrollRow label="For You">
+                  {keep(forYou).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
+                </ScrollRow>
+              </section>
+            ) : null}
             <ContinueRow items={cont} />
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" aria-pressed={highOnly} onClick={() => setHighOnly((v) => !v)} className={highOnly ? 'rounded-full bg-emerald-300 px-3 py-1.5 text-xs font-extrabold text-emerald-950' : 'rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold'}>High quality</button>
