@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -462,6 +463,35 @@ rl.on('line', (line) => {
 // Oversize posters (8.6-9.7MB, over the 8MiB generic cap) must compress to a
 // permanent master instead of 404ing: first hit stores it, ?w=320 serves from
 // it within budget, and once the upstream is dead the poster still serves.
+func TestCompressPosterMasterPNG(t *testing.T) {
+	// Upstream covers are PNG 2048x2730: compressPosterMaster must decode
+	// PNG, not just JPEG, and emit a JPEG master <=1080 wide / <=250KB.
+	img := image.NewRGBA(image.Rect(0, 0, 2000, 2600))
+	seed := uint32(0x51ab3d9)
+	next := func() uint32 { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed }
+	for y := range 2600 {
+		for x := range 2000 {
+			// Photo-like: gradient base with bounded noise, not white noise.
+			img.SetRGBA(x, y, color.RGBA{R: uint8(80 + x%80 + int(next()%40)), G: uint8(90 + y%70 + int(next()%40)), B: uint8(100 + int(next()%40)), A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	out := compressPosterMaster(buf.Bytes())
+	if len(out) > 250<<10 {
+		t.Fatalf("PNG master = %d bytes, want <=250KB", len(out))
+	}
+	decoded, err := jpeg.Decode(bytes.NewReader(out))
+	if err != nil {
+		t.Fatalf("PNG master does not decode as JPEG: %v", err)
+	}
+	if decoded.Bounds().Dx() > 1080 {
+		t.Fatalf("PNG master width = %d, want <=1080", decoded.Bounds().Dx())
+	}
+}
+
 func TestGate2DiskImagePosterMasterStore(t *testing.T) {
 	// Synthetic noisy 4000x3000 JPEG, >8MiB at q95 (noise compresses poorly,
 	// like a real photo poster).

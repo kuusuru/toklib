@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"image"
 	"image/jpeg"
+	"image/png"
 	"io"
 	"log"
 	"net/http"
@@ -397,11 +398,17 @@ const posterFetchCap int64 = 16 << 20
 // or the floor of 45. Already-small posters are returned unchanged.
 func compressPosterMaster(b []byte) []byte {
 	src, err := jpeg.Decode(bytes.NewReader(b))
+	isJPEG := err == nil
+	if !isJPEG {
+		// Upstream covers are often PNG (2048x2730): decode those too, so
+		// they compress to a JPEG master instead of passing through whole.
+		src, err = png.Decode(bytes.NewReader(b))
+	}
 	if err != nil {
 		return b
 	}
 	sb := src.Bounds()
-	if sb.Dx() <= 1080 && int64(len(b)) <= 250<<10 {
+	if isJPEG && sb.Dx() <= 1080 && int64(len(b)) <= 250<<10 {
 		return b
 	}
 	var dst image.Image = src
