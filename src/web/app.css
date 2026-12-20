@@ -348,6 +348,7 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .watchupnext-count { margin: 0; font-size: .78rem; color: rgba(255,255,255,.8); font-variant-numeric: tabular-nums; }
 .watchupnext-cancel { min-height: 2.75rem; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; }
 .watchupnext:not([hidden]) { animation: tipin .2s ease; }
+.watchupnext.reduced { animation: none; transition: none; }
 .epbtn .epdone { position: absolute; top: .2rem; right: .25rem; font-size: .62rem; font-weight: 800; color: var(--gold); }
 .watchgrid .epbtn .epdone { color: #041415; }
 .watchgrid .epbtn.current .epdone { color: #041415; }

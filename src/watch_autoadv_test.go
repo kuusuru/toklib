@@ -37,6 +37,7 @@ func TestWatchAutoAdvanceWiringAndServedSource(t *testing.T) {
 		`const KEY = 'toklib:autoadv';`,
 		`watchupnext`, `watchupnext-cancel`, `cancelCountdown`,
 		`prefers-reduced-motion`, `getNextLabel: () => {`,
+		`getVideo: () => video`, `data-up-next-ms`, `data-autoplay-default`, `querySelectorAll('#episodeList a')`, `rebindAutoAdv`,
 		`watchAutoAdv.pendingTip();`,
 		`if (watchAutoAdv.handleEnded()) return;`,
 		`getNextHref: () => {`,
@@ -44,6 +45,11 @@ func TestWatchAutoAdvanceWiringAndServedSource(t *testing.T) {
 		if !strings.Contains(js, want) {
 			t.Fatalf("served app.js missing %q", want)
 		}
+	}
+
+	cssResp, cssBody := getBody(t, env.app.URL+"/static/app.css", nil)
+	if cssResp.StatusCode != 200 || !strings.Contains(string(cssBody), `.watchupnext.reduced`) {
+		t.Fatalf("served app.css missing .watchupnext.reduced rule")
 	}
 
 	// Episode 3 has a free next (episode 4), so the auto-advance has a real target.

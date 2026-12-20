@@ -1265,6 +1265,9 @@
     const KEY = 'toklib:autoadv';
     const root = opts.root;
     const video = opts.video;
+    // Follow the active element: a continuous swap promotes the standby, so the
+    // listeners must move with it (P3.6 Low b). getVideo is re-queried on rebind.
+    const getVideo = opts.getVideo || (() => video);
     const episode = opts.episode || 0;
     const getEpisode = opts.getEpisode || (() => episode);
     const getNextHref = opts.getNextHref || (() => '');
@@ -1333,9 +1336,27 @@
       };
       upNextTimer = schedule(tick, 1000);
     }
-    video.addEventListener('play', () => { playing = true; if (counting) cancelCountdown(); });
-    video.addEventListener('pause', () => { playing = false; lastPauseAt = now(); });
-    video.addEventListener('seeked', () => { lastSeekedAt = now(); if (counting) cancelCountdown(); });
+    const onPlay = () => { playing = true; if (counting) cancelCountdown(); };
+    const onPause = () => { playing = false; lastPauseAt = now(); };
+    const onSeeked = () => { lastSeekedAt = now(); if (counting) cancelCountdown(); };
+    let boundVideo = null;
+    function bindActive() {
+      const current = getVideo();
+      if (current === boundVideo) return;
+      if (boundVideo && boundVideo.removeEventListener) {
+        boundVideo.removeEventListener('play', onPlay);
+        boundVideo.removeEventListener('pause', onPause);
+        boundVideo.removeEventListener('seeked', onSeeked);
+      }
+      boundVideo = null;
+      if (current && current.addEventListener) {
+        current.addEventListener('play', onPlay);
+        current.addEventListener('pause', onPause);
+        current.addEventListener('seeked', onSeeked);
+        boundVideo = current;
+      }
+    }
+    bindActive();
     function showTip(n) {
       if (!tip) {
         tip = doc.createElement('div');
@@ -1383,6 +1404,7 @@
       return false;
     }
     function handleEnded() {
+      bindActive();
       // Natural end means: not mid-seek, and either still playing at end or the
       // pause that fired with the end was not preceded by a later seek (a user
       // who paused and then dragged to the end seeks after the pause).
@@ -1403,6 +1425,7 @@
       pendingTip,
       showTip,
       cancelCountdown,
+      rebind: bindActive,
       isCounting: () => counting,
       remaining: () => remaining,
       reset: () => { stopCountdownTimers(); counting = false; remaining = 0; pendingHref = ''; hideUpNext(); autoAdvanced = false; },
@@ -1629,7 +1652,12 @@
     const record = {};
 
     function readEnabled() {
-      try { const v = storage && storage.getItem(SETTINGS_KEY); return v === null || v === undefined ? true : v === '1'; } catch (e) { return true; }
+      try {
+        const v = storage && storage.getItem(SETTINGS_KEY);
+        if (v !== null && v !== undefined) return v === '1';
+        // No stored choice: honour the server-rendered autoplay default.
+        return !(root && typeof root.getAttribute === 'function') || root.getAttribute('data-autoplay-default') !== '0';
+      } catch (e) { return true; }
     }
     function setEnabled(on) {
       enabled = !!on;
@@ -2221,15 +2249,19 @@
       ['error', onMediaError],
       ['ratechange', onRateChange],
     ];
-    function bindVideo(el) { if (el) for (const h of videoHandlers) el.addEventListener(h[0], h[1]); }
+    let rebindAutoAdv = () => {};
+    function bindVideo(el) { if (el) for (const h of videoHandlers) el.addEventListener(h[0], h[1]); rebindAutoAdv(); }
     function unbindVideo(el) { if (el) for (const h of videoHandlers) el.removeEventListener(h[0], h[1]); }
     // Auto-advance to the next episode on natural playback end (Mikaeel 18 Dec, via
     // Tariq); see createWatchAutoAdvance for the seek guard and one-advance rule.
+    const upNextAttr = root.getAttribute('data-up-next-ms');
     const watchAutoAdv = createWatchAutoAdvance({
       root,
       video,
+      getVideo: () => video,
       episode,
       delayMs: 0,
+      ...(upNextAttr !== null && upNextAttr !== '' ? { countdownMs: Number(upNextAttr) } : {}),
       getEpisode: () => episode,
       nav: (href) => { go(href, { autoplay: true, natural: true }); },
       getNextHref: () => {
@@ -2239,13 +2271,18 @@
       getNextLabel: () => {
         const n = root.querySelector('a[data-act="next"][href]');
         const href = n ? n.getAttribute('href') : '';
-        const grid = href && root.querySelector('#episodeList a[href="' + href + '"]');
-        const num = grid ? Number(grid.getAttribute('data-episode')) || 0 : 0;
+        let num = 0;
+        if (href && typeof root.querySelectorAll === 'function') {
+          for (const a of root.querySelectorAll('#episodeList a')) {
+            if (a.getAttribute('href') === href) { num = Number(a.getAttribute('data-episode')) || 0; break; }
+          }
+        }
         return 'Episode ' + (num > 0 ? num : episode + 1);
       },
       onCancel: () => { if (endCard) endCard.hidden = false; },
       reducedMotion: () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
     });
+    rebindAutoAdv = () => watchAutoAdv.rebind();
     watchAutoAdv.pendingTip();
     // A failed media request shows a persistent unavailable panel (with Retry and Next)
     // instead of a dead player; playing again hides it.
@@ -2629,7 +2666,7 @@
       saveStarted: saveProgressStarted,
       bindVideo: bindVideo,
       unbindVideo: unbindVideo,
-      onActive: (el) => { video = el; },
+      onActive: (el) => { video = el; rebindAutoAdv(); },
       onFallback: (href, opt) => watchSwap.swap(href, opt),
       onFlip: () => { if (video && video.readyState >= 3) hideLoading(); else showLoading(); },
       activeMuted: () => muted,

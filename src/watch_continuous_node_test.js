@@ -88,7 +88,7 @@ function makeEnv(opts) {
   };
   env._cur = active;
   env.engine = createWatchContinuous({
-    root: { getAttribute: () => null },
+    root: { getAttribute: (n) => (opts.rootAttr && n in opts.rootAttr ? opts.rootAttr[n] : null) },
     getActive: () => env.cur(),
     getStandby: () => (env.cur() === active ? standby : active),
     preparePage: (href) => {
@@ -256,6 +256,17 @@ test('a transient pause of the promoted element falls back to the unlocked old e
   assert.ok(env.standby.classes.has('standby') && env.active.classes.has('active'), 'classes swapped back');
   assert.strictEqual(env.engine.isPromoting(), false, 'watchdog settled by the fallback');
   assert.strictEqual(env.engine.maybeWarm(0.5, 30), false, 'same warm is not retried');
+});
+
+test('data-autoplay-default 0 starts off unless a stored choice wins', () => {
+  const off = makeEnv({ rootAttr: { 'data-autoplay-default': '0' } });
+  assert.strictEqual(off.engine.isEnabled(), false, 'server default 0 starts off');
+  const storage = fakeStorage();
+  storage.setItem('toklib:continuous', '1');
+  const stored = makeEnv({ rootAttr: { 'data-autoplay-default': '0' }, storage });
+  assert.strictEqual(stored.engine.isEnabled(), true, 'stored choice beats the server default');
+  const on = makeEnv({ rootAttr: { 'data-autoplay-default': '1' } });
+  assert.strictEqual(on.engine.isEnabled(), true, 'server default 1 starts on');
 });
 
 test('the setting defaults on and persists off', () => {
