@@ -43,7 +43,7 @@ func (s *Store) RecordPlay(dramaID, videoID string, at time.Time) error {
 
 // PlayCountsSince returns the number of recorded plays per drama since the given time.
 func (s *Store) PlayCountsSince(since time.Time) (map[string]int, error) {
-	rows, err := s.db.Query(`SELECT drama_id,COUNT(*) FROM play_events WHERE played_at>=? GROUP BY drama_id`, since.Unix())
+	rows, err := s.reader().Query(`SELECT drama_id,COUNT(*) FROM play_events WHERE played_at>=? GROUP BY drama_id`, since.Unix())
 	if err != nil {
 		return nil, err
 	}

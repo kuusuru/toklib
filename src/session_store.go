@@ -42,7 +42,7 @@ func (s *Store) CreateSession(userID, profileID int64, tokenHash string, expires
 // SessionByTokenHash returns the live session for a token hash: not revoked, not expired.
 func (s *Store) SessionByTokenHash(tokenHash string) (Session, bool, error) {
 	var ss Session
-	err := s.db.QueryRow(`SELECT id,user_id,profile_id,expires_at FROM sessions WHERE token_hash=? AND revoked_at=0 AND expires_at>?`,
+	err := s.reader().QueryRow(`SELECT id,user_id,profile_id,expires_at FROM sessions WHERE token_hash=? AND revoked_at=0 AND expires_at>?`,
 		tokenHash, time.Now().Unix()).Scan(&ss.ID, &ss.UserID, &ss.ProfileID, &ss.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ss, false, nil
@@ -63,7 +63,7 @@ func (s *Store) RevokeSession(tokenHash string) error {
 // never trusted from stale cookie state.
 func (s *Store) UserByID(id int64) (User, error) {
 	var u User
-	err := s.db.QueryRow(`SELECT id,clerk_id,role,created_at FROM users WHERE id=?`, id).Scan(&u.ID, &u.ClerkID, &u.Role, &u.CreatedAt)
+	err := s.reader().QueryRow(`SELECT id,clerk_id,role,created_at FROM users WHERE id=?`, id).Scan(&u.ID, &u.ClerkID, &u.Role, &u.CreatedAt)
 	return u, err
 }
 

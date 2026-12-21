@@ -139,7 +139,7 @@ func (s *Store) SyncDramaGenres(d Drama) error {
 // GenreList returns every browse genre (merged ones excluded) with its drama count,
 // biggest first.
 func (s *Store) GenreList() ([]Genre, error) {
-	rows, err := s.db.Query(`SELECT g.id,g.slug,g.name,COUNT(dg.drama_id) FROM genres g
+	rows, err := s.reader().Query(`SELECT g.id,g.slug,g.name,COUNT(dg.drama_id) FROM genres g
 		LEFT JOIN drama_genres dg ON dg.genre_id=g.id
 		WHERE g.merged_into=0 GROUP BY g.id ORDER BY COUNT(dg.drama_id) DESC, g.name ASC`)
 	if err != nil {
@@ -164,7 +164,7 @@ func (s *Store) GenreBySlug(slug string) (Genre, bool, error) {
 		return Genre{}, false, nil
 	}
 	var g Genre
-	err := s.db.QueryRow(`SELECT id,slug,name,merged_into FROM genres WHERE slug=?`, slug).Scan(&g.ID, &g.Slug, &g.Name, &g.MergedInto)
+	err := s.reader().QueryRow(`SELECT id,slug,name,merged_into FROM genres WHERE slug=?`, slug).Scan(&g.ID, &g.Slug, &g.Name, &g.MergedInto)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Genre{}, false, nil
 	}
@@ -172,7 +172,7 @@ func (s *Store) GenreBySlug(slug string) (Genre, bool, error) {
 		return Genre{}, false, err
 	}
 	for hops := 0; g.MergedInto > 0 && hops < 8; hops++ {
-		err := s.db.QueryRow(`SELECT id,slug,name,merged_into FROM genres WHERE id=?`, g.MergedInto).Scan(&g.ID, &g.Slug, &g.Name, &g.MergedInto)
+		err := s.reader().QueryRow(`SELECT id,slug,name,merged_into FROM genres WHERE id=?`, g.MergedInto).Scan(&g.ID, &g.Slug, &g.Name, &g.MergedInto)
 		if errors.Is(err, sql.ErrNoRows) {
 			return Genre{}, false, nil
 		}
@@ -199,7 +199,7 @@ func (s *Store) GenreCatalog(slug string, offset, limit int) ([]CatalogRow, int,
 		limit = 100
 	}
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM drama_genres WHERE genre_id=?`, g.ID).Scan(&total); err != nil {
+	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM drama_genres WHERE genre_id=?`, g.ID).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.catalogRowsQuery(`SELECT c.data,c.sources,c.rank,c.first_seen,c.release_at,c.last_seen,c.updated_at,c.title_en,c.description_en,c.source_lang,c.translated_hash,c.translated_at,c.translate_attempts,c.translate_next_at
@@ -316,7 +316,7 @@ func (s *Store) GenreUnassign(dramaID, slug string) error {
 // GenresForDrama lists the canonical genres filed under one drama, by name.
 func (s *Store) GenresForDrama(dramaID string) ([]Genre, error) {
 	out := []Genre{}
-	rows, err := s.db.Query(`SELECT g.id,g.slug,g.name FROM genres g
+	rows, err := s.reader().Query(`SELECT g.id,g.slug,g.name FROM genres g
 		JOIN drama_genres dg ON dg.genre_id=g.id
 		WHERE dg.drama_id=? AND g.merged_into=0 ORDER BY g.name ASC`, dramaID)
 	if err != nil {

@@ -246,7 +246,7 @@ func (s *Store) CatalogGet(id string) (CatalogRow, bool, error) {
 	if !ok {
 		return CatalogRow{}, false, nil
 	}
-	row, err := scanCatalogRow(s.db.QueryRow(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog WHERE id=?`, canonical))
+	row, err := scanCatalogRow(s.reader().QueryRow(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog WHERE id=?`, canonical))
 	if errors.Is(err, sql.ErrNoRows) {
 		return CatalogRow{}, false, nil
 	}
@@ -254,7 +254,7 @@ func (s *Store) CatalogGet(id string) (CatalogRow, bool, error) {
 }
 
 func (s *Store) catalogRowsQuery(query string, args ...any) ([]CatalogRow, error) {
-	rows, err := s.db.Query(query, args...)
+	rows, err := s.reader().Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -365,7 +365,7 @@ func (s *Store) CatalogSearch(q string, offset, limit int) ([]CatalogRow, int, e
 	// FTS5 over title, synopsis and theme names only: a creator handle, nickname or
 	// caption is not in the index and can never match here.
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM drama_fts WHERE drama_fts MATCH ?`, match).Scan(&total); err != nil {
+	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM drama_fts WHERE drama_fts MATCH ?`, match).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.catalogRowsQuery(`SELECT c.data,c.sources,c.rank,c.first_seen,c.release_at,c.last_seen,c.updated_at,c.title_en,c.description_en,c.source_lang,c.translated_hash,c.translated_at,c.translate_attempts,c.translate_next_at
@@ -385,7 +385,7 @@ type CatalogCounts struct {
 
 func (s *Store) CatalogCounts() (CatalogCounts, error) {
 	var c CatalogCounts
-	err := s.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(limited_free),0), COALESCE(SUM(label_hot),0), COALESCE(SUM(label_new),0),
+	err := s.reader().QueryRow(`SELECT COUNT(*), COALESCE(SUM(limited_free),0), COALESCE(SUM(label_hot),0), COALESCE(SUM(label_new),0),
 		COALESCE(SUM(CASE WHEN rank>0 THEN 1 ELSE 0 END),0), COALESCE(SUM(views),0) FROM drama_catalog`).Scan(&c.Total, &c.LimitedFree, &c.Hot, &c.New, &c.Ranked, &c.ViewsTotal)
 	return c, err
 }
@@ -396,7 +396,7 @@ func (s *Store) CatalogLastSeen(id string) (int64, bool, error) {
 		return 0, false, nil
 	}
 	var ts int64
-	err := s.db.QueryRow(`SELECT last_seen FROM drama_catalog WHERE id=?`, canonical).Scan(&ts)
+	err := s.reader().QueryRow(`SELECT last_seen FROM drama_catalog WHERE id=?`, canonical).Scan(&ts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
 	}
