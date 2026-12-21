@@ -128,4 +128,25 @@ func TestEdgeCachePageAndAPIBoundaries(t *testing.T) {
 	if uresp.Header.Get("Cache-Control") != "no-cache" || uresp.Header.Get("ETag") == "" {
 		t.Fatalf("unversioned hub css cache=%q etag=%q", uresp.Header.Get("Cache-Control"), uresp.Header.Get("ETag"))
 	}
+	// Every file the hub build produced is served, including split chunks. A chunk name
+	// carries its own content hash, so it is immutable even without ?v=.
+	for name, hash := range hubAssetVersions {
+		if !strings.HasSuffix(name, ".js") && !strings.HasSuffix(name, ".css") {
+			continue
+		}
+		resp, body := getBody(t, env.app.URL+"/static/hub/"+name+"?v="+hash, nil)
+		if resp.StatusCode != http.StatusOK || len(body) == 0 {
+			t.Fatalf("hub asset %s status=%d len=%d", name, resp.StatusCode, len(body))
+		}
+		want := "no-cache"
+		if name == "hub.js" || name == "hub.css" || strings.HasPrefix(name, "chunk-") {
+			want = "public, max-age=31536000, immutable"
+		}
+		if got := resp.Header.Get("Cache-Control"); got != want {
+			t.Fatalf("hub asset %s cache=%q want %q", name, got, want)
+		}
+	}
+	if resp, _ := getBody(t, env.app.URL+"/static/hub/not-built.js", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown hub asset status=%d, want 404", resp.StatusCode)
+	}
 }

@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Header } from '../components/Header.jsx';
 import { HeroCarousel } from '../components/HeroCarousel.jsx';
 import { DramaCard } from '../components/DramaCard.jsx';
 import { ScrollRow, SectionHead } from '../components/SectionRow.jsx';
-import { SearchDialog } from '../components/SearchDialog.jsx';
+// Loaded on demand: the dialog pulls in Radix Dialog, which first paint never needs.
+const SearchDialog = React.lazy(() => import('../components/SearchDialog.jsx').then((m) => ({ default: m.SearchDialog })));
 import { apiJSON, initialsOf } from '../lib.js';
 import { InstallPrompt } from '../components/InstallPrompt.jsx';
 
@@ -173,9 +174,12 @@ export function Home() {
   const [cont, setCont] = useState(null);
   const [error, setError] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchLoaded, setSearchLoaded] = useState(false);
   const [highOnly, setHighOnly] = useState(false);
   const [openRails, setOpenRails] = useState(() => new Set());
   const revealRail = (id) => setOpenRails((set) => (set.has(id) ? set : new Set(set).add(id)));
+
+  useEffect(() => { if (searchOpen) setSearchLoaded(true); }, [searchOpen]);
 
   useEffect(() => {
     let alive = true;
@@ -212,7 +216,7 @@ export function Home() {
           <p role="alert" className="text-rose-300">{error}</p>
           <a href="/" className="mt-4 inline-block rounded-full bg-primary px-5 py-2 text-sm font-bold no-underline text-primary-foreground">Retry</a>
         </main>
-        <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+        {searchLoaded ? <Suspense fallback={null}><SearchDialog open={searchOpen} onOpenChange={setSearchOpen} /></Suspense> : null}
       </div>
     );
   }
@@ -304,7 +308,7 @@ export function Home() {
           </>
         )}
       </main>
-      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      {searchLoaded ? <Suspense fallback={null}><SearchDialog open={searchOpen} onOpenChange={setSearchOpen} /></Suspense> : null}
     </div>
   );
 }

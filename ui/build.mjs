@@ -16,10 +16,11 @@ mkdirSync(outDir, { recursive: true });
 // 1. Tailwind CSS from src/styles.css
 execFileSync(join(here, 'node_modules', '.bin', 'tailwindcss'), ['-c', join(here, 'tailwind.config.js'), '-i', join(here, 'src', 'styles.css'), '-o', join(outDir, 'hub.css'), '--minify'], { cwd: here, stdio: 'inherit' });
 
-// 2. JS bundle (React + Radix Dialog + app)
+// 2. JS bundle (React + app), split so on-demand UI (the search dialog) is a separate
+// content-hashed chunk instead of first-paint bytes. The entry keeps the name hub.js.
 const jsOut = join(outDir, 'hub.js');
 await build({
-  entryPoints: [join(here, 'src', 'app.js')],
+  entryPoints: [{ in: join(here, 'src', 'app.js'), out: 'hub' }],
   bundle: true,
   minify: true,
   format: 'esm',
@@ -27,7 +28,10 @@ await build({
   jsx: 'automatic',
   loader: { '.js': 'jsx' },
   define: { 'process.env.NODE_ENV': '"production"' },
-  outfile: jsOut,
+  outdir: outDir,
+  entryNames: '[name]',
+  chunkNames: 'chunk-[hash]',
+  splitting: true,
   logLevel: 'warning',
 });
 
