@@ -44,7 +44,7 @@ type dramaColdPrefetch struct {
 	svc  *Service
 	cold ColdBlobStore
 
-	jobs    chan string
+	jobs    chan coldJob
 	workers int
 
 	ctx    context.Context
@@ -53,6 +53,7 @@ type dramaColdPrefetch struct {
 
 	mu         sync.Mutex
 	started    map[string]bool
+	tickets    map[string]*dramaTicket
 	startTimes []time.Time
 	closed     bool
 
@@ -76,17 +77,62 @@ func newDramaColdPrefetch(svc *Service, cold ColdBlobStore, workers, queue int) 
 	p := &dramaColdPrefetch{
 		svc:     svc,
 		cold:    cold,
-		jobs:    make(chan string, queue),
+		jobs:    make(chan coldJob, queue),
 		workers: workers,
 		ctx:     ctx,
 		cancel:  cancel,
 		started: map[string]bool{},
+		tickets: map[string]*dramaTicket{},
 	}
 	p.wg.Add(workers)
 	for i := 0; i < workers; i++ {
 		go p.worker()
 	}
 	return p
+}
+
+// coldJob is one episode upload plus the drama it belongs to, so the archive ledger can
+// record both without a second lookup.
+type coldJob struct {
+	episodeID string
+	dramaID   string
+}
+
+// dramaTicket closes when every job enqueued for one drama has been processed, so the
+// archive sweep can move to the next drama without racing the bounded queue.
+type dramaTicket struct {
+	remaining atomic.Int64
+	done      chan struct{}
+	once      sync.Once
+}
+
+func (t *dramaTicket) finish() {
+	if t.remaining.Add(-1) <= 0 {
+		t.once.Do(func() { close(t.done) })
+	}
+}
+
+// waitDrama blocks until the drama's enqueued episodes are processed or ctx ends.
+func (p *dramaColdPrefetch) waitDrama(ctx context.Context, dramaID string) {
+	p.mu.Lock()
+	t := p.tickets[dramaID]
+	p.mu.Unlock()
+	if t == nil {
+		return
+	}
+	select {
+	case <-t.done:
+	case <-ctx.Done():
+	}
+}
+
+// forget clears the once-per-process marks for a finished drama, so a later maintenance
+// pass can re-resolve it and pick up episodes that appeared since.
+func (p *dramaColdPrefetch) forget(dramaID string) {
+	p.mu.Lock()
+	delete(p.started, dramaID)
+	delete(p.tickets, dramaID)
+	p.mu.Unlock()
 }
 
 func (p *dramaColdPrefetch) Stats() ColdPrefetchStats {
@@ -125,42 +171,79 @@ func (p *dramaColdPrefetch) allowStart(now time.Time) bool {
 
 // start schedules one drama exactly once per process. Later episodes of the same drama
 // find it in started and do nothing; a burst of distinct dramas is capped per minute.
-func (p *dramaColdPrefetch) start(dramaID string) {
+// It reports whether the drama was actually scheduled.
+func (p *dramaColdPrefetch) start(dramaID string) bool {
+	return p.startDrama(dramaID, false)
+}
+
+// startServer is start without the per-minute cap: the archive sweep is server-initiated
+// and paced by the upload itself, unlike the viewer-triggered prefetch.
+func (p *dramaColdPrefetch) startServer(dramaID string) bool {
+	return p.startDrama(dramaID, true)
+}
+
+func (p *dramaColdPrefetch) startDrama(dramaID string, server bool) bool {
 	if p == nil || dramaID == "" {
-		return
+		return false
 	}
 	p.mu.Lock()
 	if p.started[dramaID] || p.closed {
 		p.mu.Unlock()
-		return
+		return false
 	}
-	if !p.allowStart(time.Now()) {
+	if !server && !p.allowStart(time.Now()) {
 		p.mu.Unlock()
 		log.Printf("cold prefetch drama %s: start rate limit reached, not warming now", dramaID)
-		return
+		return false
 	}
+	t := &dramaTicket{done: make(chan struct{})}
 	p.started[dramaID] = true
+	p.tickets[dramaID] = t
 	p.wg.Add(1)
 	p.mu.Unlock()
-	go p.resolveAndEnqueue(dramaID)
+	go p.resolveAndEnqueue(dramaID, t)
+	return true
 }
 
-// resolveAndEnqueue lists the drama's episodes (the same list the watch page uses) and
-// pushes each video id into the bounded queue.
-func (p *dramaColdPrefetch) resolveAndEnqueue(dramaID string) {
+func (p *dramaColdPrefetch) ticketFor(dramaID string) *dramaTicket {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.tickets[dramaID]
+}
+
+// resolveAndEnqueue lists the drama's episodes (the same list the watch page uses), keeps
+// only the ones the archive ledger still needs, and pushes each video id into the bounded
+// queue.
+func (p *dramaColdPrefetch) resolveAndEnqueue(dramaID string, t *dramaTicket) {
 	defer p.wg.Done()
 	ctx, cancel := context.WithTimeout(p.ctx, 2*time.Minute)
 	defer cancel()
 	ids := p.episodeIDs(ctx, dramaID)
+	if p.svc != nil && p.svc.st != nil {
+		todo, err := p.svc.st.ArchiveBeginDrama(dramaID, ids, time.Now())
+		if err != nil {
+			log.Printf("cold archive %s: ledger unavailable, uploading the full list: %v", dramaID, err)
+		} else {
+			ids = todo
+		}
+	}
+	t.remaining.Store(int64(len(ids)))
+	if len(ids) == 0 {
+		t.once.Do(func() { close(t.done) })
+		return
+	}
 	for _, id := range ids {
 		select {
 		case <-p.ctx.Done():
+			t.finish()
 			return
-		case p.jobs <- id:
+		case p.jobs <- coldJob{episodeID: id, dramaID: dramaID}:
 			p.enqueued.Add(1)
 		default:
 			p.dropped.Add(1)
 			log.Printf("cold prefetch drama %s: queue full, dropped episode %s", dramaID, id)
+			p.markArchive(id, dramaID, archiveFailed, 0, "queue full")
+			t.finish()
 		}
 	}
 }
@@ -191,9 +274,23 @@ func (p *dramaColdPrefetch) worker() {
 		select {
 		case <-p.ctx.Done():
 			return
-		case id := <-p.jobs:
-			p.process(id)
+		case job := <-p.jobs:
+			p.process(job)
+			if t := p.ticketFor(job.dramaID); t != nil {
+				t.finish()
+			}
 		}
+	}
+}
+
+// markArchive records one episode outcome in the permanent ledger. A ledger failure is
+// logged, never allowed to break the upload path.
+func (p *dramaColdPrefetch) markArchive(episodeID, dramaID, status string, size int64, errText string) {
+	if p.svc == nil || p.svc.st == nil {
+		return
+	}
+	if err := p.svc.st.ArchiveMark(episodeID, dramaID, status, size, errText, time.Now()); err != nil {
+		log.Printf("cold archive %s: ledger write failed: %v", episodeID, err)
 	}
 }
 
@@ -212,11 +309,13 @@ func redactURLs(err error) string {
 }
 
 // process uploads one episode unless the bucket already has it.
-func (p *dramaColdPrefetch) process(id string) {
+func (p *dramaColdPrefetch) process(job coldJob) {
+	id := job.episodeID
 	key := "v:" + id
 	_, exists, statErr := p.cold.Stat(key)
 	if statErr == nil && exists {
 		p.skipped.Add(1)
+		p.markArchive(id, job.dramaID, archiveSkipped, 0, "")
 		return
 	}
 	if statErr != nil {
@@ -234,6 +333,7 @@ func (p *dramaColdPrefetch) process(id string) {
 				retried = true
 				if ok {
 					p.skipped.Add(1)
+					p.markArchive(id, job.dramaID, archiveSkipped, 0, "")
 					return
 				}
 				break
@@ -241,22 +341,26 @@ func (p *dramaColdPrefetch) process(id string) {
 		}
 		log.Printf("cold prefetch %s: bucket HEAD failed (%s), uploading anyway (retried=%v)", key, redactURLs(statErr), retried)
 	}
-	if err := p.upload(id, key); err != nil {
+	size, err := p.upload(id, key)
+	if err != nil {
 		if errors.Is(err, errPaidEpisode) {
 			p.locked.Add(1)
+			p.markArchive(id, job.dramaID, archiveLocked, 0, "")
 			log.Printf("cold prefetch %s: paid episode, not uploaded", key)
 			return
 		}
 		p.failed.Add(1)
+		p.markArchive(id, job.dramaID, archiveFailed, 0, redactURLs(err))
 		log.Printf("cold prefetch upload %s failed: %s", key, redactURLs(err))
 		return
 	}
 	p.uploaded.Add(1)
+	p.markArchive(id, job.dramaID, archiveDone, size, "")
 }
 
 // upload streams one episode from upstream into a temp file, then PUTs it to the cold
 // tier. It never touches the local hot cache.
-func (p *dramaColdPrefetch) upload(id, key string) error {
+func (p *dramaColdPrefetch) upload(id, key string) (int64, error) {
 	ctx := p.ctx
 	// Resolve metadata first when it is not cached, so the paid check below sees the real
 	// row: a paid episode has no media and must never be fetched, even if it was enqueued
@@ -265,32 +369,32 @@ func (p *dramaColdPrefetch) upload(id, key string) error {
 	_, _, videoKnown, _ := p.svc.st.CacheGet("video:"+id, &v)
 	if !videoKnown {
 		if _, rerr := p.svc.ResolveVideo(ctx, id, false); rerr != nil {
-			return rerr
+			return 0, rerr
 		}
 		_, _, videoKnown, _ = p.svc.st.CacheGet("video:"+id, &v)
 	}
 	if videoKnown && v.Paid {
-		return errPaidEpisode
+		return 0, errPaidEpisode
 	}
 	row, found, err := p.svc.st.MediaGet(key)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if !found {
-		return fmt.Errorf("no media row")
+		return 0, fmt.Errorf("no media row")
 	}
 	resp, err := p.svc.up.OpenMediaCookie(ctx, row.URL, http.MethodGet, "", row.Cookie)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("upstream status %d", resp.StatusCode)
+		return 0, fmt.Errorf("upstream status %d", resp.StatusCode)
 	}
 	ct := mediaContentType(resp.Header.Get("Content-Type"))
 	tmp, err := os.CreateTemp(p.svc.cfg.DataDir, "coldpre-*")
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer func() {
 		tmp.Close()
@@ -298,19 +402,19 @@ func (p *dramaColdPrefetch) upload(id, key string) error {
 	}()
 	size, err := io.Copy(tmp, resp.Body)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if size <= 0 {
-		return fmt.Errorf("empty media")
+		return 0, fmt.Errorf("empty media")
 	}
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
-		return err
+		return 0, err
 	}
 	if err := p.cold.PutObject(ctx, key, tmp, size, ct); err != nil {
-		return err
+		return 0, err
 	}
 	p.bytes.Add(size)
-	return nil
+	return size, nil
 }
 
 // close stops the workers. It is safe to call more than once.

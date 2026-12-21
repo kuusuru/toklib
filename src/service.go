@@ -58,6 +58,7 @@ type Service struct {
 	// never evicted, so a poster survives upstream expiry once fetched.
 	posterStore *imageCache
 	coldPre     *dramaColdPrefetch
+	coldArchive *coldArchive
 
 	translator     *geminiClient
 	translateNudge chan struct{}
@@ -82,6 +83,10 @@ func NewService(cfg *Config, up *Upstream, st *Store) *Service {
 					} else {
 						s.mediaCache.EnableCold(cold)
 						s.coldPre = newDramaColdPrefetch(s, cold, cfg.ColdPrefetchWorkers, cfg.ColdPrefetchQueue)
+						if cfg.ColdArchive {
+							s.coldArchive = newColdArchive(st, s.coldPre, cfg.ColdArchivePause)
+							s.coldArchive.start()
+						}
 						log.Printf("tg-s3 cold media tier enabled")
 					}
 				} else {
@@ -108,6 +113,9 @@ func (s *Service) StartDramaColdPrefetch(dramaID string) {
 func (s *Service) Close() error {
 	if s == nil {
 		return nil
+	}
+	if s.coldArchive != nil {
+		s.coldArchive.close()
 	}
 	if s.coldPre != nil {
 		s.coldPre.close()
