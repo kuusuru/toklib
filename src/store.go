@@ -371,13 +371,57 @@ func (s *Store) ArchivePendingCount(dramaID string) (int, error) {
 	return n, err
 }
 
-// ArchiveNextDrama returns the least recently swept drama, so one pass covers the whole
-// catalog and later passes pick up new episodes as a maintenance cycle.
+// featuredGenreID resolves the admin featured shelf to its genre id, or 0 when the
+// shelf is off or unset. It mirrors featuredShelf() in catalog.go, which is the only
+// "featured" definition the hub renders.
+func (s *Store) featuredGenreID() int64 {
+	settings, err := s.AdminSettings()
+	if err != nil || settings[featuredShelfEnabledKey] != "1" {
+		return 0
+	}
+	slug := strings.TrimSpace(settings[featuredShelfGenreKey])
+	if slug == "" {
+		return 0
+	}
+	genre, ok, err := s.GenreBySlug(slug)
+	if err != nil || !ok {
+		return 0
+	}
+	return genre.ID
+}
+
+// IsFeaturedDrama reports whether the drama is on the featured shelf. A store hiccup
+// degrades to false: featured only reorders the cold queue.
+func (s *Store) IsFeaturedDrama(dramaID string) bool {
+	gid := s.featuredGenreID()
+	if gid == 0 || dramaID == "" {
+		return false
+	}
+	var n int
+	err := s.reader().QueryRow(`SELECT COUNT(*) FROM drama_genres WHERE drama_id=? AND genre_id=?`, dramaID, gid).Scan(&n)
+	return err == nil && n > 0
+}
+
+// ArchiveNextDrama returns the next drama for the archive sweep, in cold priority order:
+// play_count_7d descending (plays recorded in play_events in the last seven days, 0 when
+// none), then featured first, then least recently swept (the old FIFO order, kept as the
+// tiebreak so a pass still covers the whole catalog and later passes stay maintenance
+// cycles), then views, then id. A drama whose episodes are all terminal (done, skipped,
+// locked, or failed at the attempt cap) is skipped, so the top-played drama is not
+// re-picked every pass; never-swept dramas always count as having work.
 func (s *Store) ArchiveNextDrama() (string, bool, error) {
 	var id string
 	err := s.db.QueryRow(`SELECT c.id FROM drama_catalog c
 		LEFT JOIN cold_archive_drama a ON a.drama_id=c.id
-		ORDER BY COALESCE(a.last_swept_at,0) ASC, c.views DESC, c.id ASC LIMIT 1`).Scan(&id)
+		LEFT JOIN (SELECT drama_id, COUNT(*) AS play_count_7d FROM play_events WHERE played_at>=? GROUP BY drama_id) p ON p.drama_id=c.id
+		WHERE NOT (a.drama_id IS NOT NULL AND NOT EXISTS (
+			SELECT 1 FROM cold_archive ca WHERE ca.drama_id=c.id
+			AND (ca.status=? OR (ca.status=? AND ca.attempts<?))))
+		ORDER BY COALESCE(p.play_count_7d,0) DESC,
+			CASE WHEN ? > 0 AND EXISTS (SELECT 1 FROM drama_genres dg WHERE dg.drama_id=c.id AND dg.genre_id=?) THEN 0 ELSE 1 END,
+			COALESCE(a.last_swept_at,0) ASC, c.views DESC, c.id ASC LIMIT 1`,
+		time.Now().Add(-playWindow).Unix(), archivePending, archiveFailed, maxArchiveAttempts,
+		s.featuredGenreID(), s.featuredGenreID()).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
