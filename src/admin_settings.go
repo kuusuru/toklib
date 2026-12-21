@@ -109,7 +109,7 @@ func (s *Store) AdminSettings() (map[string]string, error) {
 	for _, spec := range adminSettingSpecs {
 		out[spec.key] = spec.def
 	}
-	rows, err := s.db.Query(`SELECT key,value FROM admin_settings`)
+	rows, err := s.reader().Query(`SELECT key,value FROM admin_settings`)
 	if err != nil {
 		return out, err
 	}
@@ -174,24 +174,24 @@ func (s *Store) AdminSetting(key string) string {
 // CountSessions counts live sessions (not revoked, not expired).
 func (s *Store) CountSessions() (int, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE revoked_at=0 AND expires_at>?`, time.Now().Unix()).Scan(&n)
+	err := s.reader().QueryRow(`SELECT COUNT(*) FROM sessions WHERE revoked_at=0 AND expires_at>?`, time.Now().Unix()).Scan(&n)
 	return n, err
 }
 
 // CountProfiles counts all profiles.
 func (s *Store) CountProfiles() (int, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM profiles`).Scan(&n)
+	err := s.reader().QueryRow(`SELECT COUNT(*) FROM profiles`).Scan(&n)
 	return n, err
 }
 
 // GenreCounts returns (genres, drama-genre links).
 func (s *Store) GenreCounts() (int, int, error) {
 	var g, links int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM genres`).Scan(&g); err != nil {
+	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM genres`).Scan(&g); err != nil {
 		return 0, 0, err
 	}
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM drama_genres`).Scan(&links); err != nil {
+	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM drama_genres`).Scan(&links); err != nil {
 		return 0, 0, err
 	}
 	return g, links, nil
@@ -199,7 +199,7 @@ func (s *Store) GenreCounts() (int, int, error) {
 
 // ReviewCountsByStatus returns pending/approved/rejected totals.
 func (s *Store) ReviewCountsByStatus() (pending, approved, rejected int, err error) {
-	err = s.db.QueryRow(`SELECT
+	err = s.reader().QueryRow(`SELECT
 		COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0),
 		COALESCE(SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END),0),
 		COALESCE(SUM(CASE WHEN status='rejected' THEN 1 ELSE 0 END),0) FROM reviews`).Scan(&pending, &approved, &rejected)

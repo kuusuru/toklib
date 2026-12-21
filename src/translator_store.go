@@ -71,7 +71,7 @@ func (s *Store) MarkTranslateAttempt(id string, attempts int, nextAt int64) erro
 // TranslationCounts returns pending, translated (non-English), English-skipped and last times.
 func (s *Store) TranslationCounts() (pending, translated, englishSkipped int, lastTranslated int64) {
 	var err error
-	err = s.db.QueryRow(`SELECT
+	err = s.reader().QueryRow(`SELECT
 		COALESCE(SUM(CASE WHEN translated_hash='' THEN 1 ELSE 0 END),0),
 		COALESCE(SUM(CASE WHEN translated_hash<>'' AND source_lang<>'en' THEN 1 ELSE 0 END),0),
 		COALESCE(SUM(CASE WHEN source_lang='en' THEN 1 ELSE 0 END),0),

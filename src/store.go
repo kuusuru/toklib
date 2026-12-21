@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -13,143 +14,83 @@ import (
 )
 
 type Store struct {
-	db   *sql.DB
+	// db is the writer pool: exactly one connection, so writes serialize in Go instead
+	// of fighting for the SQLite write lock and returning SQLITE_BUSY.
+	db *sql.DB
+	// rdb is the read pool: several connections, so a long write transaction (archive
+	// sweep, metadata snapshot, backfill) never queues a player or profile read behind it.
+	// It is nil for an in-memory store, where a second pool would be a second database.
+	rdb  *sql.DB
 	path string
 }
 
-const storeSchema = `
-CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS media (key TEXT PRIMARY KEY, url TEXT NOT NULL, kind TEXT NOT NULL, content_type TEXT NOT NULL DEFAULT '', video_id TEXT NOT NULL DEFAULT '', cookie TEXT NOT NULL DEFAULT '', fetched_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS progress (video_id TEXT PRIMARY KEY, handle TEXT NOT NULL DEFAULT '', caption TEXT NOT NULL DEFAULT '', cover TEXT NOT NULL DEFAULT '', series_id TEXT NOT NULL DEFAULT '', part INTEGER NOT NULL DEFAULT 0, position_ms INTEGER NOT NULL, duration_ms INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS bookmarks (kind TEXT NOT NULL, key TEXT NOT NULL, label TEXT NOT NULL, subtitle TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, PRIMARY KEY (kind, key));
-CREATE TABLE IF NOT EXISTS drama_catalog (
-  id TEXT PRIMARY KEY,
-  title TEXT NOT NULL DEFAULT '',
-  data TEXT NOT NULL,
-  sources TEXT NOT NULL DEFAULT '',
-  rank INTEGER NOT NULL DEFAULT 0,
-  views INTEGER NOT NULL DEFAULT 0,
-  limited_free INTEGER NOT NULL DEFAULT 0,
-  label_hot INTEGER NOT NULL DEFAULT 0,
-  label_new INTEGER NOT NULL DEFAULT 0,
-  first_seen INTEGER NOT NULL,
-  last_seen INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_drama_catalog_rank ON drama_catalog(rank);
-CREATE INDEX IF NOT EXISTS idx_drama_catalog_views ON drama_catalog(views);
-CREATE INDEX IF NOT EXISTS idx_drama_catalog_title ON drama_catalog(title);
-CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  clerk_id TEXT NOT NULL UNIQUE,
-  role TEXT NOT NULL DEFAULT 'user',
-  created_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS profiles (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL,
-  name TEXT NOT NULL DEFAULT '',
-  avatar TEXT NOT NULL DEFAULT '',
-  is_kids INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_profiles_user ON profiles(user_id);
-CREATE TABLE IF NOT EXISTS reviews (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  profile_id INTEGER NOT NULL,
-  drama_id TEXT NOT NULL,
-  rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
-  body TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
-  moderated_by TEXT NOT NULL DEFAULT '',
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
-  UNIQUE(profile_id, drama_id)
-);
-CREATE INDEX IF NOT EXISTS idx_reviews_drama_status ON reviews(drama_id, status);
-CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status);
-CREATE TABLE IF NOT EXISTS profile_genres (
-  profile_id INTEGER NOT NULL,
-  genre_id INTEGER NOT NULL,
-  PRIMARY KEY (profile_id, genre_id)
-);
-CREATE TABLE IF NOT EXISTS genres (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  slug TEXT NOT NULL UNIQUE,
-  name TEXT NOT NULL,
-  merged_into INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS drama_genres (
-  drama_id TEXT NOT NULL,
-  genre_id INTEGER NOT NULL,
-  source TEXT NOT NULL DEFAULT 'theme',
-  PRIMARY KEY (drama_id, genre_id)
-);
-CREATE INDEX IF NOT EXISTS idx_drama_genres_genre ON drama_genres(genre_id);
-CREATE TABLE IF NOT EXISTS play_events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  drama_id TEXT NOT NULL,
-  video_id TEXT NOT NULL,
-  played_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_play_events_drama ON play_events(drama_id, played_at);
-CREATE INDEX IF NOT EXISTS idx_play_events_time ON play_events(played_at);
-CREATE VIRTUAL TABLE IF NOT EXISTS drama_fts USING fts5(id UNINDEXED, title, synopsis, tags, tokenize='unicode61 remove_diacritics 2');
-CREATE TABLE IF NOT EXISTS admin_settings (
-  key TEXT PRIMARY KEY,
-  value TEXT NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS metadata_snapshot (
-  key TEXT NOT NULL,
-  sha256 TEXT NOT NULL,
-  data TEXT NOT NULL,
-  fetched_at INTEGER NOT NULL,
-  PRIMARY KEY (key, sha256)
-);
-CREATE INDEX IF NOT EXISTS idx_metadata_snapshot_key ON metadata_snapshot(key, fetched_at);
-CREATE TABLE IF NOT EXISTS cold_archive (
-  episode_id TEXT PRIMARY KEY,
-  drama_id TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'pending',
-  bytes INTEGER NOT NULL DEFAULT 0,
-  attempts INTEGER NOT NULL DEFAULT 0,
-  last_error TEXT NOT NULL DEFAULT '',
-  updated_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_cold_archive_drama ON cold_archive(drama_id, status);
-CREATE TABLE IF NOT EXISTS cold_archive_drama (
-  drama_id TEXT PRIMARY KEY,
-  episodes INTEGER NOT NULL DEFAULT 0,
-  done INTEGER NOT NULL DEFAULT 0,
-  last_swept_at INTEGER NOT NULL DEFAULT 0,
-  updated_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS sessions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  token_hash TEXT NOT NULL UNIQUE,
-  user_id INTEGER NOT NULL,
-  profile_id INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL,
-  revoked_at INTEGER NOT NULL DEFAULT 0,
-  user_agent TEXT NOT NULL DEFAULT '',
-  ip TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);`
+// Pool sizes and per-connection SQLite settings. The writer must stay at one connection:
+// SQLite allows one writer at a time, and a queue in Go gives every write the full
+// busy_timeout instead of an immediate SQLITE_BUSY.
+const (
+	storeWriterConns = 1
+	storeReaderConns = 4
+	// cache_size is negative, which SQLite reads as KiB: 20 MiB for the writer (it holds
+	// page cache across a transaction) and 8 MiB per reader (4 readers = 32 MiB).
+	storeWriterCacheKiB = -20000
+	storeReaderCacheKiB = -8000
+)
 
-func OpenStore(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")
+// storeDSN builds the per-connection pragmas. busy_timeout, synchronous, foreign_keys and
+// cache_size are per connection, so they must be in the DSN: a pool would otherwise get
+// them only on the first connection. journal_mode is persistent in the file and is set on
+// the writer only, since a read connection must never try to change it mid-write.
+func storeDSN(path string, writer bool) string {
+	pragmas := []string{"_pragma=busy_timeout(5000)", "_pragma=synchronous(NORMAL)", "_pragma=foreign_keys(ON)"}
+	if writer {
+		pragmas = append(pragmas, "_pragma=journal_mode(WAL)", fmt.Sprintf("_pragma=cache_size(%d)", storeWriterCacheKiB))
+	} else {
+		pragmas = append(pragmas, fmt.Sprintf("_pragma=cache_size(%d)", storeReaderCacheKiB))
+	}
+	return "file:" + path + "?" + strings.Join(pragmas, "&")
+}
+
+// inMemoryStore reports whether a path is a private in-memory database, which cannot be
+// split across two pools.
+func inMemoryStore(path string) bool {
+	return path == "" || path == ":memory:" || strings.Contains(path, "mode=memory")
+}
+
+func openStorePool(path string, maxConns int, writer bool) (*sql.DB, error) {
+	db, err := sql.Open("sqlite", storeDSN(path, writer))
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
+	db.SetMaxOpenConns(maxConns)
+	db.SetMaxIdleConns(maxConns)
+	return db, nil
+}
+
+// reader is the pool for read-only queries.
+func (s *Store) reader() *sql.DB {
+	if s != nil && s.rdb != nil {
+		return s.rdb
+	}
+	return s.db
+}
+
+func OpenStore(path string) (*Store, error) {
+	db, err := openStorePool(path, storeWriterConns, true)
+	if err != nil {
+		return nil, err
+	}
 	st := &Store{db: db, path: path}
-	if _, err = db.Exec(storeSchema); err != nil {
+	if _, err := migrateStore(db); err != nil {
 		db.Close()
 		return nil, err
+	}
+	if !inMemoryStore(path) {
+		rdb, err := openStorePool(path, storeReaderConns, false)
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		st.rdb = rdb
 	}
 	// Phase 2: progress and watchlist become per-profile. Existing rows stay on the
 	// legacy profile 0, so an unauthenticated install keeps its data untouched.
@@ -262,7 +203,16 @@ func OpenStore(path string) (*Store, error) {
 	return st, nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	var rerr error
+	if s.rdb != nil {
+		rerr = s.rdb.Close()
+	}
+	if err := s.db.Close(); err != nil {
+		return err
+	}
+	return rerr
+}
 
 // CachePut stores only successful, classified-good extractions (never soft-blocks).
 func (s *Store) CachePut(key string, v any, ttl time.Duration) error {
@@ -467,7 +417,7 @@ func (s *Store) ArchiveSummary() (ArchiveSummary, error) {
 func (s *Store) CacheGet(key string, dst any) (time.Time, bool, bool, error) {
 	var data string
 	var fa, ea int64
-	err := s.db.QueryRow(`SELECT data,fetched_at,expires_at FROM cache WHERE key=?`, key).Scan(&data, &fa, &ea)
+	err := s.reader().QueryRow(`SELECT data,fetched_at,expires_at FROM cache WHERE key=?`, key).Scan(&data, &fa, &ea)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, false, false, nil
 	}
@@ -495,7 +445,7 @@ func (s *Store) MediaPut(p ProxyStream) error {
 
 func (s *Store) MediaGet(key string) (ProxyStream, bool, error) {
 	var p ProxyStream
-	err := s.db.QueryRow(`SELECT key,url,kind,content_type,video_id,cookie FROM media WHERE key=?`, key).Scan(&p.Key, &p.URL, &p.Kind, &p.ContentType, &p.VideoID, &p.Cookie)
+	err := s.reader().QueryRow(`SELECT key,url,kind,content_type,video_id,cookie FROM media WHERE key=?`, key).Scan(&p.Key, &p.URL, &p.Kind, &p.ContentType, &p.VideoID, &p.Cookie)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, false, nil
 	}
@@ -513,7 +463,7 @@ func (s *Store) ProgressPut(p Progress, profile ...int64) error {
 // ProgressGet returns the saved playback position for one episode, if any.
 func (s *Store) ProgressGet(videoID string, profile ...int64) (Progress, bool, error) {
 	var p Progress
-	err := s.db.QueryRow(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress WHERE profile_id=? AND video_id=?`, profileArg(profile), videoID).
+	err := s.reader().QueryRow(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress WHERE profile_id=? AND video_id=?`, profileArg(profile), videoID).
 		Scan(&p.VideoID, &p.Handle, &p.Caption, &p.Cover, &p.SeriesID, &p.Part, &p.PositionMs, &p.DurationMs, &p.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, false, nil
@@ -525,7 +475,7 @@ func (s *Store) ProgressList(limit int, profile ...int64) ([]Progress, error) {
 	if limit <= 0 {
 		limit = 20
 	}
-	rows, err := s.db.Query(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress WHERE profile_id=? ORDER BY updated_at DESC LIMIT ?`, profileArg(profile), limit)
+	rows, err := s.reader().Query(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress WHERE profile_id=? ORDER BY updated_at DESC LIMIT ?`, profileArg(profile), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -555,7 +505,7 @@ func (s *Store) BookmarkToggle(b Bookmark, profile ...int64) (bool, error) {
 }
 
 func (s *Store) BookmarkList(profile ...int64) ([]Bookmark, error) {
-	rows, err := s.db.Query(`SELECT kind,key,label,subtitle,created_at FROM bookmarks WHERE profile_id=? ORDER BY created_at DESC LIMIT 100`, profileArg(profile))
+	rows, err := s.reader().Query(`SELECT kind,key,label,subtitle,created_at FROM bookmarks WHERE profile_id=? ORDER BY created_at DESC LIMIT 100`, profileArg(profile))
 	if err != nil {
 		return nil, err
 	}
@@ -665,7 +615,7 @@ func (s *Store) UpsertUser(clerkID string) (User, error) {
 
 func (s *Store) UserByClerkID(clerkID string) (User, bool, error) {
 	var u User
-	err := s.db.QueryRow(`SELECT id,clerk_id,role,created_at FROM users WHERE clerk_id=?`, clerkID).Scan(&u.ID, &u.ClerkID, &u.Role, &u.CreatedAt)
+	err := s.reader().QueryRow(`SELECT id,clerk_id,role,created_at FROM users WHERE clerk_id=?`, clerkID).Scan(&u.ID, &u.ClerkID, &u.Role, &u.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, false, nil
 	}
@@ -677,7 +627,7 @@ func (s *Store) UserByClerkID(clerkID string) (User, bool, error) {
 func (s *Store) ProfileForUser(userID, profileID int64) (Profile, bool, error) {
 	var p Profile
 	var kids int
-	err := s.db.QueryRow(`SELECT id,user_id,name,avatar,is_kids,created_at FROM profiles WHERE id=? AND user_id=?`, profileID, userID).
+	err := s.reader().QueryRow(`SELECT id,user_id,name,avatar,is_kids,created_at FROM profiles WHERE id=? AND user_id=?`, profileID, userID).
 		Scan(&p.ID, &p.UserID, &p.Name, &p.Avatar, &kids, &p.CreatedAt)
 	p.IsKids = kids != 0
 	if errors.Is(err, sql.ErrNoRows) {
@@ -687,7 +637,7 @@ func (s *Store) ProfileForUser(userID, profileID int64) (Profile, bool, error) {
 }
 
 func (s *Store) ProfilesForUser(userID int64) ([]Profile, error) {
-	rows, err := s.db.Query(`SELECT id,user_id,name,avatar,is_kids,created_at FROM profiles WHERE user_id=? ORDER BY id`, userID)
+	rows, err := s.reader().Query(`SELECT id,user_id,name,avatar,is_kids,created_at FROM profiles WHERE user_id=? ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -718,10 +668,10 @@ func (s *Store) AdminUsersPage(limit, offset int) ([]User, int, error) {
 		offset = 0
 	}
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&total); err != nil {
+	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM users`).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.Query(`SELECT id,clerk_id,role,created_at FROM users ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
+	rows, err := s.reader().Query(`SELECT id,clerk_id,role,created_at FROM users ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
 		return nil, total, err
 	}
@@ -749,7 +699,7 @@ func (s *Store) ProfilesForUsers(ids []int64) (map[int64][]Profile, error) {
 		placeholders[i] = "?"
 		args[i] = id
 	}
-	rows, err := s.db.Query(`SELECT id,user_id,name,avatar,is_kids,created_at FROM profiles WHERE user_id IN (`+strings.Join(placeholders, ",")+`) ORDER BY user_id, id`, args...)
+	rows, err := s.reader().Query(`SELECT id,user_id,name,avatar,is_kids,created_at FROM profiles WHERE user_id IN (`+strings.Join(placeholders, ",")+`) ORDER BY user_id, id`, args...)
 	if err != nil {
 		return out, err
 	}
@@ -768,7 +718,7 @@ func (s *Store) ProfilesForUsers(ids []int64) (map[int64][]Profile, error) {
 
 // AdminUsers lists every user row for the admin center, newest first.
 func (s *Store) AdminUsers() ([]User, error) {
-	rows, err := s.db.Query(`SELECT id,clerk_id,role,created_at FROM users ORDER BY id DESC LIMIT 200`)
+	rows, err := s.reader().Query(`SELECT id,clerk_id,role,created_at FROM users ORDER BY id DESC LIMIT 200`)
 	if err != nil {
 		return nil, err
 	}

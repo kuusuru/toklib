@@ -47,7 +47,7 @@ func (s *Store) SetProfileGenres(profileID int64, genreIDs []int64) error {
 
 // ProfileGenres returns a profile's stored genre picks.
 func (s *Store) ProfileGenres(profileID int64) ([]int64, error) {
-	rows, err := s.db.Query(`SELECT genre_id FROM profile_genres WHERE profile_id=? ORDER BY genre_id`, profileID)
+	rows, err := s.reader().Query(`SELECT genre_id FROM profile_genres WHERE profile_id=? ORDER BY genre_id`, profileID)
 	if err != nil {
 		return nil, err
 	}

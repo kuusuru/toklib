@@ -62,7 +62,7 @@ func (s *Store) ReviewUpsert(profileID int64, dramaID string, rating int, body s
 // ReviewGet returns a profile's own review, whatever its moderation status.
 func (s *Store) ReviewGet(profileID int64, dramaID string) (Review, bool, error) {
 	var r Review
-	err := s.db.QueryRow(`SELECT id,profile_id,drama_id,rating,body,status,moderated_by,created_at,updated_at
+	err := s.reader().QueryRow(`SELECT id,profile_id,drama_id,rating,body,status,moderated_by,created_at,updated_at
 		FROM reviews WHERE profile_id=? AND drama_id=?`, profileID, dramaID).
 		Scan(&r.ID, &r.ProfileID, &r.DramaID, &r.Rating, &r.Body, &r.Status, &r.ModeratedBy, &r.CreatedAt, &r.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -88,7 +88,7 @@ type ReviewSummary struct {
 
 func (s *Store) ReviewSummary(dramaID string) (ReviewSummary, error) {
 	var sum ReviewSummary
-	err := s.db.QueryRow(`SELECT COALESCE(AVG(rating),0), COUNT(*) FROM reviews WHERE drama_id=? AND status=?`,
+	err := s.reader().QueryRow(`SELECT COALESCE(AVG(rating),0), COUNT(*) FROM reviews WHERE drama_id=? AND status=?`,
 		dramaID, reviewStatusApproved).Scan(&sum.Average, &sum.Count)
 	// Round to one decimal place for display; JSON callers get the same value.
 	if sum.Average > 0 {
@@ -106,10 +106,10 @@ func (s *Store) ReviewsApproved(dramaID string, limit, offset int) ([]Review, in
 		offset = 0
 	}
 	var total int64
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM reviews WHERE drama_id=? AND status=?`, dramaID, reviewStatusApproved).Scan(&total); err != nil {
+	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM reviews WHERE drama_id=? AND status=?`, dramaID, reviewStatusApproved).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.Query(`SELECT r.id,r.drama_id,r.rating,r.body,r.created_at,r.updated_at,
+	rows, err := s.reader().Query(`SELECT r.id,r.drama_id,r.rating,r.body,r.created_at,r.updated_at,
 		COALESCE(p.name,'') FROM reviews r LEFT JOIN profiles p ON p.id=r.profile_id
 		WHERE r.drama_id=? AND r.status=? ORDER BY r.updated_at DESC LIMIT ? OFFSET ?`,
 		dramaID, reviewStatusApproved, limit, offset)
@@ -143,20 +143,20 @@ func (s *Store) ReviewAdminList(status string, limit, offset int) ([]Review, int
 	var total int64
 	var err error
 	if status == "" {
-		err = s.db.QueryRow(`SELECT COUNT(*) FROM reviews`).Scan(&total)
+		err = s.reader().QueryRow(`SELECT COUNT(*) FROM reviews`).Scan(&total)
 	} else {
-		err = s.db.QueryRow(`SELECT COUNT(*) FROM reviews WHERE status=?`, status).Scan(&total)
+		err = s.reader().QueryRow(`SELECT COUNT(*) FROM reviews WHERE status=?`, status).Scan(&total)
 	}
 	if err != nil {
 		return nil, 0, err
 	}
 	var rows *sql.Rows
 	if status == "" {
-		rows, err = s.db.Query(`SELECT r.id,r.profile_id,r.drama_id,r.rating,r.body,r.status,r.moderated_by,r.created_at,r.updated_at,
+		rows, err = s.reader().Query(`SELECT r.id,r.profile_id,r.drama_id,r.rating,r.body,r.status,r.moderated_by,r.created_at,r.updated_at,
 			COALESCE(p.name,'') FROM reviews r LEFT JOIN profiles p ON p.id=r.profile_id
 			ORDER BY r.updated_at DESC LIMIT ? OFFSET ?`, limit, offset)
 	} else {
-		rows, err = s.db.Query(`SELECT r.id,r.profile_id,r.drama_id,r.rating,r.body,r.status,r.moderated_by,r.created_at,r.updated_at,
+		rows, err = s.reader().Query(`SELECT r.id,r.profile_id,r.drama_id,r.rating,r.body,r.status,r.moderated_by,r.created_at,r.updated_at,
 			COALESCE(p.name,'') FROM reviews r LEFT JOIN profiles p ON p.id=r.profile_id
 			WHERE r.status=? ORDER BY r.updated_at DESC LIMIT ? OFFSET ?`, status, limit, offset)
 	}
