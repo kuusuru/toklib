@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -98,6 +100,31 @@ CREATE VIRTUAL TABLE IF NOT EXISTS drama_fts USING fts5(id UNINDEXED, title, syn
 CREATE TABLE IF NOT EXISTS admin_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS metadata_snapshot (
+  key TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  data TEXT NOT NULL,
+  fetched_at INTEGER NOT NULL,
+  PRIMARY KEY (key, sha256)
+);
+CREATE INDEX IF NOT EXISTS idx_metadata_snapshot_key ON metadata_snapshot(key, fetched_at);
+CREATE TABLE IF NOT EXISTS cold_archive (
+  episode_id TEXT PRIMARY KEY,
+  drama_id TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',
+  bytes INTEGER NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cold_archive_drama ON cold_archive(drama_id, status);
+CREATE TABLE IF NOT EXISTS cold_archive_drama (
+  drama_id TEXT PRIMARY KEY,
+  episodes INTEGER NOT NULL DEFAULT 0,
+  done INTEGER NOT NULL DEFAULT 0,
+  last_swept_at INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -247,7 +274,194 @@ func (s *Store) CachePut(key string, v any, ttl time.Duration) error {
 	_, err = s.db.Exec(`INSERT INTO cache(key,data,fetched_at,expires_at) VALUES(?,?,?,?)
 		ON CONFLICT(key) DO UPDATE SET data=excluded.data,fetched_at=excluded.fetched_at,expires_at=excluded.expires_at`,
 		key, string(b), now.Unix(), now.Add(ttl).Unix())
+	if err != nil {
+		return err
+	}
+	// Upstream metadata also goes to the permanent snapshot: the cache expires, and a
+	// drama removed from TikTok must not take its title, synopsis or episode list with it.
+	if durableSnapshotKey(key) {
+		return s.SnapshotPut(key, b, now)
+	}
+	return nil
+}
+
+// durableSnapshotKey reports whether a cache key holds upstream metadata worth keeping
+// forever. Feed, catalog-state and session keys can be rebuilt, so they are excluded.
+func durableSnapshotKey(key string) bool {
+	for _, prefix := range []string{"video:", "series:", "creator:", "episodes:", "drama:"} {
+		if strings.HasPrefix(key, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// snapshotKeepVersions bounds the snapshot per key: enough history to see a change,
+// small enough that a frequently re-resolved drama cannot grow the DB without limit.
+const snapshotKeepVersions = 20
+
+// SnapshotPut appends one upstream payload to the permanent snapshot, deduplicated by
+// content hash (an unchanged payload is stored once) and pruned to the newest versions.
+func (s *Store) SnapshotPut(key string, payload []byte, at time.Time) error {
+	sum := sha256.Sum256(payload)
+	if _, err := s.db.Exec(`INSERT OR IGNORE INTO metadata_snapshot(key,sha256,data,fetched_at) VALUES(?,?,?,?)`,
+		key, hex.EncodeToString(sum[:]), string(payload), at.Unix()); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`DELETE FROM metadata_snapshot WHERE key=? AND sha256 NOT IN (
+		SELECT sha256 FROM metadata_snapshot WHERE key=? ORDER BY fetched_at DESC, sha256 LIMIT ?)`,
+		key, key, snapshotKeepVersions)
 	return err
+}
+
+// SnapshotGet returns the newest snapshot for a key, independent of the cache TTL.
+func (s *Store) SnapshotGet(key string) ([]byte, time.Time, bool, error) {
+	var data string
+	var at int64
+	err := s.db.QueryRow(`SELECT data,fetched_at FROM metadata_snapshot WHERE key=? ORDER BY fetched_at DESC, sha256 LIMIT 1`, key).Scan(&data, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, time.Time{}, false, nil
+	}
+	if err != nil {
+		return nil, time.Time{}, false, err
+	}
+	return []byte(data), time.Unix(at, 0), true, nil
+}
+
+// SnapshotStats reports how much upstream metadata is kept permanently.
+func (s *Store) SnapshotStats() (keys, versions, bytes int64, err error) {
+	err = s.db.QueryRow(`SELECT COUNT(DISTINCT key), COUNT(*), COALESCE(SUM(LENGTH(data)),0) FROM metadata_snapshot`).Scan(&keys, &versions, &bytes)
+	return
+}
+
+// Archive statuses. "done" and "skipped" are terminal for the current pass; "failed" is
+// retried up to maxArchiveAttempts; "locked" is a paid episode that must never be fetched.
+const (
+	archivePending = "pending"
+	archiveDone    = "done"
+	archiveSkipped = "skipped"
+	archiveLocked  = "locked"
+	archiveFailed  = "failed"
+)
+
+const maxArchiveAttempts = 3
+
+// ArchiveBeginDrama records a drama's episodes in the archive ledger and returns the
+// episodes still to upload: new ones, and earlier failures under the attempt cap.
+func (s *Store) ArchiveBeginDrama(dramaID string, episodeIDs []string, at time.Time) ([]string, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO cold_archive_drama(drama_id,episodes,last_swept_at,updated_at) VALUES(?,0,0,?)
+		ON CONFLICT(drama_id) DO UPDATE SET updated_at=excluded.updated_at`, dramaID, at.Unix()); err != nil {
+		return nil, err
+	}
+	var todo []string
+	for _, id := range episodeIDs {
+		if id == "" {
+			continue
+		}
+		var status string
+		var attempts int
+		err := tx.QueryRow(`SELECT status,attempts FROM cold_archive WHERE episode_id=?`, id).Scan(&status, &attempts)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			if _, err := tx.Exec(`INSERT INTO cold_archive(episode_id,drama_id,status,attempts,updated_at) VALUES(?,?,?,0,?)`,
+				id, dramaID, archivePending, at.Unix()); err != nil {
+				return nil, err
+			}
+			todo = append(todo, id)
+		case err != nil:
+			return nil, err
+		case status == archiveFailed && attempts < maxArchiveAttempts:
+			if _, err := tx.Exec(`UPDATE cold_archive SET drama_id=?,status=?,updated_at=? WHERE episode_id=?`,
+				dramaID, archivePending, at.Unix(), id); err != nil {
+				return nil, err
+			}
+			todo = append(todo, id)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return todo, nil
+}
+
+// ArchiveMark records the outcome of one episode upload.
+func (s *Store) ArchiveMark(episodeID, dramaID, status string, size int64, errText string, at time.Time) error {
+	if episodeID == "" || status == "" {
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO cold_archive(episode_id,drama_id,status,bytes,attempts,last_error,updated_at)
+		VALUES(?,?,?,?,CASE WHEN ?='failed' THEN 1 ELSE 0 END,?,?)
+		ON CONFLICT(episode_id) DO UPDATE SET status=excluded.status,
+			bytes=CASE WHEN excluded.bytes>0 THEN excluded.bytes ELSE cold_archive.bytes END,
+			attempts=cold_archive.attempts+CASE WHEN excluded.status='failed' THEN 1 ELSE 0 END,
+			last_error=excluded.last_error, updated_at=excluded.updated_at`,
+		episodeID, dramaID, status, size, status, errText, at.Unix())
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`UPDATE cold_archive_drama SET
+		episodes=(SELECT COUNT(*) FROM cold_archive WHERE drama_id=?),
+		done=(SELECT COUNT(*) FROM cold_archive WHERE drama_id=? AND status IN (?,?,?))
+		WHERE drama_id=?`, dramaID, dramaID, archiveDone, archiveSkipped, archiveLocked, dramaID)
+	return err
+}
+
+// ArchivePendingCount is the number of episodes of one drama still queued or in flight.
+func (s *Store) ArchivePendingCount(dramaID string) (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM cold_archive WHERE drama_id=? AND status=?`, dramaID, archivePending).Scan(&n)
+	return n, err
+}
+
+// ArchiveNextDrama returns the least recently swept drama, so one pass covers the whole
+// catalog and later passes pick up new episodes as a maintenance cycle.
+func (s *Store) ArchiveNextDrama() (string, bool, error) {
+	var id string
+	err := s.db.QueryRow(`SELECT c.id FROM drama_catalog c
+		LEFT JOIN cold_archive_drama a ON a.drama_id=c.id
+		ORDER BY COALESCE(a.last_swept_at,0) ASC, c.views DESC, c.id ASC LIMIT 1`).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return id, true, nil
+}
+
+// ArchiveTouchDrama marks one drama as swept now, moving it to the back of the queue.
+func (s *Store) ArchiveTouchDrama(dramaID string, at time.Time) error {
+	_, err := s.db.Exec(`INSERT INTO cold_archive_drama(drama_id,last_swept_at,updated_at) VALUES(?,?,?)
+		ON CONFLICT(drama_id) DO UPDATE SET last_swept_at=excluded.last_swept_at, updated_at=excluded.updated_at`,
+		dramaID, at.Unix(), at.Unix())
+	return err
+}
+
+// ArchiveSummary is a progress read for the admin surface and the log line.
+type ArchiveSummary struct {
+	Dramas   int64
+	Episodes int64
+	Done     int64
+	Failed   int64
+	Locked   int64
+	Bytes    int64
+}
+
+func (s *Store) ArchiveSummary() (ArchiveSummary, error) {
+	var a ArchiveSummary
+	err := s.db.QueryRow(`SELECT
+		(SELECT COUNT(*) FROM cold_archive_drama),
+		COUNT(*),
+		COALESCE(SUM(CASE WHEN status IN ('done','skipped','locked') THEN 1 ELSE 0 END),0),
+		COALESCE(SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END),0),
+		COALESCE(SUM(CASE WHEN status='locked' THEN 1 ELSE 0 END),0),
+		COALESCE(SUM(bytes),0) FROM cold_archive`).Scan(&a.Dramas, &a.Episodes, &a.Done, &a.Failed, &a.Locked, &a.Bytes)
+	return a, err
 }
 
 func (s *Store) CacheGet(key string, dst any) (time.Time, bool, bool, error) {

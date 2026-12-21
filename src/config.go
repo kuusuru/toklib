@@ -45,6 +45,8 @@ type Config struct {
 	MediaCacheFillTimeout  time.Duration
 	ColdPrefetchWorkers    int
 	ColdPrefetchQueue      int
+	ColdArchive            bool
+	ColdArchivePause       time.Duration
 	S3Endpoint             string
 	S3Bucket               string
 	S3Region               string
@@ -162,6 +164,8 @@ func LoadConfig() (*Config, error) {
 		MediaCacheFillTimeout:  envDur("TOKLIB_MEDIA_CACHE_FILL_TIMEOUT", 10*time.Minute),
 		ColdPrefetchWorkers:    envNum("TOKLIB_COLD_PREFETCH_WORKERS", 2),
 		ColdPrefetchQueue:      envNum("TOKLIB_COLD_PREFETCH_QUEUE", 256),
+		ColdArchive:            env("TOKLIB_COLD_ARCHIVE", "0") == "1",
+		ColdArchivePause:       envDur("TOKLIB_COLD_ARCHIVE_PAUSE", 30*time.Second),
 		S3Endpoint:             env("TOKLIB_TG_S3_ENDPOINT", ""),
 		S3Bucket:               env("TOKLIB_TG_S3_BUCKET", ""),
 		S3Region:               env("TOKLIB_TG_S3_REGION", "us-east-1"),
