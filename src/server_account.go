@@ -195,6 +195,39 @@ func (s *Server) handleAPIProfilesSelect(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "profile": profileJSON(p), "remember": body.Remember})
 }
 
+// handleAPIProfilesRename renames one of the user's own profiles. The default profile
+// is created as "Me", and until this endpoint existed there was no way to change it.
+func (s *Server) handleAPIProfilesRename(w http.ResponseWriter, r *http.Request) {
+	pv := s.viewer(r)
+	if !pv.SignedIn() {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in first"})
+		return
+	}
+	var body struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 2048)).Decode(&body); err != nil || body.ID <= 0 {
+		writeJSONError(w, ErrBadInput)
+		return
+	}
+	name := CleanText(body.Name, 30)
+	if name == "" {
+		writeJSONError(w, ErrBadInput)
+		return
+	}
+	p, ok, err := s.st.RenameProfile(pv.UserID, body.ID, name)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "profiles unavailable"})
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "profile not found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "profile": profileJSON(p)})
+}
+
 // profileRemembered reports whether the request carries a cookie naming one of
 // the viewer's own profiles: the picker's choice survived a sign-in.
 func (s *Server) profileRemembered(r *http.Request, pv Viewer) bool {
