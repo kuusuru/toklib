@@ -616,7 +616,9 @@
 </body>
 </html>{{end}}
 
-{{define "drama"}}<!doctype html>
+{{define "drama"}}{{template "dramaHead" .}}{{template "dramaTail" .}}{{end}}
+
+{{define "dramaHead"}}<!doctype html>
 <html lang="en">
 <head>{{template "head" .}}<link rel="stylesheet" href="{{asset "drama.css"}}"></head>
 <body class="dramapage">
@@ -655,16 +657,21 @@
             {{if .ShowMore}}<button id="descToggle" class="showmore js-desc-toggle" type="button" aria-expanded="false">Show more</button>{{end}}
           </div>
           {{end}}
-          <div class="heroactions">
-            {{if .CanPlay}}<a class="bigplay" href="{{.PlayHref}}"><span class="playglyph" aria-hidden="true">▶</span><span>{{.PlayLabel}}</span></a>{{else}}<span class="bigplay disabled" aria-disabled="true">No free episode to play</span>{{end}}
-            <div class="dramaactions">
-              <button class="actbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-kind="drama" data-key="{{.Drama.ID}}" data-label="{{.Drama.Title}}" data-subtitle="{{.EPLabel}}" aria-pressed="{{.Saved}}"><span class="actico" aria-hidden="true">♡</span><span class="actlabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>
-              <button class="actbtn js-share" type="button" data-title="{{.Drama.Title}}"><span class="actico" aria-hidden="true">↗</span><span class="actlabel">Share</span></button>
-            </div>
+  {{end}}
+{{end}}
+
+{{define "dramaTail"}}
+  {{if not .Error}}
+        <div class="heroactions">
+          {{if .CanPlay}}<a class="bigplay" href="{{.PlayHref}}"><span class="playglyph" aria-hidden="true">▶</span><span>{{.PlayLabel}}</span></a>{{else if .SeriesFailed}}<a class="bigplay" href="{{.RefreshURL}}"><span class="playglyph" aria-hidden="true">↻</span><span>Try loading episodes again</span></a>{{else}}<span class="bigplay disabled" aria-disabled="true">No free episode to play</span>{{end}}
+          <div class="dramaactions">
+            <button class="actbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-kind="drama" data-key="{{.Drama.ID}}" data-label="{{.Drama.Title}}" data-subtitle="{{.EPLabel}}" aria-pressed="{{.Saved}}"><span class="actico" aria-hidden="true">♡</span><span class="actlabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>
+            <button class="actbtn js-share" type="button" data-title="{{.Drama.Title}}"><span class="actico" aria-hidden="true">↗</span><span class="actlabel">Share</span></button>
           </div>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
     <div class="dramabody">
       {{if .Note}}<p class="dramanote" role="status">{{.Note}}{{if .RefreshURL}} <a href="{{.RefreshURL}}">Retry</a>{{end}}</p>{{end}}
       <section class="dramaeps" id="episodes" aria-labelledby="epsHeading">
@@ -745,7 +752,6 @@
         {{else}}<p class="sub smallnote">No approved reviews yet. Be the first to rate it.</p>{{end}}
       </details>
     </div>
-  </main>
   {{end}}
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "drama.js"}}" defer></script>
