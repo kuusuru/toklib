@@ -67,6 +67,9 @@ type DramaPageView struct {
 	Note            string
 	RefreshURL      string
 	ResumeNumber    int
+	// SeriesFailed marks a page whose episode list could not be fetched, so the
+	// action offers a retry instead of claiming there is nothing to play.
+	SeriesFailed bool
 	// P3.4 reviews: approved-only summary, the first page of approved reviews
 	// and the signed-in profile's own review for the form.
 	ReviewAverage float64
@@ -434,35 +437,34 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	force := s.adminParam(r, "refresh")
+	playNow := r.URL.Query().Get("play") == "1"
 	v := DramaPageView{Title: "Drama"}
 	if s.isAdminRequest(r) {
 		v.RefreshURL = "/drama/" + id + "?refresh=1"
+	} else {
+		v.RefreshURL = "/drama/" + id
 	}
-	d, err := s.svc.DramaByID(ctx, id, force)
-	if err != nil {
-		log.Printf("drama detail %s: %v", id, err)
-		v.Error = friendlyDramaError(err)
-		s.render(w, "drama", v, http.StatusOK)
-		return
-	}
-	v.Drama = *d
-	v.Title = d.Title
-	if d.Views > 0 {
-		v.ViewsLabel = formatViews(d.Views) + " views"
-	}
-	if d.NumVideos > 0 {
-		v.EPLabel = strconv.Itoa(d.NumVideos) + " EP"
-	}
-	// TikTok's publish time when known, else first-seen, always labelled for what it is.
-	if row, ok, _ := s.st.CatalogGet(id); ok {
-		if row.TitleEn != "" || row.DescriptionEn != "" {
-			if row.TitleEn != "" {
-				v.Drama.Title = row.TitleEn
-			}
-			if row.DescriptionEn != "" {
-				v.Drama.Description = row.DescriptionEn
-			}
+
+	// The catalog row is local and already holds the poster, title, description and
+	// episode count, so the hero can be painted before any slow upstream call.
+	row, hasRow, _ := s.st.CatalogGet(id)
+	if hasRow {
+		v.Drama = row.Drama
+		v.Drama.ID = id
+		if row.TitleEn != "" {
+			v.Drama.Title = row.TitleEn
 		}
+		if row.DescriptionEn != "" {
+			v.Drama.Description = row.DescriptionEn
+		}
+		v.Title = v.Drama.Title
+		if v.Drama.Views > 0 {
+			v.ViewsLabel = formatViews(v.Drama.Views) + " views"
+		}
+		if v.Drama.NumVideos > 0 {
+			v.EPLabel = strconv.Itoa(v.Drama.NumVideos) + " EP"
+		}
+		// TikTok's publish time when known, else first-seen, always labelled for what it is.
 		switch {
 		case row.ReleaseAt > 0:
 			v.FirstSeenLabel = "Released " + time.Unix(row.ReleaseAt, 0).UTC().Format("2 Jan 2006")
@@ -470,7 +472,7 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 			v.FirstSeenLabel = "First seen " + time.Unix(row.FirstSeen, 0).UTC().Format("2 Jan 2006")
 		}
 	}
-	v.ShowMore = len([]rune(v.Drama.Description)) > 180
+
 	v.Saved = s.dramaSaved(id, s.viewer(r).ProfileID)
 	v.Genres, _ = s.st.GenresForDrama(id)
 	// P3.4: approved-only rating summary and first page for the drama page.
@@ -487,48 +489,99 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	ds, serr := s.svc.DramaSeriesByID(ctx, id, d, force)
-	if serr != nil {
-		log.Printf("drama episodes %s: %v", id, serr)
-		v.Note = episodeFriendlyError(serr) + " The episode list can be retried."
-	} else if ds != nil {
+	applyDrama := func(d *Drama) {
+		v.Drama = *d
+		if hasRow {
+			if row.TitleEn != "" {
+				v.Drama.Title = row.TitleEn
+			}
+			if row.DescriptionEn != "" {
+				v.Drama.Description = row.DescriptionEn
+			}
+		}
+		v.Title = v.Drama.Title
+		if v.Drama.Views > 0 {
+			v.ViewsLabel = formatViews(v.Drama.Views) + " views"
+		}
+		if v.Drama.NumVideos > 0 {
+			v.EPLabel = strconv.Itoa(v.Drama.NumVideos) + " EP"
+		}
+		v.ShowMore = len([]rune(v.Drama.Description)) > 180
+	}
+	if hasRow {
+		v.ShowMore = len([]rune(v.Drama.Description)) > 180
+	}
+
+	// Fresh cache entries answer instantly. A stale entry is left to the service call
+	// below, which serves it at once and refreshes it in the background.
+	var d *Drama
+	if !force {
+		if _, fresh, found, err := s.st.CacheGet("drama:"+id, &d); err != nil || !found || !fresh {
+			d = nil
+		}
+	}
+	if d != nil {
+		applyDrama(d)
+	}
+	sid := dramaSeriesID(id)
+	var ds *DramaSeries
+	if !force {
+		var cachedDS DramaSeries
+		if _, fresh, found, err := s.st.CacheGet("series:"+sid, &cachedDS); err == nil && found && fresh && len(cachedDS.Parts) > 0 {
+			ds = &cachedDS
+		}
+	}
+
+	if d == nil && !hasRow {
+		// No local metadata to paint from: keep the old blocking behaviour and its
+		// error page, since the hero would otherwise be empty.
+		got, derr := s.svc.DramaByID(ctx, id, force)
+		if derr != nil {
+			log.Printf("drama detail %s: %v", id, derr)
+			v.Error = friendlyDramaError(derr)
+			s.render(w, "drama", v, http.StatusOK)
+			return
+		}
+		d = got
+		applyDrama(d)
+	}
+
+	// Episodes, resume point, the main play action and per-episode progress, all in
+	// one place so a cached series and a freshly fetched one render identically.
+	applySeries := func() {
+		if ds == nil {
+			return
+		}
 		v.EpisodeSeries = ds
 		v.EpisodeCount = len(ds.Parts)
 		v.Episodes = episodeViews(ds, 0)
 		v.Note = ds.Note
-	}
-
-	// Find the most recent saved position among this drama's episodes.
-	var resume *Progress
-	sid := dramaSeriesID(id)
-	epNumbers := map[string]int{}
-	if ds != nil {
+		var resume *Progress
+		epNumbers := map[string]int{}
 		for _, p := range ds.Parts {
 			epNumbers[p.Video.ID] = p.Number
 		}
-	}
-	if profile, ok := s.viewer(r).DataProfile(); ok {
-		list, perr := s.st.ProgressList(60, profile)
-		if perr != nil {
-			list = nil
+		if profile, ok := s.viewer(r).DataProfile(); ok {
+			list, perr := s.st.ProgressList(60, profile)
+			if perr != nil {
+				list = nil
+			}
+			for i := range list {
+				p := list[i]
+				num, isEp := epNumbers[p.VideoID]
+				if !isEp {
+					continue
+				}
+				if p.SeriesID != "" && p.SeriesID != sid {
+					continue
+				}
+				if resume == nil || p.UpdatedAt > resume.UpdatedAt {
+					pp := p
+					pp.Part = num
+					resume = &pp
+				}
+			}
 		}
-		for i := range list {
-			p := list[i]
-			num, isEp := epNumbers[p.VideoID]
-			if !isEp {
-				continue
-			}
-			if p.SeriesID != "" && p.SeriesID != sid {
-				continue
-			}
-			if resume == nil || p.UpdatedAt > resume.UpdatedAt {
-				pp := p
-				pp.Part = num
-				resume = &pp
-			}
-		}
-	}
-	if ds != nil {
 		if resume != nil && resume.Part > 0 {
 			v.ResumeNumber = resume.Part
 			v.PlayHref = "/watch/" + resume.VideoID + "?t=" + strconv.FormatInt(resume.PositionMs, 10)
@@ -550,15 +603,53 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		// Same saved positions the player uses: watched, in-progress and current marks on
+		// each episode card. Best effort and profile-scoped, so anonymous pages stay plain.
+		s.applyEpisodeProgress(v.Episodes, sid, s.viewer(r).ProfileID)
+		if !v.CanPlay && v.Note == "" {
+			v.Note = "No free episodes are available to play right now."
+		}
 	}
-	// Same saved positions the player uses: watched, in-progress and current marks on
-	// each episode card. Best effort and profile-scoped, so anonymous pages stay plain.
-	s.applyEpisodeProgress(v.Episodes, sid, s.viewer(r).ProfileID)
-	if !v.CanPlay && v.Note == "" {
-		v.Note = "No free episodes are available to play right now."
+	if ds != nil {
+		applySeries()
+	}
+	// A confirmed ?play=1 must redirect, so it resolves the series before any byte is
+	// written; otherwise the head is painted first and the rest streams in after.
+	if playNow {
+		if ds == nil {
+			got, serr := s.svc.DramaSeriesByID(ctx, id, d, force)
+			if serr != nil {
+				log.Printf("drama episodes %s: %v", id, serr)
+				v.SeriesFailed = true
+				v.Note = episodeFriendlyError(serr) + " The episode list can be retried."
+			} else {
+				ds = got
+			}
+			applySeries()
+		}
+		if v.PlayHref != "" {
+			http.Redirect(w, r, v.PlayHref, http.StatusFound)
+			return
+		}
+	}
+	pending := ds == nil
+	s.renderHead(w, "dramaHead", v, http.StatusOK)
+	if pending {
+		flushResponse(w)
+	}
+	if ds == nil {
+		got, serr := s.svc.DramaSeriesByID(ctx, id, d, force)
+		if serr != nil {
+			log.Printf("drama episodes %s: %v", id, serr)
+			v.SeriesFailed = true
+			v.Note = episodeFriendlyError(serr) + " The episode list can be retried."
+		} else {
+			ds = got
+		}
+		applySeries()
 	}
 
-	if d.AuthorUID != "" {
+	if d != nil && d.AuthorUID != "" {
 		recs, rerr := s.svc.DramaRecommendations(ctx, id, d.AuthorUID, false)
 		if rerr != nil {
 			log.Printf("drama recommendations %s: %v", id, rerr)
@@ -569,14 +660,23 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 				v.Recommendations = v.Recommendations[:12]
 			}
 		}
+	} else if hasRow && row.AuthorUID != "" {
+		recs, rerr := s.svc.DramaRecommendations(ctx, id, row.AuthorUID, false)
+		if rerr != nil {
+			log.Printf("drama recommendations %s: %v", id, rerr)
+			v.RecNote = "More dramas could not load right now."
+		} else {
+			v.Recommendations = dramaItemViews(recs, 0)
+			if len(v.Recommendations) > 12 {
+				v.Recommendations = v.Recommendations[:12]
+			}
+		}
+	} else {
+		v.RecNote = "More like this is not available right now."
 	}
 	// Confirmed next-drama play from the player's end card: only after the viewer taps
-	// Play, never silently. The drama page already chose Continue or the first free part.
-	if r.URL.Query().Get("play") == "1" && v.PlayHref != "" {
-		http.Redirect(w, r, v.PlayHref, http.StatusFound)
-		return
-	}
-	s.render(w, "drama", v, http.StatusOK)
+	// Play, never silently. It was resolved before the head above.
+	s.renderPart(w, "dramaTail", v)
 }
 
 func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {

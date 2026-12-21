@@ -267,6 +267,36 @@ func (s *Server) render(w http.ResponseWriter, name string, data any, status int
 	}
 }
 
+// renderHead writes the first half of a streamed page: headers, status and the
+// template part that can be painted before any slow work finishes.
+func (s *Server) renderHead(w http.ResponseWriter, name string, data any, status int) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	w.WriteHeader(status)
+	if err := s.tpl.ExecuteTemplate(w, name, data); err != nil {
+		log.Printf("template %s: %v", name, err)
+	}
+}
+
+// renderPart writes the rest of a page whose head is already on the wire, so it
+// must not set headers or a status again.
+func (s *Server) renderPart(w http.ResponseWriter, name string, data any) {
+	if err := s.tpl.ExecuteTemplate(w, name, data); err != nil {
+		log.Printf("template %s: %v", name, err)
+	}
+}
+
+// flushResponse pushes what has been written so far to the client, so a browser
+// paints the page head while the server is still working on the rest.
+func flushResponse(w http.ResponseWriter) {
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
 func friendlyError(err error) string {
 	switch {
 	case errors.Is(err, ErrBadInput):
