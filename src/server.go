@@ -222,6 +222,7 @@ func (s *Server) routes() {
 	f("POST /api/bookmark", s.handlePostBookmark)
 	f("POST /api/admin/hq/override", s.adminOnly(s.handleAdminHQOverride))
 	f("GET /api/admin/hq/status", s.adminOnly(s.handleAdminHQStatus))
+	f("GET /admin/hq", s.adminOnly(s.handleAdminHQPage))
 	f("POST /api/like", s.handlePostLike)
 	f("GET /api/likes", s.handleGetLikes)
 	f("GET /api/lists", s.handleGetLists)
@@ -265,6 +266,7 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		"player.css": "text/css; charset=utf-8",
 		"player.js":  "text/javascript; charset=utf-8",
 		"social.js":  "text/javascript; charset=utf-8",
+		"hq.js":      "text/javascript; charset=utf-8",
 	}
 	if ct, ok := types[r.PathValue("name")]; ok {
 		s.serveEmbedded(w, r, r.PathValue("name"), ct)

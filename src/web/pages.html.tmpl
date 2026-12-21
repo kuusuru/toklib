@@ -198,7 +198,7 @@
         <p class="sub">Translator API: <code data-copy-text="/admin/api/translations">/admin/api/translations</code> <button type="button" data-copy="/admin/api/translations" onclick="if(navigator.clipboard){navigator.clipboard.writeText(this.dataset.copy)}">Copy</button></p>
       </section>
       <section aria-label="Genres"><h3>Genres &amp; collections</h3>
-        <p class="sub">{{.Center.GenreCount}} genres · {{.Center.GenreLinks}} drama-genre links · <a href="/admin/genres">Open genre admin</a></p>
+        <p class="sub">{{.Center.GenreCount}} genres · {{.Center.GenreLinks}} drama-genre links · <a href="/admin/genres">Open genre admin</a> · <a href="/admin/hq">Open HQ gate</a></p>
       </section>
       <section aria-label="Search and Trending"><h3>Search &amp; Trending</h3>
         <p class="sub">{{.Catalog.Total}} dramas · {{.Center.Plays7d}} plays in the last 7 days · trending source: {{.Center.TrendingSource}}</p>
@@ -940,5 +940,49 @@
   <nav class="bottomnav" aria-label="Main"><a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a><a href="/discover"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a><a class="active" href="/mylist" aria-current="page"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a></nav>
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "social.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "admin_hq"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}</head>
+<body class="loginpage">
+  <header class="topbar">
+    <a class="brand" href="/admin">TokLib admin</a>
+    <span class="spacer"></span>
+    <a class="modeswitch" href="/admin">Dashboard</a>
+    <a class="modeswitch" href="/admin/feed">Feed</a>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
+  </header>
+  <main class="loginwrap">
+    <h1>HQ gate</h1>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <p class="sub">Publish or quarantine a drama by hand. An override sticks: the scanner leaves the row alone. Showing up to 100 rows.</p>
+    <p class="sub" id="hqCounts" aria-live="polite">ingested <strong data-hq-count="ingested">{{index .Counts "ingested"}}</strong> · scanning <strong data-hq-count="scanning">{{index .Counts "scanning"}}</strong> · published <strong data-hq-count="published">{{index .Counts "published"}}</strong> · quarantined <strong data-hq-count="quarantined">{{index .Counts "quarantined"}}</strong> · total <strong>{{.Total}}</strong></p>
+    <p><button type="button" id="hqRefresh" class="modeswitch">Refresh counts</button> <span class="sub" id="hqStatus" role="status"></span></p>
+    <nav class="disctabs" aria-label="HQ status filter">
+      <a class="{{if not .Filter}}active{{end}}" href="/admin/hq">Needs attention</a>
+      {{range .Statuses}}<a class="{{if eq $.Filter .}}active{{end}}" href="/admin/hq?status={{.}}">{{.}} ({{index $.Counts .}})</a>{{end}}
+    </nav>
+    {{if .Rows}}
+    <section aria-label="HQ gate rows">
+      {{range .Rows}}
+      <div class="genreline" data-hq-row="{{.DramaID}}">
+        <p><strong>{{if .Title}}{{.Title}}{{else}}Drama {{.DramaID}}{{end}}</strong> <span class="sub">drama {{.DramaID}} · <span data-hq-status>{{.Status}}</span>{{if .Override}} · override: {{.Override}}{{end}}{{if .CheckedAt}} · checked {{.CheckedAt}}{{end}}</span></p>
+        {{if .Reason}}<p class="sub" data-hq-reason>{{.Reason}}</p>{{else}}<p class="sub" data-hq-reason></p>{{end}}
+        <div class="pwform">
+          <label class="sub" style="margin:0">Override reason (optional) <input type="text" name="reason" maxlength="200" placeholder="Why this decision?" data-hq-reason-input></label>
+          <button type="button" data-hq-action="publish" {{if eq .Status "published"}}disabled{{end}}>Publish</button>
+          <button type="button" data-hq-action="quarantine" {{if eq .Status "quarantined"}}disabled{{end}}>Quarantine</button>
+        </div>
+      </div>
+      {{end}}
+    </section>
+    {{else}}
+    <p class="sub">No dramas {{if .Filter}}with status <strong>{{.Filter}}</strong>{{else}}needing attention{{end}}.</p>
+    {{end}}
+    <noscript><p class="sub">Override buttons need JavaScript; the API is POST /api/admin/hq/override.</p></noscript>
+  </main>
+  <script src="{{asset "hq.js"}}" defer></script>
 </body>
 </html>{{end}}

@@ -404,6 +404,51 @@ func (s *Store) CatalogHQCounts() (map[string]int, error) {
 	return out, rows.Err()
 }
 
+// HQRow is one catalog row for the HQ admin list: gate state plus the title the
+// admin acts on. DramaID is the canonical series id.
+type HQRow struct {
+	DramaID   string   `json:"drama_id"`
+	Title     string   `json:"title"`
+	Status    HQStatus `json:"status"`
+	Reason    string   `json:"reason,omitempty"`
+	Override  string   `json:"override,omitempty"`
+	CheckedAt int64    `json:"checked_at,omitempty"`
+}
+
+// CatalogHQList returns rows for the admin view. A status filter limits to one
+// machine state; an empty filter returns every row, needs-attention first
+// (scanning, ingested, quarantined, then published). Limit is clamped to 1..200.
+func (s *Store) CatalogHQList(status string, limit int) ([]HQRow, error) {
+	if limit < 1 {
+		limit = 100
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	q := `SELECT id, title, hq_status, hq_reason, hq_override, hq_checked_at FROM drama_catalog`
+	args := []any{}
+	if status != "" {
+		q += ` WHERE hq_status=?`
+		args = append(args, status)
+	}
+	q += ` ORDER BY CASE hq_status WHEN 'scanning' THEN 0 WHEN 'ingested' THEN 1 WHEN 'quarantined' THEN 2 ELSE 3 END, hq_checked_at DESC, id ASC LIMIT ?`
+	args = append(args, limit)
+	rows, err := s.reader().Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []HQRow
+	for rows.Next() {
+		var r HQRow
+		if err := rows.Scan(&r.DramaID, &r.Title, &r.Status, &r.Reason, &r.Override, &r.CheckedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // --- scanner ---
 
 // HQScanStats is one scan pass.
@@ -672,4 +717,48 @@ func (s *Server) handleAdminHQStatus(w http.ResponseWriter, r *http.Request) {
 		"min_height":  hqMinHeight,
 		"min_bitrate": hqMinBitrate,
 	})
+}
+
+// AdminHQView backs the /admin/hq page: gate counts, the filtered row list, and
+// the active filter. Rows carry the same fields the override API returns.
+type AdminHQView struct {
+	Title    string
+	Counts   map[string]int
+	Statuses []string
+	Filter   string
+	Rows     []HQRow
+	Total    int
+	Error    string
+	SignedIn bool
+}
+
+// handleAdminHQPage renders the HQ gate admin view: counts from the store, a
+// filterable row list, and publish/quarantine override buttons (driven by hq.js
+// against /api/admin/hq/override).
+func (s *Server) handleAdminHQPage(w http.ResponseWriter, r *http.Request) {
+	filter := r.URL.Query().Get("status")
+	if filter != "" && !hqValidStatus(HQStatus(filter)) {
+		filter = ""
+	}
+	counts, cerr := s.st.CatalogHQCounts()
+	if cerr != nil {
+		log.Printf("admin hq counts: %v", cerr)
+	}
+	rows, err := s.st.CatalogHQList(filter, 100)
+	v := AdminHQView{Title: "Admin · HQ gate", Counts: counts, Statuses: []string{"ingested", "scanning", "published", "quarantined"}, Filter: filter, Rows: rows, SignedIn: s.viewer(r).SignedIn()}
+	if v.Counts == nil {
+		v.Counts = map[string]int{}
+		for _, st := range hqAllStatuses {
+			v.Counts[string(st)] = 0
+		}
+	}
+	v.Total = 0
+	for _, n := range v.Counts {
+		v.Total += n
+	}
+	if err != nil {
+		log.Printf("admin hq list %q: %v", filter, err)
+		v.Error = "Could not read the gate list."
+	}
+	s.render(w, "admin_hq", v, http.StatusOK)
 }
