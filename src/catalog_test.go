@@ -569,3 +569,29 @@ func TestPosterGatedDropsCoverlessItems(t *testing.T) {
 		t.Fatalf("posterGated = %+v, want only the two covered items", got)
 	}
 }
+
+// The React hub owns "/": it must not pay for the legacy server-page stylesheet, and its
+// 98 KB module must be discovered in the head (modulepreload) instead of at the end of body.
+// Server-rendered pages keep app.css.
+func TestHubHeadDropsLegacyCSSAndPreloadsHubJS(t *testing.T) {
+	env := newStage2TestEnvWorker(t, "active", catalogWorkerScript)
+	status, html := env.get(t, "/")
+	if status != 200 {
+		t.Fatalf("/ status=%d", status)
+	}
+	if strings.Contains(html, "/static/app.css") {
+		t.Fatal("hub page still loads the legacy app.css")
+	}
+	pre := strings.Index(html, `rel="modulepreload"`)
+	hub := strings.Index(html, `<script type="module"`)
+	inst := strings.Index(html, "/static/install.js")
+	if pre < 0 || hub < 0 || pre > hub {
+		t.Fatalf("hub.js modulepreload missing or after the module script: preload=%d script=%d", pre, hub)
+	}
+	if inst < 0 || inst > pre {
+		t.Fatalf("install.js must stay before the hub script: install=%d preload=%d", inst, pre)
+	}
+	if status, page := env.get(t, "/discover"); status != 200 || !strings.Contains(page, "/static/app.css") {
+		t.Fatalf("server page lost app.css: status=%d", status)
+	}
+}
