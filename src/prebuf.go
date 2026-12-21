@@ -192,7 +192,9 @@ func (s *Service) fillPrefetch(ctx context.Context, id string, row ProxyStream) 
 	return entry, nil
 }
 
-// PrefetchVideo fills the RAM prebuffer for one video ID (singleflighted; safe to call often).
+// PrefetchVideo warms one video ID for the next episode, cheapest tier first: nothing if
+// it is already hot on disk, a promote from the Telegram tier if it is there, and only
+// then the RAM prebuffer fill from upstream. Singleflighted; safe to call often.
 func (s *Service) PrefetchVideo(ctx context.Context, id string) error {
 	id, ok := CanonicalVideoID(id)
 	if !ok {
@@ -203,6 +205,19 @@ func (s *Service) PrefetchVideo(ctx context.Context, id string) error {
 	}
 	if _, ok := s.pre.Get(id); ok {
 		return nil
+	}
+	if s.mediaCache != nil {
+		if _, hot, _ := s.mediaCache.store.Stat("v:" + id); hot {
+			return nil
+		}
+		if s.mediaCache.cold != nil {
+			meta, found, err := s.mediaCache.coldStat(ctx, "v:"+id)
+			if err == nil && found && meta.Size > 0 {
+				// Already archived: pull it into the hot cache instead of the network.
+				s.mediaCache.enqueuePromote("v:" + id)
+				return nil
+			}
+		}
 	}
 	_, err := s.prefetchFlight.Do("warm:"+id, func() (*prebufEntry, error) {
 		if e, ok := s.pre.Get(id); ok {

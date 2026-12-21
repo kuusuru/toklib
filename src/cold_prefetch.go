@@ -17,6 +17,9 @@ import (
 // Defaults for the whole-drama cold upload. The queue is deliberately larger than a long
 // drama (hundreds of episodes) so one started drama never drops, while a pathological list
 // still has a hard bound and every drop is counted and logged.
+// coldStatTimeout bounds one background HEAD to the bucket.
+const coldStatTimeout = 10 * time.Second
+
 const (
 	defaultColdPrefetchWorkers = 2
 	defaultColdPrefetchQueue   = 256
@@ -214,7 +217,9 @@ func redactURLs(err error) string {
 // process uploads one episode unless the bucket already has it.
 func (p *dramaColdPrefetch) process(id string) {
 	key := "v:" + id
-	_, exists, statErr := p.cold.Stat(key)
+	statCtx, statCancel := context.WithTimeout(p.ctx, coldStatTimeout)
+	_, exists, statErr := p.cold.Stat(statCtx, key)
+	statCancel()
 	if statErr == nil && exists {
 		p.skipped.Add(1)
 		return
@@ -230,7 +235,10 @@ func (p *dramaColdPrefetch) process(id string) {
 				return
 			case <-time.After(wait):
 			}
-			if _, ok, err2 := p.cold.Stat(key); err2 == nil {
+			retryCtx, retryCancel := context.WithTimeout(p.ctx, coldStatTimeout)
+			_, ok, err2 := p.cold.Stat(retryCtx, key)
+			retryCancel()
+			if err2 == nil {
 				retried = true
 				if ok {
 					p.skipped.Add(1)

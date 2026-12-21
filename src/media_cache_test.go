@@ -240,11 +240,16 @@ func TestMediaCacheOpenRangeStreamsFromGrowingFill(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("open range status=%d, want 200", resp.StatusCode)
+	// A satisfiable Range always gets 206, bytes=0- included: iOS decides it may scrub
+	// by the status, and a 200 makes it treat the answer as a non-seekable stream.
+	if resp.StatusCode != http.StatusPartialContent {
+		t.Fatalf("open range status=%d, want 206", resp.StatusCode)
 	}
 	if resp.ContentLength != int64(len(env.content)) {
 		t.Fatalf("open range Content-Length=%d, want %d", resp.ContentLength, len(env.content))
+	}
+	if got, want := resp.Header.Get("Content-Range"), fmt.Sprintf("bytes 0-%d/%d", len(env.content)-1, len(env.content)); got != want {
+		t.Fatalf("open range Content-Range=%q, want %q", got, want)
 	}
 	if got := resp.Header.Get("Accept-Ranges"); got != "bytes" {
 		t.Fatalf("open range Accept-Ranges=%q", got)
@@ -562,7 +567,7 @@ func (f *fakeCold) putCount() int {
 	return f.puts
 }
 
-func (f *fakeCold) Stat(key string) (BlobMeta, bool, error) {
+func (f *fakeCold) Stat(_ context.Context, key string) (BlobMeta, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.statFails > 0 {
