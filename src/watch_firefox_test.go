@@ -59,7 +59,7 @@ func TestWatchPlayerFirefoxPiPToggleIsolation(t *testing.T) {
 		`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>`,
 		`class="railhandle" type="button" data-act="railtoggle"`,
 		`id="watchRailTab" class="railtab"`,
-		`id="watchFullscreen" class="wctl"`,
+		`id="watchFullscreen" class="wctl wctl-icon"`,
 		// The glyph-only button must carry intrinsic size too, so it never renders as
 		// an empty pill when a engine drops the CSS rule (Mikaeel's phone, 18 Dec).
 		`<svg width="17" height="17" viewBox="0 0 24 24" fill="none"`,

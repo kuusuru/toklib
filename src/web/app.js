@@ -1547,6 +1547,7 @@
         [doc.querySelector('.watchtoptext strong'), root.querySelector('.watchtoptext strong')],
         [doc.querySelector('.watchtoptext small'), root.querySelector('.watchtoptext small')],
         [doc.querySelector('.watchnote'), root.querySelector('.watchnote')],
+        [doc.querySelector('.eppilltext'), root.querySelector('.eppilltext')],
       ];
       for (const [f, l] of pairs) if (f && l) l.textContent = f.textContent;
       const freshRail = freshRoot.querySelector('.watchrail');
@@ -2602,7 +2603,10 @@
     // bar and enters fullscreen; tap or hover reveals them again; the rail edge tab stays
     // as the bring-back affordance.
     function setUiHidden(h) { root.classList.toggle('uihidden', h); }
-    function revealUi() { setUiHidden(false); root.classList.remove('controls-hidden'); }
+    // Every reveal path resets the auto-hide timer in player.js too: without this a
+    // tap could bring the controls back and the old 3 s timer hide them again at once,
+    // leaving buttons that look visible but cannot be tapped.
+    function revealUi() { setUiHidden(false); root.classList.remove('controls-hidden'); root.dispatchEvent(new CustomEvent('toklib:reveal')); }
     // The fullscreen button itself is handled in player.js (page-scoped): element
     // fullscreen where the browser has it, in-page immersive mode on iPhone, where the
     // native video player would hide our controls and the next-episode handover.
