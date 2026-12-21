@@ -5,6 +5,7 @@ import { DramaCard } from '../components/DramaCard.jsx';
 import { ScrollRow, SectionHead } from '../components/SectionRow.jsx';
 // Loaded on demand: the dialog pulls in Radix Dialog, which first paint never needs.
 const SearchDialog = React.lazy(() => import('../components/SearchDialog.jsx').then((m) => ({ default: m.SearchDialog })));
+const SocialShelf = React.lazy(() => import('../components/SocialShelf.jsx').then((m) => ({ default: m.SocialShelf })));
 import { apiJSON, featuredShelfOf, initialsOf } from '../lib.js';
 import { InstallPrompt } from '../components/InstallPrompt.jsx';
 
@@ -223,6 +224,7 @@ export function Home() {
             {data.notice ? <p role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/[.06] px-3 py-2 text-xs text-amber-100/90">{data.notice}</p> : null}
             {hero.length ? <HeroCarousel items={hero} /> : null}
             <ContinueRow items={cont} />
+            <Suspense fallback={null}><SocialShelf /></Suspense>
             <SeasonalShelf shelf={seasonal} />
             {keep(forYou).length ? (
               <section aria-labelledby="foryou-heading">

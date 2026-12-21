@@ -434,6 +434,17 @@
       <button type="submit" class="modeswitch">Add profile</button>
     </form>
     {{end}}
+    {{if .Profiles}}
+    <form id="renameProfileForm" class="pwform">
+      <label class="sub" for="renameProfileSelect" style="margin:0">Profile to rename</label>
+      <select id="renameProfileSelect" aria-label="Profile to rename">
+        {{range .Profiles}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+      </select>
+      <input id="renameProfileName" type="text" maxlength="30" placeholder="New name" required aria-label="New profile name">
+      <button type="submit" class="modeswitch">Rename</button>
+    </form>
+    <p id="renameProfileStatus" class="sub" role="status" aria-live="polite"></p>
+    {{end}}
     <section id="account" style="margin:1.6rem 0 2.4rem;padding:1rem;border:1px solid var(--line,#2a2a33);border-radius:14px;background:var(--card,#14141a)" aria-labelledby="accountTitle">
       <h2 id="accountTitle" style="margin:0 0 .25rem;font-size:1.05rem">Account</h2>
       <p class="sub">Tap a profile above to switch. This device stays signed in until you sign out.</p>
@@ -446,6 +457,7 @@
     </section>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "social.js"}}" defer></script>
 </body>
 </html>{{end}}
 
@@ -683,7 +695,18 @@
           {{if .CanPlay}}<a class="bigplay" href="{{.PlayHref}}"><span class="playglyph" aria-hidden="true">▶</span><span>{{.PlayLabel}}</span></a>{{else if .SeriesFailed}}<a class="bigplay" href="{{.RefreshURL}}"><span class="playglyph" aria-hidden="true">↻</span><span>Try loading episodes again</span></a>{{else}}<span class="bigplay disabled" aria-disabled="true">No free episode to play</span>{{end}}
           <div class="dramaactions">
             <button class="actbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-kind="drama" data-key="{{.Drama.ID}}" data-label="{{.Drama.Title}}" data-subtitle="{{.EPLabel}}" aria-pressed="{{.Saved}}"><span class="actico" aria-hidden="true">♡</span><span class="actlabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>
+            <button class="actbtn js-like" type="button" data-drama="{{.Drama.ID}}" aria-pressed="false"><span class="actico" aria-hidden="true">♥</span><span class="actlabel">Like</span><span class="like-count" aria-hidden="true"></span></button>
+            <button class="actbtn js-lists" type="button" data-drama="{{.Drama.ID}}" aria-expanded="false" aria-controls="listPicker"><span class="actico" aria-hidden="true">☰</span><span class="actlabel">Add to list</span></button>
             <button class="actbtn js-share" type="button" data-title="{{.Drama.Title}}"><span class="actico" aria-hidden="true">↗</span><span class="actlabel">Share</span></button>
+          </div>
+          <div class="listpicker" id="listPicker" hidden>
+            <p class="listpicker-head">Add to a list</p>
+            <div id="listPickerRows" class="listpicker-rows"></div>
+            <form id="newListForm" class="listpicker-new">
+              <input id="newListName" type="text" maxlength="40" placeholder="New list name" aria-label="New list name" required>
+              <button type="submit">Create &amp; add</button>
+            </form>
+            <p class="listpicker-status" id="listPickerStatus" role="status" aria-live="polite"></p>
           </div>
         </div>
       </div>
@@ -771,6 +794,7 @@
     </div>
   {{end}}
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "social.js"}}" defer></script>
   <script src="{{asset "drama.js"}}" defer></script>
 </body>
 </html>{{end}}
@@ -890,6 +914,12 @@
   <header class="dramatop simple"><a class="brand" href="/discover">TokLib</a><span class="spacer"></span></header>
   <main class="listwrap">
     <div class="listhead"><h1>My List</h1><a class="pillbtn ghost" href="/discover">Discover</a></div>
+    <div role="tablist" aria-label="My List views" style="display:flex;gap:.45rem;flex-wrap:wrap">
+      <button type="button" role="tab" class="tag listtab active" data-listtab="saved" aria-selected="true">Saved</button>
+      <button type="button" role="tab" class="tag listtab" data-listtab="history" aria-selected="false">History</button>
+      <button type="button" role="tab" class="tag listtab" data-listtab="lists" aria-selected="false">My lists</button>
+    </div>
+    <div id="savedPanel">
     {{if .Empty}}<div class="listempty"><p class="sub">Nothing saved yet. Open a drama and tap My List, or start watching to keep your place here.</p><a class="pillbtn" href="/discover">Discover dramas</a></div>{{end}}
     {{if .Continue}}
     <section><div class="secheadrow"><h2>Continue watching</h2><span class="sub smallnote">Recently watched</span></div><div class="moregrid savedgrid">
@@ -903,8 +933,12 @@
     <section><div class="secheadrow"><h2>Saved creators &amp; queues</h2></div><ul class="otherlist">
       {{range .Other}}<li><a href="{{.Href}}"><strong>{{.Label}}</strong><small>{{if .Subtitle}}{{.Subtitle}}{{else}}{{.Kind}}{{end}}</small></a></li>{{end}}
     </ul></section>{{end}}
+    </div>
+    <section id="historyPanel" hidden aria-label="Watch history"><div class="secheadrow"><h2>History</h2><span class="sub smallnote">What you have watched, most recent first</span></div><div id="historyRows"></div></section>
+    <section id="listsPanel" hidden aria-label="Your lists"><div class="secheadrow"><h2>My lists</h2><span class="sub smallnote">Your custom lists</span></div><div id="listsRows"></div></section>
   </main>
   <nav class="bottomnav" aria-label="Main"><a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a><a href="/discover"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a><a class="active" href="/mylist" aria-current="page"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a></nav>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "social.js"}}" defer></script>
 </body>
 </html>{{end}}
