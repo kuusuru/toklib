@@ -508,10 +508,28 @@ func (p *dramaColdPrefetch) uploadOnce(ctx context.Context, key string, row Prox
 	if size <= 0 {
 		return 0, fmt.Errorf("empty media")
 	}
-	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+	if err := tmp.Close(); err != nil {
 		return 0, err
 	}
-	if err := p.cold.PutObject(ctx, key, tmp, size, ct); err != nil {
+	// Scrub the recorder's metadata out of an MP4 before it becomes the permanent copy.
+	// The scrub is conservative and a no-op when it cannot remove a box without breaking
+	// chunk offsets; a failure never blocks the archive.
+	if p.svc.cfg != nil && p.svc.cfg.HQScrub && isMP4Content(ct, tmp.Name()) {
+		if removed, serr := scrubMP4Metadata(tmp.Name()); serr != nil {
+			log.Printf("cold archive %s: metadata scrub skipped: %v", key, serr)
+		} else if removed > 0 {
+			log.Printf("cold archive %s: scrubbed %d metadata bytes", key, removed)
+			if st, serr := os.Stat(tmp.Name()); serr == nil {
+				size = st.Size()
+			}
+		}
+	}
+	body, err := os.Open(tmp.Name())
+	if err != nil {
+		return 0, err
+	}
+	defer body.Close()
+	if err := p.cold.PutObject(ctx, key, body, size, ct); err != nil {
 		return 0, err
 	}
 	p.bytes.Add(size)

@@ -206,8 +206,15 @@ func (s *Store) CatalogPut(d Drama, source string, rank int) (bool, error) {
 		free = 1
 	}
 	if inserted {
-		_, err = s.db.Exec(`INSERT INTO drama_catalog(id,title,data,sources,rank,views,limited_free,label_hot,label_new,episodes,first_seen,release_at,last_seen,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			id, d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, d.NumVideos, now, d.ReleaseAt, now, now)
+		// A new row enters the HQ gate as ingested: it stays off the hub until the
+		// prober (or an admin override) publishes it. With the gate switched off
+		// (TOKLIB_HQ_GATE=0) ingest publishes immediately, as before the gate existed.
+		hqStatus := HQPublished
+		if hqGateEnabled {
+			hqStatus = HQIngested
+		}
+		_, err = s.db.Exec(`INSERT INTO drama_catalog(id,title,data,sources,rank,views,limited_free,label_hot,label_new,episodes,first_seen,release_at,last_seen,updated_at,hq_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			id, d.Title, string(blob), strings.Join(sources, ","), rank, d.Views, free, hot, newFlag, d.NumVideos, now, d.ReleaseAt, now, now, string(hqStatus))
 		if err == nil {
 			err = s.SyncDramaGenres(d)
 		}
@@ -275,11 +282,12 @@ func (s *Store) catalogRowsQuery(query string, args ...any) ([]CatalogRow, error
 // indexes created in OpenStore (see store.go).
 const (
 	catalogSampleSQL = `SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
+		WHERE hq_status='published'
 		ORDER BY CASE WHEN rank>0 THEN 0 ELSE 1 END, rank ASC, views DESC, id ASC LIMIT ?`
 	catalogNewSQL = `SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
-		WHERE label_new=1 OR sources LIKE '%theme:9%' ORDER BY CASE WHEN release_at>0 THEN release_at ELSE first_seen END DESC, id ASC LIMIT ?`
+		WHERE hq_status='published' AND (label_new=1 OR sources LIKE '%theme:9%') ORDER BY CASE WHEN release_at>0 THEN release_at ELSE first_seen END DESC, id ASC LIMIT ?`
 	catalogCenturySQL = `SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
-		WHERE episodes>=? ORDER BY episodes DESC, views DESC, id ASC LIMIT ?`
+		WHERE hq_status='published' AND episodes>=? ORDER BY episodes DESC, views DESC, id ASC LIMIT ?`
 )
 
 // CatalogSample returns a high-signal subset for the home hub shelves: real ranked dramas first,
@@ -296,7 +304,7 @@ func (s *Store) CatalogRanked(limit int) ([]CatalogRow, error) {
 		limit = 12
 	}
 	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
-		WHERE rank>0 ORDER BY rank ASC, id ASC LIMIT ?`, limit)
+		WHERE hq_status='published' AND rank>0 ORDER BY rank ASC, id ASC LIMIT ?`, limit)
 }
 
 func (s *Store) CatalogNew(limit int) ([]CatalogRow, error) {
@@ -341,7 +349,7 @@ func (s *Store) CatalogPage(offset, limit int) ([]CatalogRow, error) {
 		limit = 100
 	}
 	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
-		ORDER BY views DESC, id ASC LIMIT ? OFFSET ?`, limit, offset)
+		WHERE hq_status='published' ORDER BY views DESC, id ASC LIMIT ? OFFSET ?`, limit, offset)
 }
 
 func (s *Store) CatalogSearch(q string, offset, limit int) ([]CatalogRow, int, error) {
@@ -365,11 +373,11 @@ func (s *Store) CatalogSearch(q string, offset, limit int) ([]CatalogRow, int, e
 	// FTS5 over title, synopsis and theme names only: a creator handle, nickname or
 	// caption is not in the index and can never match here.
 	var total int
-	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM drama_fts WHERE drama_fts MATCH ?`, match).Scan(&total); err != nil {
+	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM drama_fts JOIN drama_catalog c ON c.id=drama_fts.id WHERE drama_fts MATCH ? AND c.hq_status='published'`, match).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.catalogRowsQuery(`SELECT c.data,c.sources,c.rank,c.first_seen,c.release_at,c.last_seen,c.updated_at,c.title_en,c.description_en,c.source_lang,c.translated_hash,c.translated_at,c.translate_attempts,c.translate_next_at
-		FROM drama_catalog c JOIN drama_fts ON drama_fts.id=c.id WHERE drama_fts MATCH ?
+		FROM drama_catalog c JOIN drama_fts ON drama_fts.id=c.id WHERE drama_fts MATCH ? AND c.hq_status='published'
 		ORDER BY c.views DESC, c.id ASC LIMIT ? OFFSET ?`, match, limit, offset)
 	return rows, total, err
 }
