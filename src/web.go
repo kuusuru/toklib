@@ -91,10 +91,14 @@ func assetVersionValid(name, v string) bool {
 	switch name {
 	case "app.css", "app.js", "drama.css", "drama.js", "install.js", "player.css", "player.js":
 		return v == shellVersion
-	case "hub/hub.css":
-		return v == hubAssetVersions["hub.css"]
-	case "hub/hub.js":
-		return v == hubAssetVersions["hub.js"]
+	case "hub/hub.css", "hub/hub.js":
+		return v == hubAssetVersions[strings.TrimPrefix(name, "hub/")]
+	}
+	if strings.HasPrefix(name, "hub/") {
+		// Split chunks carry a content hash in their own file name, so the name is the version.
+		base := strings.TrimPrefix(name, "hub/")
+		_, ok := hubAssetVersions[base]
+		return ok && strings.HasPrefix(base, "chunk-")
 	}
 	return false
 }
@@ -142,11 +146,14 @@ func hubAssets() map[string]string {
 
 func (s *Server) handleHubStatic(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	types := map[string]string{"hub.css": "text/css; charset=utf-8", "hub.js": "text/javascript; charset=utf-8"}
-	ct, ok := types[name]
-	if !ok {
+	// Only names the build actually produced: hub.js, hub.css and split chunk files.
+	if _, ok := hubAssetVersions[name]; !ok {
 		http.NotFound(w, r)
 		return
+	}
+	ct := "text/javascript; charset=utf-8"
+	if strings.HasSuffix(name, ".css") {
+		ct = "text/css; charset=utf-8"
 	}
 	s.serveEmbedded(w, r, "hub/"+name, ct)
 }

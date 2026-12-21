@@ -1,4 +1,4 @@
-{{define "head"}}
+{{define "headmeta"}}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0b0f">
@@ -10,6 +10,9 @@
 <script src="{{asset "install.js"}}"></script>
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" href="/icons/icon-192.png">
+{{end}}
+
+{{define "head"}}{{template "headmeta" .}}
 <link rel="stylesheet" href="{{asset "app.css"}}">
 <title>{{.Title}} · TokLib</title>
 {{end}}
@@ -34,7 +37,10 @@
 
 {{define "index"}}<!doctype html>
 <html lang="en" class="dark">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{hubasset "hub.css"}}"></head>
+<head>{{template "headmeta" .}}
+<link rel="modulepreload" href="{{hubasset "hub.js"}}">
+<link rel="stylesheet" href="{{hubasset "hub.css"}}">
+<title>{{.Title}} · TokLib</title></head>
 <body class="home">
   {{if .Error}}<p class="error" role="alert" style="padding:1rem">{{.Error}}</p>{{end}}
   <div id="toklib-root"></div>

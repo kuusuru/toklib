@@ -1,11 +1,47 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Header } from '../components/Header.jsx';
 import { HeroCarousel } from '../components/HeroCarousel.jsx';
 import { DramaCard } from '../components/DramaCard.jsx';
 import { ScrollRow, SectionHead } from '../components/SectionRow.jsx';
-import { SearchDialog } from '../components/SearchDialog.jsx';
+// Loaded on demand: the dialog pulls in Radix Dialog, which first paint never needs.
+const SearchDialog = React.lazy(() => import('../components/SearchDialog.jsx').then((m) => ({ default: m.SearchDialog })));
 import { apiJSON, featuredShelfOf, initialsOf } from '../lib.js';
 import { InstallPrompt } from '../components/InstallPrompt.jsx';
+
+// Mount a rail only when it is within one screen of the viewport. The section keeps a
+// reserved height so the rails below it do not all share one sentinel position.
+function useNearViewport(ref, force, margin = '400px') {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near || force) return undefined;
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setNear(true); return undefined; }
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) { setNear(true); io.disconnect(); }
+    }, { rootMargin: margin });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near, force]);
+  return near || force;
+}
+
+function LazyRail({ id, sec, items, force, onNear }) {
+  const ref = useRef(null);
+  const near = useNearViewport(ref, force);
+  useEffect(() => { if (near) onNear(); }, [near, onNear]);
+  return (
+    <section ref={ref} id={id} aria-labelledby={id} className="cv-auto" style={near ? undefined : { minHeight: '16rem' }}>
+      {near ? (
+        <>
+          <SectionHead title={sec.name} subtitle={sec.slug ? 'Genre' : 'Theme'} href={sec.slug ? '/genre/' + sec.slug : '/discover'} icon="▤" id={id} />
+          <ScrollRow label={sec.name}>
+            {items.map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
+          </ScrollRow>
+        </>
+      ) : null}
+    </section>
+  );
+}
 
 function fmtPosition(ms) {
   const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
@@ -94,12 +130,16 @@ function SeasonalShelf({ shelf }) {
   );
 }
 
-function CategoryPills({ genres, seasonal }) {
+function CategoryPills({ genres, seasonal, onJump }) {
   const [active, setActive] = useState('all');
   const jump = (id, key) => {
     setActive(key);
-    const node = document.getElementById(id);
-    if (node) node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (onJump) onJump(id);
+    // The target rail may not be mounted yet; wait for the commit that mounts it.
+    setTimeout(() => {
+      const node = document.getElementById(id);
+      if (node) node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 0);
   };
   const named = genres.filter((g) => g.slug && g.name).slice(0, 12);
   return (
@@ -120,7 +160,12 @@ export function Home() {
   const [cont, setCont] = useState(null);
   const [error, setError] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchLoaded, setSearchLoaded] = useState(false);
   const [highOnly, setHighOnly] = useState(false);
+  const [openRails, setOpenRails] = useState(() => new Set());
+  const revealRail = (id) => setOpenRails((set) => (set.has(id) ? set : new Set(set).add(id)));
+
+  useEffect(() => { if (searchOpen) setSearchLoaded(true); }, [searchOpen]);
 
   useEffect(() => {
     let alive = true;
@@ -157,7 +202,7 @@ export function Home() {
           <p role="alert" className="text-rose-300">{error}</p>
           <a href="/" className="mt-4 inline-block rounded-full bg-primary px-5 py-2 text-sm font-bold no-underline text-primary-foreground">Retry</a>
         </main>
-        <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+        {searchLoaded ? <Suspense fallback={null}><SearchDialog open={searchOpen} onOpenChange={setSearchOpen} /></Suspense> : null}
       </div>
     );
   }
@@ -187,7 +232,7 @@ export function Home() {
                 </ScrollRow>
               </section>
             ) : null}
-            <CategoryPills genres={genres} seasonal={seasonal} />
+            <CategoryPills genres={genres} seasonal={seasonal} onJump={revealRail} />
             {categories.length ? (
               <section aria-labelledby="categories-heading">
                 <SectionHead title="Browse by category" subtitle="More ways into the catalog" href="/discover?tab=categories" icon="▦" id="categories-heading" />
@@ -232,14 +277,10 @@ export function Home() {
                 </ScrollRow>
               </section>
             ) : null}
-            {rails.filter((sec) => keep(sec.items).length).map((sec) => (
-              <section key={(sec.slug || sec.name)} aria-labelledby={'genre-' + (sec.slug || sec.name)} className="cv-auto">
-                <SectionHead title={sec.name} subtitle={sec.slug ? 'Genre' : 'Theme'} href={sec.slug ? '/genre/' + sec.slug : '/discover'} icon="▤" id={'genre-' + (sec.slug || sec.name)} />
-                <ScrollRow label={sec.name}>
-                  {keep(sec.items).map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
-                </ScrollRow>
-              </section>
-            ))}
+            {rails.filter((sec) => keep(sec.items).length).map((sec) => {
+              const id = 'genre-' + (sec.slug || sec.name);
+              return <LazyRail key={id} id={id} sec={sec} items={keep(sec.items)} force={openRails.has(id)} onNear={() => revealRail(id)} />;
+            })}
             {isEmpty ? (
               <section className="rounded-2xl border-2 border-dashed border-white/5 bg-card/20 py-16 text-center">
                 <p className="text-sm text-muted-foreground">The catalog is still loading. Try again in a moment.</p>
@@ -253,7 +294,7 @@ export function Home() {
           </>
         )}
       </main>
-      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      {searchLoaded ? <Suspense fallback={null}><SearchDialog open={searchOpen} onOpenChange={setSearchOpen} /></Suspense> : null}
     </div>
   );
 }
