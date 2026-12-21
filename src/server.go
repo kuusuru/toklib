@@ -264,6 +264,7 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		"install.js": "text/javascript; charset=utf-8",
 		"player.css": "text/css; charset=utf-8",
 		"player.js":  "text/javascript; charset=utf-8",
+		"social.js":  "text/javascript; charset=utf-8",
 	}
 	if ct, ok := types[r.PathValue("name")]; ok {
 		s.serveEmbedded(w, r, r.PathValue("name"), ct)
