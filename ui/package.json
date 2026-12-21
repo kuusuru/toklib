@@ -6,7 +6,8 @@
   "description": "TokLib drama hub UI adapted from the archived SnapReels React/Tailwind/Radix patterns. Compiles once to content-hashed static assets embedded by the Go server.",
   "scripts": {
     "build": "node build.mjs",
-    "check": "node --check src/app.js && node --check src/lib.js"
+    "check": "node --check src/app.js && node --check src/lib.js",
+    "test": "node src/featured.test.mjs && node src/install_prompt.test.mjs"
   },
   "dependencies": {
     "react": "^19.2.1",

@@ -4,7 +4,7 @@ import { HeroCarousel } from '../components/HeroCarousel.jsx';
 import { DramaCard } from '../components/DramaCard.jsx';
 import { ScrollRow, SectionHead } from '../components/SectionRow.jsx';
 import { SearchDialog } from '../components/SearchDialog.jsx';
-import { apiJSON, initialsOf } from '../lib.js';
+import { apiJSON, featuredShelfOf, initialsOf } from '../lib.js';
 import { InstallPrompt } from '../components/InstallPrompt.jsx';
 
 function fmtPosition(ms) {
@@ -70,36 +70,22 @@ function ContinueRow({ items }) {
   );
 }
 
-function featuredShelfOf(data) {
-  const raw = data && (data.featured_shelf || data.featured || data.seasonal);
-  if (!raw) return null;
-  if (Array.isArray(raw)) {
-    return raw.length ? { label: 'Christmas Dramas', subtitle: 'Holiday Spotlight', items: raw } : null;
-  }
-  const items = Array.isArray(raw.items) ? raw.items : Array.isArray(raw.dramas) ? raw.dramas : [];
-  if (!items.length) return null;
-  return {
-    label: raw.label || raw.name || 'Christmas Dramas',
-    subtitle: raw.subtitle || 'Holiday Spotlight',
-    items,
-  };
-}
-
 // Seasonal shelf is backend-driven. It renders nothing when the setting is off,
 // the genre is missing, or the shelf has no poster-gated items.
 function SeasonalShelf({ shelf }) {
   if (!shelf) return null;
+  const showAll = shelf.slug ? '/genre/' + shelf.slug : '/discover';
   return (
     <section aria-labelledby="seasonal-heading" className="seasonal-shelf rounded-2xl p-3 md:p-4">
       <div className="mb-3 flex items-end justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-xl bg-amber-200/10 text-base text-amber-200">❄</span>
+          <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-xl bg-amber-200/10 text-base text-amber-200">✦</span>
           <div>
             <p className="text-[.62rem] font-bold uppercase tracking-[.18em] text-amber-200/80">{shelf.subtitle}</p>
             <h2 id="seasonal-heading" className="text-base font-black tracking-tight md:text-lg">{shelf.label}</h2>
           </div>
         </div>
-        <a href="/discover" className="flex-none rounded-full px-2.5 py-1 text-[.72rem] font-bold text-amber-100 no-underline hover:bg-amber-200/10">Show all</a>
+        <a href={showAll} className="flex-none rounded-full px-2.5 py-1 text-[.72rem] font-bold text-amber-100 no-underline hover:bg-amber-200/10">Show all</a>
       </div>
       <ScrollRow label={shelf.label}>
         {shelf.items.map((item, i) => <DramaCard key={item.id} item={item} index={i} rank={item.rank} compact />)}
@@ -108,7 +94,7 @@ function SeasonalShelf({ shelf }) {
   );
 }
 
-function CategoryPills({ genres, hasSeasonal }) {
+function CategoryPills({ genres, seasonal }) {
   const [active, setActive] = useState('all');
   const jump = (id, key) => {
     setActive(key);
@@ -119,7 +105,7 @@ function CategoryPills({ genres, hasSeasonal }) {
   return (
     <div role="group" aria-label="Filter by genre" className="hide-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:-mx-6 md:px-6">
       <button type="button" aria-pressed={active === 'all'} onClick={() => { setActive('all'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={active === 'all' ? 'flex-none rounded-full bg-primary px-3 py-1.5 text-xs font-extrabold text-primary-foreground' : 'flex-none rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-muted-foreground'}>All</button>
-      {hasSeasonal ? <button type="button" aria-pressed={active === 'christmas'} onClick={() => jump('seasonal-heading', 'christmas')} className={active === 'christmas' ? 'flex-none rounded-full bg-amber-200 px-3 py-1.5 text-xs font-extrabold text-amber-950' : 'flex-none rounded-full border border-amber-200/20 bg-amber-200/5 px-3 py-1.5 text-xs font-semibold text-amber-100'}>Christmas</button> : null}
+      {seasonal ? <button type="button" aria-pressed={active === 'seasonal'} onClick={() => jump('seasonal-heading', 'seasonal')} className={active === 'seasonal' ? 'flex-none rounded-full bg-amber-200 px-3 py-1.5 text-xs font-extrabold text-amber-950' : 'flex-none rounded-full border border-amber-200/20 bg-amber-200/5 px-3 py-1.5 text-xs font-semibold text-amber-100'}>Featured</button> : null}
       <a href="/trending" className="flex-none rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-muted-foreground no-underline">Trending</a>
       <a href="/discover?tab=new" className="flex-none rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-muted-foreground no-underline">New releases</a>
       {named.map((g) => (
@@ -201,7 +187,7 @@ export function Home() {
                 </ScrollRow>
               </section>
             ) : null}
-            <CategoryPills genres={genres} hasSeasonal={!!seasonal} />
+            <CategoryPills genres={genres} seasonal={seasonal} />
             {categories.length ? (
               <section aria-labelledby="categories-heading">
                 <SectionHead title="Browse by category" subtitle="More ways into the catalog" href="/discover?tab=categories" icon="▦" id="categories-heading" />

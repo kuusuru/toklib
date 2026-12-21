@@ -72,3 +72,28 @@ export function labelsOf(item) {
   if (item.is_limited_free) out.push(['LIMITED FREE', 'border border-amber-300/40 bg-amber-300/10 text-amber-200']);
   return out;
 }
+
+// Featured / seasonal shelf from /api/home. The backend sends one
+// { name, slug, items } object; an array or the older featured_shelf/seasonal
+// keys are accepted too. Items without an id are dropped and duplicates are
+// removed, and an empty result is null, so the hub never renders an empty rail.
+export function featuredShelfOf(data) {
+  const raw = data && (data.featured_shelf || data.featured || data.seasonal);
+  if (!raw) return null;
+  const isList = Array.isArray(raw);
+  const list = isList ? raw : Array.isArray(raw.items) ? raw.items : Array.isArray(raw.dramas) ? raw.dramas : [];
+  const seen = new Set();
+  const items = list.filter((it) => {
+    const id = it && String(it.id || '');
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+  if (!items.length) return null;
+  const slug = isList ? '' : String(raw.slug || '');
+  const genres = data && Array.isArray(data.genres) ? data.genres : [];
+  const genreName = slug ? ((genres.find((g) => g && g.slug === slug) || {}).name || '') : '';
+  const label = (isList ? '' : String(raw.label || raw.name || '')) || genreName || 'Featured';
+  const subtitle = genreName && genreName.toLowerCase() !== label.toLowerCase() ? genreName : 'Featured';
+  return { label, subtitle, slug, items };
+}
