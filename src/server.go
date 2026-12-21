@@ -178,6 +178,9 @@ func (s *Server) routes() {
 	f("GET /api/onboarding/genres", s.handleAPIOnboardingGenres)
 	f("POST /api/onboarding/genres", s.handleAPIOnboardingGenres)
 	f("GET /api/config", s.handleAPIConfig)
+	// Liveness for deploys and QA: commit, schema, db and cold-tier state. No auth, but it
+	// stays under the global rate limit and CSP middleware like every other route.
+	f("GET /healthz", s.handleHealthz)
 	f("GET /api/session", s.handleAPISession)
 	f("POST /api/auth/session", s.handleAuthSession)
 	f("POST /api/auth/signout", s.handleAuthSignout)

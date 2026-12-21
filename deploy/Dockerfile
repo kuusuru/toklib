@@ -5,7 +5,8 @@ WORKDIR /src
 COPY src/go.mod src/go.sum ./
 RUN go mod download
 COPY src/ ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/toklib .
+ARG COMMIT=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.commitSHA=$COMMIT" -o /out/toklib .
 
 FROM node:22-bookworm-slim
 RUN apt-get update \

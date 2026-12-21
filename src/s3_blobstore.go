@@ -167,6 +167,27 @@ func (s *S3Store) keyFromObject(obj string) (string, bool) {
 
 func (s *S3Store) Stats() *S3Stats { return &s.stats }
 
+// Health checks that the Telegram gateway answers a bucket-root HEAD. It is used by
+// /healthz and returns only an error: no endpoint, credential or response text can leak
+// into the health body.
+//
+// The gateway is not a general-purpose S3 service, so a bucket-root HEAD may answer 403
+// or 404 even while it is healthy. Any answer below 500 counts as reachable; a 5xx or a
+// transport error does not.
+func (s *S3Store) Health(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	resp, err := s.client.do(ctx, http.MethodHead, "", nil, nil, nil, 0)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 500 {
+		return fmt.Errorf("tg-s3 health: HTTP %d", resp.StatusCode)
+	}
+	return nil
+}
+
 // Stat is a HEAD Object: it proves existence and returns size/content type. The caller
 // owns the deadline: a HEAD on a request path gets a couple of seconds, a background one
 // more.

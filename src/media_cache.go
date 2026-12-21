@@ -277,6 +277,14 @@ func NewMediaCache(store BlobStore, fillTimeout time.Duration, maxFills int) *Me
 
 func (c *MediaCache) Store() BlobStore { return c.store }
 
+// Cold returns the cold-tier store, or nil when the cold tier is disabled.
+func (c *MediaCache) Cold() ColdBlobStore {
+	if c == nil {
+		return nil
+	}
+	return c.cold
+}
+
 // EnableCold attaches the remote tier and starts one bounded upload worker and one promote
 // worker. Both queues are best-effort: a full queue drops the job instead of blocking playback.
 func (c *MediaCache) EnableCold(cold ColdBlobStore) {

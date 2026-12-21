@@ -106,6 +106,15 @@ func NewService(cfg *Config, up *Upstream, st *Store) *Service {
 
 // StartDramaColdPrefetch schedules every episode of one drama for cold-tier upload. It is
 // a no-op without the cold tier and fires at most once per drama per process.
+// ColdStore returns the Telegram S3 cold tier, or nil when it is not configured.
+func (s *Service) ColdStore() *S3Store {
+	if s == nil || s.mediaCache == nil {
+		return nil
+	}
+	cold, _ := s.mediaCache.Cold().(*S3Store)
+	return cold
+}
+
 func (s *Service) StartDramaColdPrefetch(dramaID string) {
 	if s == nil || s.coldPre == nil {
 		return
