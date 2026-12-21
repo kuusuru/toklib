@@ -356,7 +356,7 @@ func TestStage2DramaDetailPlayerAndPaidGuard(t *testing.T) {
 		`My GOD Only Says Yes`,
 		`Left at the altar and buried in debt`,
 		`Contract Lovers`, `Sudden Wealth`,
-		`116 episodes`, `Play · Episode 1`, `href="/watch/7715280724953156885"`,
+		`116 episodes`, `Play episode 1`, `href="/watch/7715280724953156885"`,
 		`LIMITED FREE`, `data-kind="drama"`, `data-key="7715233405928641556"`, `Share`,
 		`More like this`, `The Billionaire&#39;s Runaway Bride`,
 		`href="/drama/7720000000000000001"`,
@@ -569,7 +569,7 @@ func TestStage2MyListProgressAndBookmark(t *testing.T) {
 		t.Fatalf("progress save = %v", prog)
 	}
 	_, html = env.get(t, "/drama/7715233405928641556")
-	if !strings.Contains(html, "Continue · Episode 3") || !strings.Contains(html, `href="/watch/`+fakeEpisodeID(3)+`?t=42000"`) {
+	if !strings.Contains(html, "Resume episode 3") || !strings.Contains(html, `href="/watch/`+fakeEpisodeID(3)+`?t=42000"`) {
 		t.Fatal("drama detail did not show continue progress")
 	}
 	status, list := env.get(t, "/mylist")
