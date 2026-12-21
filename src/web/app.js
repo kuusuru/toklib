@@ -1198,9 +1198,10 @@
 
   // WATCH_SHORTCUTS_BEGIN
   // Keyboard and gesture shortcuts for the watch player (Mikaeel 18 Dec, via Soren):
-  // Space toggles play, Left/Right (and Down/Up) seek, and a double tap likes. On touch a
-  // single tap's play toggle is deferred by the double-tap window so a double tap likes
-  // without pausing; on desktop clicks toggle immediately and a double click likes.
+  // Space toggles play, Left/Right (and Down/Up) seek, and a double tap on the left or
+  // right third seeks back or forward while a centre double tap likes. On touch a single
+  // tap's play toggle is deferred by the double-tap window so a double tap never pauses;
+  // on desktop clicks toggle immediately and a double click likes.
   // Swipe-to-next lives in the gesture factory above. Timers are injectable for tests.
   function createWatchShortcuts(opts) {
     const schedule = opts.schedule || ((fn, ms) => setTimeout(fn, ms));
@@ -1218,6 +1219,18 @@
     function typingTarget(target) {
       if (!target || typeof target.closest !== 'function') return false;
       return !!target.closest('input, textarea, select, [contenteditable="true"]');
+    }
+
+    // Which third of the stage a tap landed in: -1 back, 1 forward, 0 centre.
+    function tapZone(ev) {
+      const x = ev ? Number(ev.clientX) : NaN;
+      const el = ev && ev.target;
+      const box = el && typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+      if (!isFinite(x) || !box || !box.width) return 0;
+      const frac = (x - box.left) / box.width;
+      if (frac < 0.34) return -1;
+      if (frac > 0.66) return 1;
+      return 0;
     }
 
     function keydown(ev) {
@@ -1250,7 +1263,10 @@
         if (at - lastTapAt < DOUBLE_TAP_MS) {
           lastTapAt = -Infinity;
           if (pending) { cancel(pending); pending = 0; }
-          like();
+          const zone = tapZone(ev);
+          if (zone < 0) seekBy(-SEEK_STEP_S);
+          else if (zone > 0) seekBy(SEEK_STEP_S);
+          else like();
           return true;
         }
         lastTapAt = at;
@@ -1332,7 +1348,20 @@
         btn.className = 'watchupnext-cancel';
         btn.textContent = 'Cancel';
         btn.addEventListener('click', () => cancelCountdown());
-        upNext.appendChild(lbl); upNext.appendChild(upNextCount); upNext.appendChild(btn);
+        const play = doc.createElement('button');
+        play.type = 'button';
+        play.className = 'watchupnext-play';
+        play.textContent = 'Play now';
+        play.addEventListener('click', () => {
+          if (!counting) return;
+          stopCountdownTimers();
+          counting = false;
+          const h = pendingHref;
+          pendingHref = '';
+          hideUpNext();
+          if (h) nav(h);
+        });
+        upNext.appendChild(lbl); upNext.appendChild(upNextCount); upNext.appendChild(btn); upNext.appendChild(play);
         root.appendChild(upNext);
       }
       const lbl = upNext.querySelector('.watchupnext-label') || upNext.children[0];
@@ -1340,12 +1369,12 @@
       upNext.classList.toggle('reduced', !!reducedMotion());
       upNext.hidden = false;
       counting = true; remaining = Math.ceil(countdownMs / 1000); pendingHref = href;
-      if (upNextCount) upNextCount.textContent = remaining === 1 ? 'Playing next episode in 1 second' : 'Playing next episode in ' + remaining + ' seconds';
+      if (upNextCount) upNextCount.textContent = 'Next episode in ' + remaining + 's';
       const tick = () => {
         if (!counting) return;
         remaining--;
         if (remaining > 0) {
-          if (upNextCount) upNextCount.textContent = remaining === 1 ? 'Playing next episode in 1 second' : 'Playing next episode in ' + remaining + ' seconds';
+          if (upNextCount) upNextCount.textContent = 'Next episode in ' + remaining + 's';
           upNextTimer = schedule(tick, 1000);
         } else {
           counting = false; const h = pendingHref; pendingHref = '';
@@ -2177,14 +2206,15 @@
     const totalLabel = document.getElementById('watchTimeTotal');
     const speedBtn = document.getElementById('watchSpeed');
     const muteBtn = document.getElementById('watchMute');
+    const playBottom = document.getElementById('watchPlayBottom');
     const endCard = document.getElementById('endCard');
     const endReplay = document.getElementById('endReplay');
     const sheet = document.getElementById('episodeSheet');
     const backdrop = document.getElementById('episodeBackdrop');
     const closeSheetBtn = document.getElementById('closeEpisodes');
     const epNote = document.getElementById('episodeSheetNote');
-    const speeds = [1, 1.25, 1.5, 2, 3];
-    let speedIdx = 0, muted = false, saveTimer = 0, unlocked = false;
+    const speeds = [0.75, 1, 1.25, 1.5, 2, 3];
+    let speedIdx = 1, muted = false, saveTimer = 0, unlocked = false;
     let startMs = Number(root.dataset.startMs) || 0;
     let episode = Number(root.dataset.episode) || 0;
     let series = root.dataset.series || '';
@@ -2221,6 +2251,7 @@
     function setPlayIcon(playing) {
       if (playIcon) playIcon.innerHTML = playing ? PAUSE_SVG : PLAY_SVG;
       if (playBtn) playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+      if (playBottom) { playBottom.innerHTML = playing ? PAUSE_SVG : PLAY_SVG; playBottom.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
       if (stage) stage.classList.toggle('playing', playing);
     }
     function setDuration(sec) {
@@ -2365,9 +2396,10 @@
       }
     }
     if (playBtn) playBtn.addEventListener('click', togglePlay);
-    // Shortcuts: Space toggles, arrows seek, a double tap likes. A heart burst confirms
-    // the like and the liked episodes persist locally (liking is on-device, not a TikTok
-    // write, so it never needs a network call).
+    if (playBottom) playBottom.addEventListener('click', togglePlay);
+    // Shortcuts: Space toggles, arrows seek, a centre double tap likes and side double
+    // taps seek. A heart burst confirms the like and the liked episodes persist locally
+    // (liking is on-device, not a TikTok write, so it never needs a network call).
     const LIKE_KEY = 'toklib:liked';
     let liked = {};
     try { liked = JSON.parse(localStorage.getItem(LIKE_KEY) || '{}') || {}; } catch (e) {}
@@ -2404,7 +2436,7 @@
     const coarsePointer = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     if (stage) stage.addEventListener('click', (ev) => {
       if (ev.target.closest('.watchrail') || ev.target.closest('a') || ev.target.closest('button')) return;
-      if (root.classList.contains('uihidden')) { revealUi(); return; }
+      if (root.classList.contains('uihidden') || root.classList.contains('controls-hidden')) { revealUi(); return; }
       if (watchShortcuts.tap(ev, coarsePointer())) return;
     });
     // Desktop counterpart of the touch double tap: a double click likes.
@@ -2471,12 +2503,12 @@
       speedIdx = (speedIdx + 1) % speeds.length;
       applySpeed();
     });
-    if (muteBtn) muteBtn.addEventListener('click', () => {
-      muted = !muted;
-      video.muted = muted;
-      muteBtn.textContent = muted ? 'Unmute' : 'Mute';
-      muteBtn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
-    });
+    function setMuted(m) {
+      muted = m;
+      video.muted = m;
+      if (muteBtn) { muteBtn.textContent = m ? 'Unmute' : 'Mute'; muteBtn.setAttribute('aria-label', m ? 'Unmute' : 'Mute'); }
+    }
+    if (muteBtn) muteBtn.addEventListener('click', () => setMuted(!muted));
     const openSheet = () => {
       if (!sheet) return;
       sheet.classList.remove('closing');
@@ -2586,7 +2618,7 @@
     // as the bring-back affordance.
     const fsBtn = document.getElementById('watchFullscreen');
     function setUiHidden(h) { root.classList.toggle('uihidden', h); }
-    function revealUi() { if (root.classList.contains('uihidden')) setUiHidden(false); }
+    function revealUi() { setUiHidden(false); root.classList.remove('controls-hidden'); }
     function enterFullscreen() {
       // Fullscreen targets #watchRoot only: children change on swaps and flips.
       if (typeof root.requestFullscreen === 'function') {
@@ -2762,6 +2794,25 @@
       if (p && p.catch) p.catch(() => hideLoading());
     } catch { hideLoading(); }
     updateTime();
+    // Small surface for the page-scoped player.js: it owns layout, drawer and extra
+    // controls without duplicating the playback state machine.
+    window.__toklibWatch = {
+      getVideo: () => video,
+      togglePlay,
+      seekBy,
+      go,
+      openSheet,
+      closeSheet,
+      isSheetOpen: () => !!(sheet && !sheet.hidden),
+      isMuted: () => muted,
+      toggleMute: () => setMuted(!muted),
+      setVolume: (val) => {
+        const v = Math.min(1, Math.max(0, Number(val) || 0));
+        video.volume = v;
+        if (v === 0 && !muted) setMuted(true);
+        else if (v > 0 && muted) setMuted(false);
+      },
+    };
   }
 
   // Instant-style page prefetch on hover/touch/focus. Disabled with ?noprefetch=1 for the bench

@@ -760,7 +760,7 @@
 
 {{define "watch"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}</head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "player.css"}}"></head>
 <body class="watchpage">
   {{if .Error}}
   <header class="dramatop"><a class="roundback" href="/discover" aria-label="Discover">‹</a><span class="spacer"></span></header>
@@ -772,7 +772,7 @@
   <main id="watchRoot" class="watchroot" data-id="{{.Video.ID}}" data-drama="{{.DramaID}}" data-series="{{.SeriesID}}" data-episode="{{.Episode}}" data-total="{{.EpisodeTotal}}" data-prev-href="{{.PrevHref}}" data-title="{{.DramaTitle}}" data-caption="{{.Video.Caption}}" data-duration="{{.Video.Duration}}" data-start-ms="{{.StartMs}}" data-saved="{{.Saved}}" data-bookmark-kind="{{.BookmarkKind}}" data-bookmark-key="{{.BookmarkKey}}" data-bookmark-label="{{.BookmarkLabel}}" data-bookmark-subtitle="{{.BookmarkSubtitle}}" data-up-next-ms="{{.UpNextMs}}" data-autoplay-default="{{.AutoplayDefault}}">
     <header class="watchtop overlay">
       <a class="roundback" href="{{.BackHref}}" aria-label="Back to {{.BackLabel}}">‹</a>
-      <div class="watchtoptext"><strong>{{.TopTitle}}</strong><small>{{if .EpisodeLabel}}{{.EpisodeLabel}}{{else}}{{.BackLabel}}{{end}}</small></div>
+      <div class="watchtoptext"><strong>{{.TopTitle}}</strong><small>{{if .Episode}}Episode {{.Episode}}{{if .EpisodeTotal}} / {{.EpisodeTotal}}{{end}}{{else if .EpisodeLabel}}{{.EpisodeLabel}}{{else}}{{.BackLabel}}{{end}}</small></div>
       <span class="spacer"></span>
     </header>
     <section id="watchStage" class="watchstage">
@@ -795,11 +795,14 @@
       <input id="watchScrub" class="watchscrub" type="range" min="0" max="1000" value="0" aria-label="Seek">
       <div class="watchtime"><span id="watchTimeCur">00:00</span><span id="watchTimeTotal">{{if .DurationLabel}}{{.DurationLabel}}{{else}}00:00{{end}}</span></div>
       <div class="watchctlrow">
+        <button id="watchPlayBottom" class="wctl wctl-icon" type="button" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg></button>
         <button id="watchSpeed" class="wctl" type="button" data-act="speed" aria-label="Playback speed">1x</button>
         <button id="watchMute" class="wctl" type="button" data-act="mute" aria-label="Mute">Mute</button>
+        <label class="watchvol" aria-label="Volume"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg><input id="watchVolume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></label>
         <button id="watchContinuous" class="wctl on" type="button" data-act="continuous" aria-pressed="true" aria-label="Autoplay next episode">Autoplay</button>
+        <button class="wctl wctl-icon" type="button" data-act="episodes" aria-label="Episodes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg></button>
         <button id="watchFullscreen" class="wctl" type="button" data-act="fullscreen" aria-label="Fullscreen, hide controls"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
-        <a class="wctl" href="{{.BackHref}}">{{if .BackLabel}}{{.BackLabel}}{{else}}Back{{end}}</a>
+        <a class="wctl watchback" href="{{.BackHref}}">{{if .BackLabel}}{{.BackLabel}}{{else}}Back{{end}}</a>
         <span class="spacer"></span>
         <span class="watchnote">{{if .Episode}}Episode {{.Episode}}{{if .EpisodeTotal}} / {{.EpisodeTotal}}{{end}}{{else}}TokLib{{end}}</span>
       </div>
@@ -837,9 +840,15 @@
     <div class="sheethandle" aria-hidden="true"></div>
     <div class="sheethead"><strong id="episodeSheetTitle">{{if .DramaTitle}}{{.DramaTitle}}{{else}}Episodes{{end}}</strong><button id="closeEpisodes" class="iconbtn" type="button" aria-label="Close episodes">Close</button></div>
     <p id="episodeSheetNote" class="sub smallnote" role="status" style="margin:0">Episode {{.Episode}} · {{len .Episodes}} episodes</p>
+    <div class="watchinfo">
+      <strong>{{if .DramaTitle}}{{.DramaTitle}}{{else}}Episode{{end}}</strong>
+      <span class="sub">{{if .Episode}}Episode {{.Episode}}{{if .EpisodeTotal}} of {{.EpisodeTotal}}{{end}}{{if .DurationLabel}} · {{.DurationLabel}}{{end}}{{else}}{{len .Episodes}} episodes{{end}}</span>
+      <a class="pillbtn ghost" href="{{.BackHref}}">Open drama page</a>
+    </div>
+    <div id="watchRangeTabs" class="epranges watchranges" role="group" aria-label="Episode ranges" hidden></div>
     <div id="episodeList" class="episodelist watchgrid">
       {{range .Episodes}}
-      {{if .Paid}}<span class="epbtn paid" aria-disabled="true" aria-label="Episode {{.Number}}, paid episode, skipped"><span class="epnum">{{.Number}}</span><small class="eppaid">Paid</small></span>
+      {{if .Paid}}<span class="epbtn paid" aria-disabled="true" aria-label="Episode {{.Number}}, paid episode, skipped" data-episode="{{.Number}}"><span class="epnum">{{.Number}}</span><small class="eppaid">Paid</small></span>
       {{else}}<a class="epbtn {{if .Current}}current{{end}}{{if .Finished}} done{{end}}" href="{{.Href}}" data-episode="{{.Number}}" {{if .Current}}aria-current="true"{{end}} aria-label="Episode {{.Number}}{{if .Finished}}, watched{{else if .WatchedPct}}, {{.WatchedPct}}% watched{{end}}"><span class="epnum">{{.Number}}</span>{{if .Finished}}<span class="epdone" aria-hidden="true">✓</span>{{end}}{{if .WatchedPct}}<span class="epprog" style="--p:{{.WatchedPct}}%" aria-hidden="true"></span>{{end}}</a>{{end}}
       {{end}}
     </div>
@@ -856,6 +865,7 @@
   <p id="watchStatus" class="watchtoast" role="status" aria-live="polite" hidden></p>
   {{end}}
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "player.js"}}" defer></script>
 </body>
 </html>{{end}}
 

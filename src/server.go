@@ -241,10 +241,12 @@ func (s *Server) routes() {
 
 func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	types := map[string]string{
-		"app.css":   "text/css; charset=utf-8",
-		"app.js":    "text/javascript; charset=utf-8",
-		"drama.css": "text/css; charset=utf-8",
-		"drama.js":  "text/javascript; charset=utf-8",
+		"app.css":    "text/css; charset=utf-8",
+		"app.js":     "text/javascript; charset=utf-8",
+		"drama.css":  "text/css; charset=utf-8",
+		"drama.js":   "text/javascript; charset=utf-8",
+		"player.css": "text/css; charset=utf-8",
+		"player.js":  "text/javascript; charset=utf-8",
 	}
 	if ct, ok := types[r.PathValue("name")]; ok {
 		s.serveEmbedded(w, r, r.PathValue("name"), ct)
