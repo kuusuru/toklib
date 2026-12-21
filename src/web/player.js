@@ -119,4 +119,22 @@
   });
 
   revealControls();
+
+  // Fullscreen: element fullscreen where the browser has it (Android, iPad), otherwise
+  // in-page immersive mode. iPhone's native video player is a system surface: it hides
+  // our controls and stops the seamless next-episode handover, so we never enter it.
+  const fsBtn = document.getElementById('watchFullscreen');
+  const setImmersive = (on) => {
+    root.classList.toggle('uihidden', on);
+    if (on) root.classList.remove('controls-hidden');
+  };
+  if (fsBtn) fsBtn.addEventListener('click', () => {
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => setImmersive(false)); return; }
+    if (root.classList.contains('uihidden')) { setImmersive(false); return; }
+    if (typeof root.requestFullscreen === 'function') {
+      root.requestFullscreen({ navigationUI: 'hide' }).catch(() => setImmersive(true));
+      return;
+    }
+    setImmersive(true);
+  });
 })();

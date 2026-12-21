@@ -37,6 +37,7 @@ type SignInView struct {
 type ProfilesView struct {
 	Title          string
 	Profiles       []Profile
+	ActiveProfile  int64
 	MaxProfiles    int
 	IsAdmin        bool
 	PublishableKey string
@@ -99,17 +100,17 @@ func (s *Server) handleProfilesPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/signin", http.StatusFound)
 		return
 	}
-	if s.profileRemembered(r, pv) {
-		http.Redirect(w, r, "/", http.StatusFound)
-		return
-	}
+	// This page is both the gate's picker and the destination of the header's
+	// "Switch profile" / "Account & settings" entries, so it always renders. It used to
+	// bounce a remembered profile straight back to /, which made both menu items look
+	// dead.
 	profs, err := s.st.ProfilesForUser(pv.UserID)
 	if err != nil {
 		log.Printf("profiles: %v", err)
 		http.Error(w, "could not load profiles", http.StatusInternalServerError)
 		return
 	}
-	v := ProfilesView{Title: "Who is watching?", Profiles: profs, MaxProfiles: maxProfilesPerUser, IsAdmin: pv.Role == "admin"}
+	v := ProfilesView{Title: "Who is watching?", Profiles: profs, ActiveProfile: pv.ProfileID, MaxProfiles: maxProfilesPerUser, IsAdmin: pv.Role == "admin"}
 	if clerkConfigured() {
 		v.PublishableKey = strings.TrimSpace(os.Getenv("CLERK_PUBLISHABLE_KEY"))
 		v.FrontendAPI = clerkFrontendAPI()

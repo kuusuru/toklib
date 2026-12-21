@@ -415,9 +415,9 @@
     <label class="rememberprofile"><input type="checkbox" id="rememberProfile"> Remember this profile</label>
     <div class="profilegrid" id="profileGrid">
       {{range .Profiles}}
-      <button class="profilecard" type="button" data-profile-id="{{.ID}}">
+      <button class="profilecard{{if eq .ID $.ActiveProfile}} current{{end}}" type="button" data-profile-id="{{.ID}}" aria-pressed="{{if eq .ID $.ActiveProfile}}true{{else}}false{{end}}"{{if eq .ID $.ActiveProfile}} style="border-color:#fe2c55;box-shadow:inset 0 0 0 1px #fe2c55"{{end}}>
         <span class="profileavatar" aria-hidden="true">{{.Initial}}</span>
-        <span class="profilename">{{.Name}}</span>
+        <span class="profilename">{{.Name}}{{if eq .ID $.ActiveProfile}} <small style="color:#fe2c55;font-size:.68rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase">Watching</small>{{end}}</span>
       </button>
       {{end}}
     </div>
@@ -427,6 +427,16 @@
       <button type="submit" class="modeswitch">Add profile</button>
     </form>
     {{end}}
+    <section id="account" style="margin:1.6rem 0 2.4rem;padding:1rem;border:1px solid var(--line,#2a2a33);border-radius:14px;background:var(--card,#14141a)" aria-labelledby="accountTitle">
+      <h2 id="accountTitle" style="margin:0 0 .25rem;font-size:1.05rem">Account</h2>
+      <p class="sub">Tap a profile above to switch. This device stays signed in until you sign out.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem">
+        <a class="modeswitch" href="/">Back to TokLib</a>
+        <a class="modeswitch" href="/mylist">My List</a>
+        {{if .IsAdmin}}<a class="modeswitch" href="/admin">Admin console</a>{{end}}
+        <button class="modeswitch" type="button" data-signout>Sign out</button>
+      </div>
+    </section>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
 </body>

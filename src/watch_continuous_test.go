@@ -40,14 +40,27 @@ func TestWatchContinuousWiringAndServedSource(t *testing.T) {
 		`commitPage: (prep, o) => watchSwap.commit(prep, o)`,
 		`watchContinuous.maybeWarm(video.currentTime / dur, dur - video.currentTime)`,
 		`delayMs: 0,`,
-		`root.requestFullscreen({ navigationUI: 'hide' })`,
-		`video.webkitEnterFullscreen()`,
-		`webkitendfullscreen`,
+		`countdownMs: 0,`,
 		`function createWatchUnlock(opts)`, `const watchUnlock = createWatchUnlock({ getElements: () => [videoA, videoB] })`,
 		`flipWatchdog`,
 	} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("served app.js missing %q", want)
+		}
+	}
+	// iPhone fullscreen must stay in-page: the native video player cannot show the
+	// next-episode controls or the seamless handover.
+	pj, pbody := getBody(t, env.app.URL+"/static/player.js", nil)
+	if pj.StatusCode != 200 {
+		t.Fatalf("/static/player.js status=%d", pj.StatusCode)
+	}
+	playerJS := string(pbody)
+	if !strings.Contains(playerJS, `root.requestFullscreen({ navigationUI: 'hide' })`) {
+		t.Fatalf("served player.js missing the element-fullscreen path")
+	}
+	for _, src := range []string{js, playerJS} {
+		if strings.Contains(src, "video.webkitEnterFullscreen()") {
+			t.Fatalf("served player code still enters native iOS video fullscreen")
 		}
 	}
 

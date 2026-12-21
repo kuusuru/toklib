@@ -37,7 +37,7 @@ func TestWatchAutoAdvanceWiringAndServedSource(t *testing.T) {
 		`const KEY = 'toklib:autoadv';`,
 		`watchupnext`, `watchupnext-cancel`, `cancelCountdown`,
 		`prefers-reduced-motion`, `getNextLabel: () => {`,
-		`getVideo: () => video`, `data-up-next-ms`, `data-autoplay-default`, `querySelectorAll('#episodeList a')`, `rebindAutoAdv`,
+		`getVideo: () => video`, `countdownMs: 0`, `data-autoplay-default`, `querySelectorAll('#episodeList a')`, `rebindAutoAdv`,
 		`watchAutoAdv.pendingTip();`,
 		`if (watchAutoAdv.handleEnded()) return;`,
 		`getNextHref: () => {`,
@@ -60,7 +60,6 @@ func TestWatchAutoAdvanceWiringAndServedSource(t *testing.T) {
 	}
 	for _, want := range []string{
 		`// WATCH_UNLOCK_BEGIN`, `function createWatchUnlock(opts)`,
-		`root.requestFullscreen({ navigationUI: 'hide' })`,
 		`isAutoplayOn: () => autoplayGate()`,
 		`toklib_profile=`, `SameSite=Lax`, `Max-Age=0`,
 		`createWatchUnlock({ getElements: () => [videoA, videoB] })`,

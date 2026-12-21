@@ -2340,7 +2340,6 @@
     function unbindVideo(el) { if (el) for (const h of videoHandlers) el.removeEventListener(h[0], h[1]); }
     // Auto-advance to the next episode on natural playback end (Mikaeel 18 Dec, via
     // Tariq); see createWatchAutoAdvance for the seek guard and one-advance rule.
-    const upNextAttr = root.getAttribute('data-up-next-ms');
     const watchAutoAdv = createWatchAutoAdvance({
       root,
       video,
@@ -2348,7 +2347,7 @@
       isAutoplayOn: () => autoplayGate(),
       episode,
       delayMs: 0,
-      ...(upNextAttr !== null && upNextAttr !== '' ? { countdownMs: Number(upNextAttr) } : {}),
+      countdownMs: 0, // seamless handover: no "next episode in Xs" card
       getEpisode: () => episode,
       nav: (href) => { go(href, { autoplay: true, natural: true }); },
       getNextHref: () => {
@@ -2381,7 +2380,9 @@
         return n ? n.getAttribute('href') : '';
       },
       onRetry: () => {
-        if (watchContinuous && watchContinuous.retry()) return;
+        // Fresh watch page instead of the same stale media URL.
+        const id = root.getAttribute('data-id') || '';
+        if (id) { watchSwap.swap('/watch/' + id, { force: true }); return; }
         try { video.load(); } catch (e) {}
       },
     });
@@ -2616,31 +2617,13 @@
     // Fullscreen hide-all-buttons (Mikaeel 18 Dec, via Soren): hides the rail and bottom
     // bar and enters fullscreen; tap or hover reveals them again; the rail edge tab stays
     // as the bring-back affordance.
-    const fsBtn = document.getElementById('watchFullscreen');
     function setUiHidden(h) { root.classList.toggle('uihidden', h); }
     function revealUi() { setUiHidden(false); root.classList.remove('controls-hidden'); }
-    function enterFullscreen() {
-      // Fullscreen targets #watchRoot only: children change on swaps and flips.
-      if (typeof root.requestFullscreen === 'function') {
-        try {
-          const p = root.requestFullscreen({ navigationUI: 'hide' });
-          if (p && p.catch) p.catch(() => setUiHidden(true));
-        } catch (e) { setUiHidden(true); }
-        return;
-      }
-      // iOS: element fullscreen is unavailable, so use the active video element
-      // (not the initial videoA) and restore the UI when it ends.
-      if (video && typeof video.webkitEnterFullscreen === 'function') {
-        try { video.webkitEnterFullscreen(); setUiHidden(true); } catch (e) { setUiHidden(true); }
-        return;
-      }
-      setUiHidden(true);
-    }
-    if (fsBtn) fsBtn.addEventListener('click', enterFullscreen);
-    [videoA, videoB].filter(Boolean).forEach((el) => {
-      el.addEventListener('webkitendfullscreen', revealUi);
-    });
+    // The fullscreen button itself is handled in player.js (page-scoped): element
+    // fullscreen where the browser has it, in-page immersive mode on iPhone, where the
+    // native video player would hide our controls and the next-episode handover.
     root.addEventListener('pointermove', () => { if (root.classList.contains('uihidden')) revealUi(); });
+    root.addEventListener('pointerdown', () => { if (root.classList.contains('uihidden')) revealUi(); }, { passive: true });
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) revealUi(); });
     // One delegated click handler for every in-place episode target plus the rail
     // buttons that used to be bound directly, so swapped-in rail/sheet markup keeps
@@ -2920,11 +2903,13 @@
   // Sign out revokes the server session first, then ends the Clerk session. Bound
   // outside loadClerk() so they work even when Clerk fails to load.
   const serverSignOut = () => fetch('/api/auth/signout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
-  const out = document.getElementById('signOutBtn');
-  if (out) out.addEventListener('click', () => {
+  const signOutViewer = () => {
     clearProfileCookie();
     serverSignOut().then(() => (clerkInstance ? clerkInstance.signOut() : Promise.resolve())).then(() => { location.href = '/signin'; });
-  });
+  };
+  const out = document.getElementById('signOutBtn');
+  if (out) out.addEventListener('click', signOutViewer);
+  document.querySelectorAll('[data-signout]').forEach((btn) => btn.addEventListener('click', signOutViewer));
   const adminOut = document.getElementById('adminSignOut');
   if (adminOut) adminOut.addEventListener('click', () => {
     clearProfileCookie();

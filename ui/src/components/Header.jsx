@@ -79,7 +79,7 @@ function ProfileMenu({ session }) {
         <div role="menu" aria-label="Profile menu" className="absolute right-0 top-[calc(100%+8px)] z-50 w-56 overflow-hidden rounded-xl border border-white/10 bg-popover p-1.5 shadow-2xl">
           <p className="px-2.5 py-1.5 text-[.68rem] font-bold uppercase tracking-[.14em] text-muted-foreground">Signed in as {name}</p>
           <a role="menuitem" href="/profiles" className="block rounded-lg px-2.5 py-2 text-sm no-underline hover:bg-muted/60">Switch profile</a>
-          <a role="menuitem" href="/profiles" className="block rounded-lg px-2.5 py-2 text-sm no-underline hover:bg-muted/60">Account &amp; settings</a>
+          <a role="menuitem" href="/profiles#account" className="block rounded-lg px-2.5 py-2 text-sm no-underline hover:bg-muted/60">Account &amp; settings</a>
           <a role="menuitem" href="/mylist" className="block rounded-lg px-2.5 py-2 text-sm no-underline hover:bg-muted/60">Watch history</a>
           {session.is_admin ? <a role="menuitem" href="/admin" className="block rounded-lg px-2.5 py-2 text-sm no-underline hover:bg-muted/60">Admin console</a> : null}
           <button role="menuitem" type="button" onClick={async () => { try { await fetch('/api/auth/signout', { method: 'POST' }); } catch (e) {} location.href = '/'; }} className="mt-1 block w-full rounded-lg border-t border-white/5 px-2.5 py-2 text-left text-sm text-rose-200 hover:bg-rose-400/10">Sign out</button>
