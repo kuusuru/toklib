@@ -817,12 +817,9 @@
         <button id="watchMute" class="wctl" type="button" data-act="mute" aria-label="Mute">Mute</button>
         <label class="watchvol" aria-label="Volume"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg><input id="watchVolume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></label>
         <button id="watchContinuous" class="wctl on" type="button" data-act="continuous" aria-pressed="true" aria-label="Autoplay next episode">Autoplay</button>
-        <button class="wctl wctl-icon" type="button" data-act="episodes" aria-label="Episodes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg></button>
-        <button id="watchFullscreen" class="wctl" type="button" data-act="fullscreen" aria-label="Fullscreen, hide controls"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
-        <a class="wctl watchback" href="{{.BackHref}}">{{if .BackLabel}}{{.BackLabel}}{{else}}Back{{end}}</a>
-        <span class="spacer"></span>
-        <span class="watchnote">{{if .Episode}}Episode {{.Episode}}{{if .EpisodeTotal}} / {{.EpisodeTotal}}{{end}}{{else}}TokLib{{end}}</span>
+        <button id="watchFullscreen" class="wctl wctl-icon" type="button" data-act="fullscreen" aria-label="Fullscreen, hide controls"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
       </div>
+      {{if .Episodes}}<button id="watchEpisodePill" class="watcheppill" type="button" data-act="episodes" aria-label="Choose episode"><span class="eppillico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg></span><span class="eppilltext">Episode {{.Episode}}{{if .EpisodeTotal}} of {{.EpisodeTotal}}{{end}}</span><span class="eppillchev" aria-hidden="true">⌃</span></button>{{end}}
     </div>
     <section id="endCard" class="endcard" hidden aria-label="Up next">
       <div class="endcardbox">
@@ -895,8 +892,8 @@
     <div class="listhead"><h1>My List</h1><a class="pillbtn ghost" href="/discover">Discover</a></div>
     {{if .Empty}}<div class="listempty"><p class="sub">Nothing saved yet. Open a drama and tap My List, or start watching to keep your place here.</p><a class="pillbtn" href="/discover">Discover dramas</a></div>{{end}}
     {{if .Continue}}
-    <section><div class="secheadrow"><h2>Continue watching</h2></div><div class="contlist">
-      {{range .Continue}}<a class="controw" href="{{.Href}}"><span class="contposter"><img src="{{.Cover}}" alt="" loading="lazy"></span><span class="continfo"><strong>{{if .Part}}Episode {{.Part}}{{else}}Episode{{end}}</strong><small>{{.Caption}}</small><small class="pos">Resume at {{.PositionLabel}}</small></span></a>{{end}}
+    <section><div class="secheadrow"><h2>Continue watching</h2><span class="sub smallnote">Recently watched</span></div><div class="moregrid savedgrid">
+      {{range .Continue}}<a class="morecard" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span><strong>{{if .Part}}Episode {{.Part}}{{else}}{{.Caption}}{{end}}</strong><span class="dramameta"><span class="pos">Resume at {{.PositionLabel}}</span></span></a>{{end}}
     </div></section>{{end}}
     {{if .Saved}}
     <section><div class="secheadrow"><h2>Saved dramas</h2><span class="sub smallnote">{{len .Saved}} saved</span></div><div class="moregrid savedgrid">

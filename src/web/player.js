@@ -22,6 +22,8 @@
     }, 3000);
   };
   root.addEventListener('pointermove', revealControls);
+  root.addEventListener('pointerdown', revealControls, { passive: true });
+  root.addEventListener('toklib:reveal', revealControls);
   document.addEventListener('focusin', revealControls);
   document.addEventListener('play', revealControls, true);
   document.addEventListener('pause', revealControls, true);
