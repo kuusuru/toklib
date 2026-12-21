@@ -10,7 +10,7 @@ import (
 
 func putDrama(t *testing.T, st *Store, d Drama, source string, rank int) {
 	t.Helper()
-	if _, err := st.CatalogPut(d, source, rank); err != nil {
+	if _, err := st.catalogPutPublished(d, source, rank); err != nil {
 		t.Fatalf("catalog put %s: %v", d.ID, err)
 	}
 }
@@ -302,7 +302,7 @@ func TestGenreBackfillOnOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CatalogPut(Drama{ID: "7719000000000000711", Title: "Old Drama", Themes: []DramaTag{{Name: "Mystery"}, {Name: "Crime"}}}, "theme:1", 0); err != nil {
+	if _, err := st.catalogPutPublished(Drama{ID: "7719000000000000711", Title: "Old Drama", Themes: []DramaTag{{Name: "Mystery"}, {Name: "Crime"}}}, "theme:1", 0); err != nil {
 		t.Fatal(err)
 	}
 	// Simulate a store from before the feature: no genre rows at all, catalog intact.

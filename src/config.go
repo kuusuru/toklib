@@ -52,6 +52,12 @@ type Config struct {
 	ColdPrefetchQueue      int
 	ColdArchive            bool
 	ColdArchivePause       time.Duration
+	HQGate                 bool
+	HQScanInterval         time.Duration
+	HQProbeEpisodes        int
+	HQMinHeight            int
+	HQMinBitrate           int64
+	HQScrub                bool
 	S3Endpoint             string
 	S3Bucket               string
 	S3Region               string
@@ -176,6 +182,12 @@ func LoadConfig() (*Config, error) {
 		ColdPrefetchQueue:      envNum("TOKLIB_COLD_PREFETCH_QUEUE", 256),
 		ColdArchive:            env("TOKLIB_COLD_ARCHIVE", "0") == "1",
 		ColdArchivePause:       envDur("TOKLIB_COLD_ARCHIVE_PAUSE", 30*time.Second),
+		HQGate:                 env("TOKLIB_HQ_GATE", "1") != "0",
+		HQScanInterval:         envDur("TOKLIB_HQ_SCAN_INTERVAL", time.Minute),
+		HQProbeEpisodes:        envNum("TOKLIB_HQ_PROBE_EPISODES", hqSampleEpisodes),
+		HQMinHeight:            envNum("TOKLIB_HQ_MIN_HEIGHT", hqMinHeight),
+		HQMinBitrate:           int64(envNum("TOKLIB_HQ_MIN_BITRATE", int(hqMinBitrate))),
+		HQScrub:                env("TOKLIB_HQ_SCRUB", "1") != "0",
 		S3Endpoint:             env("TOKLIB_TG_S3_ENDPOINT", ""),
 		S3Bucket:               env("TOKLIB_TG_S3_BUCKET", ""),
 		S3Region:               env("TOKLIB_TG_S3_REGION", "us-east-1"),

@@ -25,7 +25,7 @@ func TestHubLiveHarness(t *testing.T) {
 	older := Drama{ID: "7719000000000000101", Title: "Older Drama", NumVideos: 10, Cover: "/s/d/7719000000000000101", LabelNew: true}
 	newer := Drama{ID: "7719000000000000102", Title: "Newer Drama", NumVideos: 12, Cover: "/s/d/7719000000000000102", LabelNew: true}
 	for _, d := range []Drama{older, newer} {
-		if _, err := env.st.CatalogPut(d, "theme:9", 0); err != nil {
+		if _, err := env.st.catalogPutPublished(d, "theme:9", 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -51,7 +51,7 @@ func TestHubLiveHarness(t *testing.T) {
 	centuryMid := Drama{ID: "7719000000000000104", Title: "Long Runner", NumVideos: 116, Cover: "/s/d/7719000000000000104"}
 	centuryShort := Drama{ID: "7719000000000000105", Title: "Almost Century", NumVideos: 99, Cover: "/s/d/7719000000000000105"}
 	for _, d := range []Drama{centuryMid, centuryMajor, centuryShort} {
-		if _, err := env.st.CatalogPut(d, "theme:10", 0); err != nil {
+		if _, err := env.st.catalogPutPublished(d, "theme:10", 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -68,7 +68,7 @@ func TestHubLiveHarness(t *testing.T) {
 		d    Drama
 		rank int
 	}{{twinB, 2}, {twinA, 1}, {third, 3}} {
-		if _, err := env.st.CatalogPut(put.d, "theme:7", put.rank); err != nil {
+		if _, err := env.st.catalogPutPublished(put.d, "theme:7", put.rank); err != nil {
 			t.Fatal(err)
 		}
 	}

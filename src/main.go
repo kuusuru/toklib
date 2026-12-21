@@ -44,8 +44,10 @@ func main() {
 	httpSrv := &http.Server{Addr: cfg.Addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	applyHQConfig(cfg)
 	svc.Start(ctx)
 	svc.catalogStart(ctx)
+	svc.hqStart(ctx)
 	go func() {
 		log.Printf("toklib listening on %s (proxy=%v, yt-dlp=%v, collector=%v)", cfg.Addr, cfg.UpstreamProxy != "", cfg.YtDlpPath != "", cfg.CollectorReady())
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

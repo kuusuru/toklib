@@ -69,7 +69,7 @@ func TestAdminCenterRequiresGate(t *testing.T) {
 
 func TestAdminCenterRendersRealData(t *testing.T) {
 	env := newSignedInStage2TestEnv(t, "active")
-	if _, err := env.st.CatalogPut(Drama{ID: "7719000000000000099", Title: "Seed Drama", NumVideos: 2}, "test", 0); err != nil {
+	if _, err := env.st.catalogPutPublished(Drama{ID: "7719000000000000099", Title: "Seed Drama", NumVideos: 2}, "test", 0); err != nil {
 		t.Fatal(err)
 	}
 	st, body := env.get(t, "/admin")

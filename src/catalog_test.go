@@ -125,6 +125,13 @@ func decodeHome(t *testing.T, body []byte) HomeDataResp {
 
 func TestCatalogHubHomeBuildsRealCatalogAndFiltersPaid(t *testing.T) {
 	env := newStage2TestEnvWorker(t, "active", catalogWorkerScript)
+	// The HQ gate keeps freshly ingested rows off the hub. Publish them, as the scanner
+	// or an admin would, wherever this test expects the catalog to be visible.
+	publishAll := func() {
+		if _, err := env.st.db.Exec(`UPDATE drama_catalog SET hq_status='published'`); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	// Main "/" is the drama hub shell: Go-rendered page + React island with content-versioned
 	// hub assets, no SnapReels template drama titles or placeholder stats.
@@ -147,6 +154,13 @@ func TestCatalogHubHomeBuildsRealCatalogAndFiltersPaid(t *testing.T) {
 	resp, body := getBody(t, env.app.URL+"/api/home", nil)
 	if resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("/api/home status=%d cache=%q", resp.StatusCode, resp.Header.Get("Cache-Control"))
+	}
+	// The seeded rows entered the HQ gate as ingested. Publish them, as the scanner or
+	// an admin would, and rebuild the payload: the hub lists published rows only.
+	publishAll()
+	env.svc.invalidateHomeCache()
+	if resp, body = getBody(t, env.app.URL+"/api/home", nil); resp.StatusCode != 200 {
+		t.Fatalf("/api/home after publish status=%d", resp.StatusCode)
 	}
 	home := decodeHome(t, body)
 	if !home.OK {
@@ -251,6 +265,7 @@ func TestCatalogHubHomeBuildsRealCatalogAndFiltersPaid(t *testing.T) {
 	if _, err := env.svc.SearchDramasPage(context.Background(), "moonlit", "1", false); err != nil {
 		t.Fatalf("live search offset page: %v", err)
 	}
+	publishAll()
 	_, body = getBody(t, env.app.URL+"/api/catalog/search?q=moonlit&limit=1&offset=0", nil)
 	if err := json.Unmarshal(body, &search); err != nil {
 		t.Fatal(err)
@@ -339,18 +354,18 @@ func TestCatalogStoreRejectsPaidDedupesAndMerges(t *testing.T) {
 	}
 	defer st.Close()
 	paid := Drama{ID: "7718000000000000002", Title: "Paid Drama", Paid: true}
-	if inserted, err := st.CatalogPut(paid, "theme:10", 1); err != nil || inserted {
+	if inserted, err := st.catalogPutPublished(paid, "theme:10", 1); err != nil || inserted {
 		t.Fatalf("paid put inserted=%v err=%v", inserted, err)
 	}
 	if _, ok, _ := st.CatalogGet(catalogPaidID); ok {
 		t.Fatal("paid drama stored")
 	}
 	rich := Drama{ID: "7715233405928641556", Title: "My GOD Only Says Yes", NumVideos: 116, Views: 1644263, IsLimitedFree: true, Themes: []DramaTag{{ID: "t1", Name: "Contract Lovers"}}, Author: DramaAuthor{Handle: "skybridgetv"}, Cover: "/s/d/7715233405928641556"}
-	if inserted, err := st.CatalogPut(rich, "theme:10", 0); err != nil || !inserted {
+	if inserted, err := st.catalogPutPublished(rich, "theme:10", 0); err != nil || !inserted {
 		t.Fatalf("rich put inserted=%v err=%v", inserted, err)
 	}
 	thin := Drama{ID: rich.ID, Title: rich.Title, LabelHot: true}
-	if inserted, err := st.CatalogPut(thin, "search:god", 0); err != nil || inserted {
+	if inserted, err := st.catalogPutPublished(thin, "search:god", 0); err != nil || inserted {
 		t.Fatalf("thin put inserted=%v err=%v", inserted, err)
 	}
 	row, ok, err := st.CatalogGet(rich.ID)
@@ -364,10 +379,10 @@ func TestCatalogStoreRejectsPaidDedupesAndMerges(t *testing.T) {
 		t.Fatalf("merged sources = %v", row.Sources)
 	}
 	// Invalid IDs/titles are ignored, never invented.
-	if inserted, err := st.CatalogPut(Drama{ID: "abc", Title: "Bad"}, "theme:10", 0); err != nil || inserted {
+	if inserted, err := st.catalogPutPublished(Drama{ID: "abc", Title: "Bad"}, "theme:10", 0); err != nil || inserted {
 		t.Fatalf("bad id inserted=%v err=%v", inserted, err)
 	}
-	if inserted, err := st.CatalogPut(Drama{ID: "7718000000000000003"}, "theme:10", 0); err != nil || inserted {
+	if inserted, err := st.catalogPutPublished(Drama{ID: "7718000000000000003"}, "theme:10", 0); err != nil || inserted {
 		t.Fatalf("empty title inserted=%v err=%v", inserted, err)
 	}
 }
@@ -384,7 +399,7 @@ func TestCatalogNewNewestFirst(t *testing.T) {
 		{ID: "7719000000000000203", Title: "Newest", Cover: "/s/d/3", LabelNew: true},
 	}
 	for _, d := range rows {
-		if _, err := st.CatalogPut(d, "theme:9", 0); err != nil {
+		if _, err := st.catalogPutPublished(d, "theme:9", 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -420,7 +435,7 @@ func TestCatalogCenturyLongestFirst(t *testing.T) {
 		{ID: "7719000000000000304", Title: "Long", NumVideos: 116},
 	}
 	for _, d := range rows {
-		if _, err := st.CatalogPut(d, "theme:10", 0); err != nil {
+		if _, err := st.catalogPutPublished(d, "theme:10", 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -436,7 +451,7 @@ func TestCatalogCenturyLongestFirst(t *testing.T) {
 		t.Fatalf("century limit = %+v err=%v", limited, err)
 	}
 	// A later thin listing merges into the row without losing the stored count.
-	if _, err := st.CatalogPut(Drama{ID: rows[3].ID, Title: "Long"}, "search:long", 0); err != nil {
+	if _, err := st.catalogPutPublished(Drama{ID: rows[3].ID, Title: "Long"}, "search:long", 0); err != nil {
 		t.Fatal(err)
 	}
 	if row, ok, err := st.CatalogGet(rows[3].ID); err != nil || !ok || row.NumVideos != 116 {
@@ -515,7 +530,7 @@ func TestHomeDramaDateLabel(t *testing.T) {
 func TestDramaPageShowsFirstSeen(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
 	id := catalogMainID
-	if _, err := env.st.CatalogPut(Drama{ID: id, Title: "My GOD Only Says Yes", NumVideos: 116, Cover: "/s/d/" + id}, "theme:9", 0); err != nil {
+	if _, err := env.st.catalogPutPublished(Drama{ID: id, Title: "My GOD Only Says Yes", NumVideos: 116, Cover: "/s/d/" + id}, "theme:9", 0); err != nil {
 		t.Fatal(err)
 	}
 	seen := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC).Unix()
@@ -535,7 +550,7 @@ func TestLearnSeriesRelease(t *testing.T) {
 	}
 	defer st.Close()
 	id := "7719000000000000401"
-	if _, err := st.CatalogPut(Drama{ID: id, Title: "Release Drama", NumVideos: 3}, "theme:9", 0); err != nil {
+	if _, err := st.catalogPutPublished(Drama{ID: id, Title: "Release Drama", NumVideos: 3}, "theme:9", 0); err != nil {
 		t.Fatal(err)
 	}
 	svc := &Service{st: st}

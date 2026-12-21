@@ -110,7 +110,7 @@ func TestParseTranslateResponseScrub(t *testing.T) {
 func TestEmptyRowLeavesPendingQueue(t *testing.T) {
 	st := openTranslateStore(t)
 	d := Drama{ID: "7719000000000000094", Title: "https://example.com"}
-	if _, err := st.CatalogPut(d, "test", 0); err != nil {
+	if _, err := st.catalogPutPublished(d, "test", 0); err != nil {
 		t.Fatal(err)
 	}
 	svc := &Service{cfg: &Config{TranslateKeys: []string{"k1"}, TranslateBatch: 5, TranslateInterval: 30 * time.Second}, st: st}
@@ -171,7 +171,7 @@ func openTranslateStore(t *testing.T) *Store {
 func TestTranslateOncePersistenceAndFTS(t *testing.T) {
 	st := openTranslateStore(t)
 	d := Drama{ID: "7719000000000000099", Title: "爱情合约", Description: "亿万总裁的契约故事", NumVideos: 5}
-	if _, err := st.CatalogPut(d, "test", 0); err != nil {
+	if _, err := st.catalogPutPublished(d, "test", 0); err != nil {
 		t.Fatal(err)
 	}
 	var hits int32
@@ -211,7 +211,7 @@ func TestTranslateOncePersistenceAndFTS(t *testing.T) {
 func TestEnglishSkipNoNetwork(t *testing.T) {
 	st := openTranslateStore(t)
 	d := Drama{ID: "7719000000000000098", Title: "English Contract Lover", Description: "A plain English synopsis", NumVideos: 3}
-	if _, err := st.CatalogPut(d, "test", 0); err != nil {
+	if _, err := st.catalogPutPublished(d, "test", 0); err != nil {
 		t.Fatal(err)
 	}
 	cfg := &Config{TranslateKeys: []string{"k1"}, TranslateModel: "gemini-3.5-flash-lite", TranslateTimeout: 5 * time.Second, TranslateBatch: 5, TranslateInterval: 30 * time.Second}
@@ -229,14 +229,14 @@ func TestEnglishSkipNoNetwork(t *testing.T) {
 func TestCatalogPutInvalidation(t *testing.T) {
 	st := openTranslateStore(t)
 	d := Drama{ID: "7719000000000000097", Title: "爱情合约", Description: "原描述", NumVideos: 3}
-	if _, err := st.CatalogPut(d, "test", 0); err != nil {
+	if _, err := st.catalogPutPublished(d, "test", 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.SaveTranslation(d.ID, "The Love Contract", "Translated description", "zh", translationHash(d.Title, d.Description)); err != nil {
 		t.Fatal(err)
 	}
 	// Unchanged re-put preserves.
-	if _, err := st.CatalogPut(d, "test", 0); err != nil {
+	if _, err := st.catalogPutPublished(d, "test", 0); err != nil {
 		t.Fatal(err)
 	}
 	if row, _, _ := st.CatalogGet(d.ID); row.TitleEn != "The Love Contract" {
@@ -244,7 +244,7 @@ func TestCatalogPutInvalidation(t *testing.T) {
 	}
 	// Changed title clears.
 	d.Title = "新的爱情合约"
-	if _, err := st.CatalogPut(d, "test", 0); err != nil {
+	if _, err := st.catalogPutPublished(d, "test", 0); err != nil {
 		t.Fatal(err)
 	}
 	if row, _, _ := st.CatalogGet(d.ID); row.TitleEn != "" || row.TranslatedHash != "" || row.TranslatedAt != 0 {
@@ -255,7 +255,7 @@ func TestCatalogPutInvalidation(t *testing.T) {
 func TestZeroNetworkWhenKeysUnset(t *testing.T) {
 	st := openTranslateStore(t)
 	d := Drama{ID: "7719000000000000096", Title: "爱情合约", Description: "描述", NumVideos: 2}
-	if _, err := st.CatalogPut(d, "test", 0); err != nil {
+	if _, err := st.catalogPutPublished(d, "test", 0); err != nil {
 		t.Fatal(err)
 	}
 	svc := &Service{cfg: &Config{TranslateBatch: 5, TranslateInterval: 30 * time.Second}, st: st}
@@ -293,5 +293,5 @@ func TestAdminTranslationsNoKeyLeak(t *testing.T) {
 }
 
 func stCatalogPut(env *stage2TestEnv) (bool, error) {
-	return env.st.CatalogPut(Drama{ID: "7719000000000000095", Title: "爱情合约", Description: "描述", NumVideos: 2}, "test", 0)
+	return env.st.catalogPutPublished(Drama{ID: "7719000000000000095", Title: "爱情合约", Description: "描述", NumVideos: 2}, "test", 0)
 }

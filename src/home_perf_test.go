@@ -14,7 +14,7 @@ func TestPerfHomeCacheTTLAndSingleflight(t *testing.T) {
 	env := newTestEnv(t, "")
 	for i := range 500 {
 		id := fmt.Sprintf("77%017d", i)
-		if _, err := env.st.CatalogPut(Drama{ID: id, Title: fmt.Sprintf("Perf Drama %d", i), NumVideos: 10, Views: int64(i)}, "theme:10", 0); err != nil {
+		if _, err := env.st.catalogPutPublished(Drama{ID: id, Title: fmt.Sprintf("Perf Drama %d", i), NumVideos: 10, Views: int64(i)}, "theme:10", 0); err != nil {
 			t.Fatal(err)
 		}
 	}

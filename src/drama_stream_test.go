@@ -24,7 +24,7 @@ func TestDramaPagePaintsHeroBeforeEpisodes(t *testing.T) {
 	}
 	env := newStage2TestEnvWorker(t, "active", slow)
 	id := catalogMainID
-	if _, err := env.st.CatalogPut(Drama{ID: id, Title: "Slow Drama", NumVideos: 116, Cover: "/s/d/" + id}, "theme:9", 0); err != nil {
+	if _, err := env.st.catalogPutPublished(Drama{ID: id, Title: "Slow Drama", NumVideos: 116, Cover: "/s/d/" + id}, "theme:9", 0); err != nil {
 		t.Fatal(err)
 	}
 
