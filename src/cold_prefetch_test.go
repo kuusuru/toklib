@@ -233,7 +233,9 @@ func TestRedactURLs(t *testing.T) {
 // blockingCold blocks every PUT until released, so the bounded queue can be observed.
 type blockingCold struct{ release chan struct{} }
 
-func (b *blockingCold) Stat(string) (BlobMeta, bool, error) { return BlobMeta{}, false, nil }
+func (b *blockingCold) Stat(context.Context, string) (BlobMeta, bool, error) {
+	return BlobMeta{}, false, nil
+}
 func (b *blockingCold) OpenRange(context.Context, string, int64, int64) (io.ReadCloser, BlobMeta, bool, error) {
 	return nil, BlobMeta{}, false, nil
 }

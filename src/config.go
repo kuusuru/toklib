@@ -43,6 +43,11 @@ type Config struct {
 	MediaCacheBytes        int64
 	MediaCacheFills        int
 	MediaCacheFillTimeout  time.Duration
+	MediaCacheMinFree      int64
+	ColdReads              int
+	ColdHeadTimeout        time.Duration
+	ColdReadIdleTimeout    time.Duration
+	ColdGetTimeout         time.Duration
 	ColdPrefetchWorkers    int
 	ColdPrefetchQueue      int
 	ColdArchive            bool
@@ -162,6 +167,11 @@ func LoadConfig() (*Config, error) {
 		MediaCacheBytes:        envBytes("TOKLIB_MEDIA_CACHE_BYTES", 20<<30),
 		MediaCacheFills:        envNum("TOKLIB_MEDIA_CACHE_FILLS", 4),
 		MediaCacheFillTimeout:  envDur("TOKLIB_MEDIA_CACHE_FILL_TIMEOUT", 10*time.Minute),
+		MediaCacheMinFree:      envBytes("TOKLIB_MEDIA_CACHE_MIN_FREE_BYTES", 10<<30),
+		ColdReads:              envNum("TOKLIB_COLD_READS", 3),
+		ColdHeadTimeout:        envDur("TOKLIB_COLD_HEAD_TIMEOUT", 2*time.Second),
+		ColdReadIdleTimeout:    envDur("TOKLIB_COLD_READ_IDLE_TIMEOUT", 30*time.Second),
+		ColdGetTimeout:         envDur("TOKLIB_COLD_GET_TIMEOUT", 180*time.Second),
 		ColdPrefetchWorkers:    envNum("TOKLIB_COLD_PREFETCH_WORKERS", 2),
 		ColdPrefetchQueue:      envNum("TOKLIB_COLD_PREFETCH_QUEUE", 256),
 		ColdArchive:            env("TOKLIB_COLD_ARCHIVE", "0") == "1",

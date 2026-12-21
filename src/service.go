@@ -74,9 +74,14 @@ func NewService(cfg *Config, up *Upstream, st *Store) *Service {
 		if bs, err := NewLocalDiskStore(cfg.MediaCacheDir, cfg.MediaCacheBytes); err != nil {
 			log.Printf("media cache disabled: %v", err)
 		} else {
+			bs.SetMinFreeBytes(cfg.MediaCacheMinFree)
 			s.mediaCache = NewMediaCache(bs, cfg.MediaCacheFillTimeout, cfg.MediaCacheFills)
+			s.mediaCache.ConfigureCold(cfg.ColdHeadTimeout, cfg.ColdReads)
 			if cfg.S3Endpoint != "" && cfg.S3Bucket != "" {
 				s3cfg := LoadS3Config(cfg.S3Endpoint, cfg.S3Bucket, cfg.S3Region, cfg.S3Prefix, cfg.S3AccessKeyFile, cfg.S3SecretKeyFile)
+				s3cfg.HeadTimeout = cfg.ColdHeadTimeout
+				s3cfg.ReadIdleTimeout = cfg.ColdReadIdleTimeout
+				s3cfg.GetTimeout = cfg.ColdGetTimeout
 				if s3cfg.Enabled() {
 					if cold, cerr := NewS3Store(s3cfg, filepath.Join(cfg.DataDir, "s3tmp")); cerr != nil {
 						log.Printf("tg-s3 tier disabled: %v", cerr)

@@ -17,8 +17,10 @@ import (
 )
 
 // ColdBlobStore is the optional remote tier behind the local hot cache (tg-s3 today).
+// Stat takes the caller's context so a HEAD on a request path can be bounded by that
+// request (a couple of seconds), never by a background timeout.
 type ColdBlobStore interface {
-	Stat(key string) (BlobMeta, bool, error)
+	Stat(ctx context.Context, key string) (BlobMeta, bool, error)
 	OpenRange(ctx context.Context, key string, start, length int64) (io.ReadCloser, BlobMeta, bool, error)
 	PutObject(ctx context.Context, key string, body io.ReadSeeker, size int64, contentType string) error
 	Remove(key string) error
@@ -41,6 +43,7 @@ type mediaFill struct {
 	committed    bool
 	readCloser   io.ReadSeekCloser
 	readers      int
+	waiters      int
 	readerClosed bool
 }
 
@@ -81,6 +84,66 @@ func (f *mediaFill) releaseReader() {
 	f.mu.Unlock()
 	if closeNow != nil {
 		_ = closeNow.Close()
+	}
+}
+
+// addWaiter and removeWaiter count requests that are attached to this fill but not yet
+// streaming from it, so a fill with only waiters is not idle.
+func (f *mediaFill) addWaiter() {
+	f.mu.Lock()
+	f.waiters++
+	f.mu.Unlock()
+}
+
+func (f *mediaFill) removeWaiter() {
+	f.mu.Lock()
+	if f.waiters > 0 {
+		f.waiters--
+	}
+	f.mu.Unlock()
+}
+
+// idleFillCancel is how long a fill survives with no reader and no waiter. A fill exists to
+// answer requests; once nobody is waiting, it is wasting upstream bandwidth. A variable so
+// a test can shorten it.
+var idleFillCancel = 10 * time.Second
+
+// cancelWhenIdle aborts the fill after idleFillCancel with readers and waiters both zero.
+// It only cancels the fetch context: the copy loop then fails and its own error path
+// aborts the temp file, so the writer is never touched from two goroutines.
+func (f *mediaFill) cancelWhenIdle(ctx context.Context, cancel context.CancelFunc) {
+	tick := idleFillCancel / 10
+	if tick < 50*time.Millisecond {
+		tick = 50 * time.Millisecond
+	}
+	t := time.NewTicker(tick)
+	defer t.Stop()
+	var idleSince time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			f.mu.Lock()
+			active, done := f.readers+f.waiters, f.done
+			f.mu.Unlock()
+			if done {
+				return
+			}
+			if active > 0 {
+				idleSince = time.Time{}
+				continue
+			}
+			if idleSince.IsZero() {
+				idleSince = time.Now()
+				continue
+			}
+			if time.Since(idleSince) >= idleFillCancel {
+				log.Printf("media cache fill %s: no reader for %s, cancelling", f.key, idleFillCancel)
+				cancel()
+				return
+			}
+		}
 	}
 }
 
@@ -187,11 +250,14 @@ type MediaCache struct {
 	repeatNs   atomic.Int64
 
 	cold         ColdBlobStore
+	headTimeout  time.Duration
+	coldSem      chan struct{}
 	uploadCh     chan string
 	promoteCh    chan string
 	coldHits     atomic.Int64
 	coldMisses   atomic.Int64
 	coldBytes    atomic.Int64
+	coldShort    atomic.Int64
 	uploadsOK    atomic.Int64
 	uploadsFail  atomic.Int64
 	promotesOK   atomic.Int64
@@ -357,8 +423,8 @@ func (c *MediaCache) Serve(w http.ResponseWriter, r *http.Request, id string, fe
 	}
 	c.misses.Add(1)
 	if c.cold != nil {
-		if meta, ok, err := c.cold.Stat(key); err == nil && ok {
-			if c.serveCold(w, r, key, meta) {
+		if meta, ok, err := c.coldStat(r.Context(), key); err == nil && ok {
+			if c.serveColdLimited(w, r, key, meta) {
 				c.coldHits.Add(1)
 				c.enqueuePromote(key)
 				return true
@@ -379,6 +445,18 @@ func (c *MediaCache) Serve(w http.ResponseWriter, r *http.Request, id string, fe
 	return served
 }
 
+// coldStat is the HEAD on a request path: it gets the configured short deadline (2s by
+// default) from the request context, so a slow gateway never holds a player response.
+func (c *MediaCache) coldStat(ctx context.Context, key string) (BlobMeta, bool, error) {
+	timeout := c.headTimeout
+	if timeout <= 0 {
+		timeout = defaultColdHeadTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return c.cold.Stat(ctx, key)
+}
+
 // TryCold attempts the remote tier once for one id without starting a fill. It is the
 // post-failure guard in handleMedia: an object may have landed (or the first HEAD may have
 // failed transiently) after the pre-fetch cold check.
@@ -387,16 +465,44 @@ func (c *MediaCache) TryCold(w http.ResponseWriter, r *http.Request, id string) 
 		return false
 	}
 	key := "v:" + id
-	meta, ok, err := c.cold.Stat(key)
+	meta, ok, err := c.coldStat(r.Context(), key)
 	if err != nil || !ok {
 		return false
 	}
-	if !c.serveCold(w, r, key, meta) {
+	if !c.serveColdLimited(w, r, key, meta) {
 		return false
 	}
 	c.coldHits.Add(1)
 	c.enqueuePromote(key)
 	return true
+}
+
+// acquireColdRead reserves one of the cold read slots (TOKLIB_COLD_READS, default 3) for the
+// duration of one Telegram read. It returns nil when the request ends first.
+func (c *MediaCache) acquireColdRead(ctx context.Context) func() {
+	if c.coldSem == nil {
+		return func() {}
+	}
+	select {
+	case c.coldSem <- struct{}{}:
+		return func() { <-c.coldSem }
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+// ConfigureCold sets the request-path HEAD deadline and the maximum concurrent Telegram
+// reads. Called once at startup from the loaded config.
+func (c *MediaCache) ConfigureCold(headTimeout time.Duration, reads int) {
+	if c == nil {
+		return
+	}
+	if headTimeout > 0 {
+		c.headTimeout = headTimeout
+	}
+	if reads > 0 {
+		c.coldSem = make(chan struct{}, reads)
+	}
 }
 
 func (c *MediaCache) beginFill(id, key string, fetch MediaFetcher) (*mediaFill, bool) {
@@ -445,6 +551,7 @@ func (c *MediaCache) runFill(id string, f *mediaFill, fetch MediaFetcher) {
 	}()
 	ctx, cancel := context.WithTimeout(c.ctx, c.timeout)
 	defer cancel()
+	go f.cancelWhenIdle(ctx, cancel)
 	resp, err := fetch(ctx)
 	if err != nil {
 		f.finish(err, false)
@@ -512,6 +619,8 @@ func (c *MediaCache) runFill(id string, f *mediaFill, fetch MediaFetcher) {
 // serveFill answers one HTTP request from a running fill. It returns false without writing
 // anything if the fill failed before any requested byte could be served.
 func (c *MediaCache) serveFill(w http.ResponseWriter, r *http.Request, f *mediaFill) bool {
+	f.addWaiter()
+	defer f.removeWaiter()
 	ctx := r.Context()
 	rangeHdr := r.Header.Get("Range")
 	dec := DecideRange(rangeHdr)
@@ -596,10 +705,12 @@ func (c *MediaCache) serveFill(w http.ResponseWriter, r *http.Request, f *mediaF
 
 // serveOpenRange streams an open-ended range (bytes=0- or bytes=X-) from the growing fill
 // instead of waiting for the last byte. Browsers ask for a whole episode this way, so the
-// old waitFor(end+1) path sent no headers until the entire file had downloaded. A range
-// from 0 answers 200 with the full length (a legal answer to a range request), a range
-// from X answers 206 with the matching Content-Range. Only the first requested byte is
-// waited for; the rest streams as the fill writes it.
+// old waitFor(end+1) path sent no headers until the entire file had downloaded.
+//
+// Every satisfiable Range gets 206, including bytes=0-: iOS Safari decides whether it may
+// scrub by the status, and a 200 to a range request makes it treat the response as a
+// non-seekable stream. Only the first requested byte is waited for; the rest streams as
+// the fill writes it.
 func (c *MediaCache) serveOpenRange(w http.ResponseWriter, r *http.Request, f *mediaFill, start, total int64) bool {
 	ctx := r.Context()
 	isHead := r.Method == http.MethodHead
@@ -614,16 +725,10 @@ func (c *MediaCache) serveOpenRange(w http.ResponseWriter, r *http.Request, f *m
 	h := w.Header()
 	h.Set("Content-Type", mediaContentType(f.content()))
 	h.Set("Accept-Ranges", "bytes")
-	if start == 0 {
-		h.Set("Content-Length", strconv.FormatInt(total, 10))
-		h.Set("Cache-Control", videoCacheControl(http.StatusOK))
-		w.WriteHeader(http.StatusOK)
-	} else {
-		h.Set("Content-Range", "bytes "+strconv.FormatInt(start, 10)+"-"+strconv.FormatInt(total-1, 10)+"/"+strconv.FormatInt(total, 10))
-		h.Set("Content-Length", strconv.FormatInt(total-start, 10))
-		h.Set("Cache-Control", videoCacheControl(http.StatusPartialContent))
-		w.WriteHeader(http.StatusPartialContent)
-	}
+	h.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, total-1, total))
+	h.Set("Content-Length", strconv.FormatInt(total-start, 10))
+	h.Set("Cache-Control", videoCacheControl(http.StatusPartialContent))
+	w.WriteHeader(http.StatusPartialContent)
 	if isHead {
 		return true
 	}
@@ -631,8 +736,23 @@ func (c *MediaCache) serveOpenRange(w http.ResponseWriter, r *http.Request, f *m
 	return true
 }
 
+// serveColdLimited takes one of the bounded cold read slots, then serves the object.
+func (c *MediaCache) serveColdLimited(w http.ResponseWriter, r *http.Request, key string, meta BlobMeta) bool {
+	release := c.acquireColdRead(r.Context())
+	if release == nil {
+		return false
+	}
+	defer release()
+	return c.serveCold(w, r, key, meta)
+}
+
 // serveCold streams a remote-tier object through the player with Range passthrough. It returns
 // false only when nothing was written, so the caller can fall through to a local fill.
+//
+// tg-s3 is never trusted for a byte count: a Range read is copied with io.CopyN for exactly
+// the window it promised, a short or empty body is detected, and an empty one is answered
+// with 502 instead of a truncated 206. A 200 to a mid-file Range is handled one layer down
+// in S3Store.OpenRange (skip to start, cap the length) because only it sees the status.
 func (c *MediaCache) serveCold(w http.ResponseWriter, r *http.Request, key string, meta BlobMeta) bool {
 	if c.cold == nil {
 		return false
@@ -666,10 +786,17 @@ func (c *MediaCache) serveCold(w http.ResponseWriter, r *http.Request, key strin
 		if total <= 0 {
 			total = rm.Size
 		}
+		if total <= 0 {
+			return false
+		}
 		setBase(http.StatusOK, total)
 		w.WriteHeader(http.StatusOK)
-		n, _ := io.Copy(w, rc)
+		n, _ := io.Copy(w, io.LimitReader(rc, total))
 		c.coldBytes.Add(n)
+		if n != total {
+			c.coldShort.Add(1)
+			log.Printf("cold read %s: tg-s3 delivered %d of %d bytes", key, n, total)
+		}
 		return true
 	}
 
@@ -684,22 +811,37 @@ func (c *MediaCache) serveCold(w http.ResponseWriter, r *http.Request, key strin
 		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
 		return true
 	}
+	want := end - start + 1
 	if isHead {
-		setBase(http.StatusPartialContent, end-start+1)
+		setBase(http.StatusPartialContent, want)
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, total))
 		w.WriteHeader(http.StatusPartialContent)
 		return true
 	}
-	rc, _, ok, err := c.cold.OpenRange(ctx, key, start, end-start+1)
+	rc, _, ok, err := c.cold.OpenRange(ctx, key, start, want)
 	if err != nil || !ok {
 		return false
 	}
 	defer rc.Close()
-	setBase(http.StatusPartialContent, end-start+1)
+	// Peek the first byte before committing the status: an empty body from tg-s3 can still
+	// be answered with 502 instead of a 206 that never delivers anything.
+	first := make([]byte, 1)
+	n0, err0 := io.ReadFull(rc, first)
+	if n0 == 0 {
+		http.Error(w, "archive read failed", http.StatusBadGateway)
+		return true
+	}
+	setBase(http.StatusPartialContent, want)
 	w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, total))
 	w.WriteHeader(http.StatusPartialContent)
-	n, _ := io.Copy(w, rc)
-	c.coldBytes.Add(n)
+	nw, _ := w.Write(first[:n0])
+	rest, _ := io.CopyN(w, rc, want-int64(nw))
+	got := int64(nw) + rest
+	c.coldBytes.Add(got)
+	if got != want {
+		c.coldShort.Add(1)
+		log.Printf("cold read %s: tg-s3 delivered %d of %d bytes (%v)", key, got, want, err0)
+	}
 	return true
 }
 
@@ -766,6 +908,9 @@ func fileClosedErr(err error) bool {
 }
 
 func (r *fillReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
 	for {
 		if r.final != nil {
 			return r.final.Read(p)

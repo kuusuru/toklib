@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -82,9 +83,13 @@ type LocalDiskStore struct {
 
 	mu        sync.Mutex
 	entries   map[string]*localEntry
+	pins      map[string]int
 	total     int64
 	evictions int64
 	closed    bool
+	// minFree is the free-space floor on the cache volume: eviction keeps at least this
+	// much free, so the cache can never be the reason the disk is full.
+	minFree int64
 }
 
 func NewLocalDiskStore(dir string, capacity int64) (*LocalDiskStore, error) {
@@ -95,7 +100,7 @@ func NewLocalDiskStore(dir string, capacity int64) (*LocalDiskStore, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &LocalDiskStore{dir: dir, cap: capacity, entries: map[string]*localEntry{}}
+	s := &LocalDiskStore{dir: dir, cap: capacity, entries: map[string]*localEntry{}, pins: map[string]int{}}
 	if err := s.load(); err != nil {
 		return nil, err
 	}
@@ -184,9 +189,22 @@ func (s *LocalDiskStore) Open(key string) (io.ReadSeekCloser, BlobMeta, bool, er
 	}
 	e.lastUsed = time.Now()
 	meta := BlobMeta{Key: key, Size: e.size, ContentType: e.contentType, LastUsed: e.lastUsed}
+	// Pin before releasing the lock: eviction skips pinned keys, so the file cannot be
+	// unlinked between this lookup and the open below, or while the response streams.
+	s.pins[key]++
 	s.mu.Unlock()
+	unpin := func() {
+		s.mu.Lock()
+		if s.pins[key] <= 1 {
+			delete(s.pins, key)
+		} else {
+			s.pins[key]--
+		}
+		s.mu.Unlock()
+	}
 	f, err := os.Open(s.blobPath(key))
 	if err != nil {
+		unpin()
 		if errors.Is(err, os.ErrNotExist) {
 			s.mu.Lock()
 			if cur := s.entries[key]; cur != nil {
@@ -200,7 +218,27 @@ func (s *LocalDiskStore) Open(key string) (io.ReadSeekCloser, BlobMeta, bool, er
 	}
 	// mtime persists the LRU order across restarts; best effort only.
 	_ = os.Chtimes(s.blobPath(key), meta.LastUsed, meta.LastUsed)
-	return f, meta, true, nil
+	return &pinnedBlob{ReadSeekCloser: f, unpin: unpin}, meta, true, nil
+}
+
+// SetMinFreeBytes sets the free-space floor kept on the cache volume. Called once at
+// startup with TOKLIB_MEDIA_CACHE_MIN_FREE_BYTES.
+func (s *LocalDiskStore) SetMinFreeBytes(n int64) {
+	if n < 0 {
+		n = 0
+	}
+	s.mu.Lock()
+	s.minFree = n
+	s.mu.Unlock()
+}
+
+// freeBytes is the free space available to this process on the cache volume.
+func (s *LocalDiskStore) freeBytes() (int64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(s.dir, &st); err != nil {
+		return 0, err
+	}
+	return int64(st.Bavail) * int64(st.Bsize), nil
 }
 
 func (s *LocalDiskStore) Stat(key string) (BlobMeta, bool, error) {
@@ -283,6 +321,12 @@ func (s *LocalDiskStore) commit(key, tmp string, size int64, contentType string)
 		}
 		return err
 	}
+	// The rename is only durable once the directory itself is synced: a crash right
+	// after this would otherwise lose a blob the index already counted.
+	if d, derr := os.Open(s.dir); derr == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
 	if metaTmp != nil {
 		if err := os.Rename(metaTmp.Name(), s.metaPath(key)); err != nil {
 			_ = os.Remove(metaTmp.Name())
@@ -302,27 +346,62 @@ func (s *LocalDiskStore) commit(key, tmp string, size int64, contentType string)
 
 func (s *LocalDiskStore) evictLocked(keep string) {
 	for s.cap > 0 && s.total > s.cap {
-		var oldestKey string
-		var oldest time.Time
-		for k, e := range s.entries {
-			if k == keep {
-				continue
-			}
-			if oldestKey == "" || e.lastUsed.Before(oldest) {
-				oldestKey, oldest = k, e.lastUsed
-			}
-		}
-		if oldestKey == "" {
+		if !s.evictOldestLocked(keep) {
 			return
 		}
-		e := s.entries[oldestKey]
-		delete(s.entries, oldestKey)
-		s.total -= e.size
-		s.evictions++
-		_ = os.Remove(s.blobPath(oldestKey))
-		_ = os.Remove(s.metaPath(oldestKey))
-		log.Printf("media cache evicted %s (%d bytes)", oldestKey, e.size)
 	}
+	// Free-space floor: keep the volume usable even when the cache is under its cap.
+	if s.minFree <= 0 {
+		return
+	}
+	for {
+		free, err := s.freeBytes()
+		if err != nil || free >= s.minFree {
+			return
+		}
+		if !s.evictOldestLocked(keep) {
+			return
+		}
+	}
+}
+
+// evictOldestLocked removes the least recently used unpinned entry. Pinned entries are
+// being served right now and must never be unlinked under an open descriptor.
+func (s *LocalDiskStore) evictOldestLocked(keep string) bool {
+	var oldestKey string
+	var oldest time.Time
+	for k, e := range s.entries {
+		if k == keep || s.pins[k] > 0 {
+			continue
+		}
+		if oldestKey == "" || e.lastUsed.Before(oldest) {
+			oldestKey, oldest = k, e.lastUsed
+		}
+	}
+	if oldestKey == "" {
+		return false
+	}
+	e := s.entries[oldestKey]
+	delete(s.entries, oldestKey)
+	s.total -= e.size
+	s.evictions++
+	_ = os.Remove(s.blobPath(oldestKey))
+	_ = os.Remove(s.metaPath(oldestKey))
+	log.Printf("media cache evicted %s (%d bytes)", oldestKey, e.size)
+	return true
+}
+
+// pinnedBlob is an open blob that eviction must not unlink until it is closed.
+type pinnedBlob struct {
+	io.ReadSeekCloser
+	unpin func()
+	once  sync.Once
+}
+
+func (p *pinnedBlob) Close() error {
+	err := p.ReadSeekCloser.Close()
+	p.once.Do(p.unpin)
+	return err
 }
 
 func (s *LocalDiskStore) Remove(key string) error {

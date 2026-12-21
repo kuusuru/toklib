@@ -121,7 +121,7 @@ func TestS3StorePutHeadRangeListDelete(t *testing.T) {
 	if err := st.PutObject(context.Background(), key, bytes.NewReader(payload), int64(len(payload)), "video/mp4"); err != nil {
 		t.Fatalf("put: %v", err)
 	}
-	meta, ok, err := st.Stat(key)
+	meta, ok, err := st.Stat(context.Background(), key)
 	if err != nil || !ok || meta.Size != int64(len(payload)) || meta.ContentType != "video/mp4" {
 		t.Fatalf("stat = %+v ok=%v err=%v", meta, ok, err)
 	}
@@ -154,7 +154,7 @@ func TestS3StorePutHeadRangeListDelete(t *testing.T) {
 	if err := st.Remove(key); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	if _, ok, _ := st.Stat(key); ok {
+	if _, ok, _ := st.Stat(context.Background(), key); ok {
 		t.Fatal("object still exists after delete")
 	}
 	// The signed requests carry the access key id (not the secret) and real Range headers.
@@ -200,7 +200,7 @@ func TestS3StoreCreateCommitAndOpen(t *testing.T) {
 	w2, _ := st.Create("v:7800000000000000003")
 	_, _ = w2.Write([]byte("nope"))
 	w2.Abort()
-	if _, ok, _ := st.Stat("v:7800000000000000003"); ok {
+	if _, ok, _ := st.Stat(context.Background(), "v:7800000000000000003"); ok {
 		t.Fatal("aborted upload exists")
 	}
 }
@@ -239,7 +239,7 @@ func TestS3LiveIntegration(t *testing.T) {
 	if err := st.PutObject(context.Background(), key, bytes.NewReader(payload), int64(len(payload)), "video/mp4"); err != nil {
 		t.Fatalf("live put: %v", err)
 	}
-	meta, ok, err := st.Stat(key)
+	meta, ok, err := st.Stat(context.Background(), key)
 	if err != nil || !ok || meta.Size != int64(len(payload)) {
 		t.Fatalf("live head = %+v ok=%v err=%v", meta, ok, err)
 	}

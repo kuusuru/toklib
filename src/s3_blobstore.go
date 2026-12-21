@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -28,6 +30,39 @@ type S3Config struct {
 	Prefix    string
 	AccessKey string
 	SecretKey string
+	// Timeouts for the cold tier. Zero means the default below.
+	HeadTimeout     time.Duration // one HEAD on a request path (default 2s)
+	ReadIdleTimeout time.Duration // no byte for this long aborts one GET body (default 30s)
+	GetTimeout      time.Duration // whole GET body, headers to last byte (default 180s)
+}
+
+// Defaults for the cold tier timeouts. A HEAD is on the request path and must answer fast;
+// a GET may stream a whole episode, so it is bounded by total time and by idle time.
+const (
+	defaultColdHeadTimeout     = 2 * time.Second
+	defaultColdReadIdleTimeout = 30 * time.Second
+	defaultColdGetTimeout      = 180 * time.Second
+)
+
+func (c S3Config) headTimeout() time.Duration {
+	if c.HeadTimeout > 0 {
+		return c.HeadTimeout
+	}
+	return defaultColdHeadTimeout
+}
+
+func (c S3Config) readIdleTimeout() time.Duration {
+	if c.ReadIdleTimeout > 0 {
+		return c.ReadIdleTimeout
+	}
+	return defaultColdReadIdleTimeout
+}
+
+func (c S3Config) getTimeout() time.Duration {
+	if c.GetTimeout > 0 {
+		return c.GetTimeout
+	}
+	return defaultColdGetTimeout
 }
 
 func (c S3Config) Enabled() bool {
@@ -74,6 +109,26 @@ type S3Store struct {
 	tmpDir string
 	stats  S3Stats
 	total  atomic.Int64
+	// timeouts for a cold GET: idle per read, total per body.
+	idleTimeout time.Duration
+	getTimeout  time.Duration
+}
+
+// newS3HTTPClient is a pooled client with no whole-request timeout: the request context
+// bounds each call instead, and a long episode download is bounded by its own idle and
+// total limits, not by a single five-minute wall clock.
+func newS3HTTPClient() *http.Client {
+	return &http.Client{Transport: &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 20 * time.Second,
+		ExpectContinueTimeout: time.Second,
+	}}
 }
 
 func NewS3Store(cfg S3Config, tmpDir string) (*S3Store, error) {
@@ -90,7 +145,11 @@ func NewS3Store(cfg S3Config, tmpDir string) (*S3Store, error) {
 	if err := os.MkdirAll(tmpDir, 0o700); err != nil {
 		return nil, err
 	}
-	return &S3Store{client: &s3Client{endpoint: u, bucket: cfg.Bucket, region: cfg.Region, accessKey: cfg.AccessKey, secretKey: cfg.SecretKey, hc: &http.Client{Timeout: 5 * time.Minute}}, prefix: cfg.Prefix, tmpDir: tmpDir}, nil
+	return &S3Store{
+		client: &s3Client{endpoint: u, bucket: cfg.Bucket, region: cfg.Region, accessKey: cfg.AccessKey, secretKey: cfg.SecretKey, hc: newS3HTTPClient()},
+		prefix: cfg.Prefix, tmpDir: tmpDir,
+		idleTimeout: cfg.readIdleTimeout(), getTimeout: cfg.getTimeout(),
+	}, nil
 }
 
 func (s *S3Store) objectKey(key string) string { return s.prefix + hex.EncodeToString([]byte(key)) }
@@ -108,10 +167,10 @@ func (s *S3Store) keyFromObject(obj string) (string, bool) {
 
 func (s *S3Store) Stats() *S3Stats { return &s.stats }
 
-// Stat is a HEAD Object: it proves existence and returns size/content type.
-func (s *S3Store) Stat(key string) (BlobMeta, bool, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+// Stat is a HEAD Object: it proves existence and returns size/content type. The caller
+// owns the deadline: a HEAD on a request path gets a couple of seconds, a background one
+// more.
+func (s *S3Store) Stat(ctx context.Context, key string) (BlobMeta, bool, error) {
 	return s.stat(ctx, key)
 }
 
@@ -139,45 +198,178 @@ func (s *S3Store) stat(ctx context.Context, key string) (BlobMeta, bool, error) 
 	return BlobMeta{Key: key, Size: size, ContentType: ct, LastUsed: lm}, true, nil
 }
 
+// parseContentRange reads "bytes start-end/total" from a 206 answer.
+func parseContentRange(cr string) (start, end, total int64, ok bool) {
+	cr = strings.TrimSpace(cr)
+	if len(cr) < 6 || !strings.EqualFold(cr[:6], "bytes ") {
+		return 0, 0, 0, false
+	}
+	rangePart, totalPart, cut := strings.Cut(strings.TrimSpace(cr[6:]), "/")
+	if !cut {
+		return 0, 0, 0, false
+	}
+	startStr, endStr, cut := strings.Cut(rangePart, "-")
+	if !cut {
+		return 0, 0, 0, false
+	}
+	var err1, err2, err3 error
+	start, err1 = strconv.ParseInt(strings.TrimSpace(startStr), 10, 64)
+	end, err2 = strconv.ParseInt(strings.TrimSpace(endStr), 10, 64)
+	total, err3 = strconv.ParseInt(strings.TrimSpace(totalPart), 10, 64)
+	if err1 != nil || err2 != nil || err3 != nil || start < 0 || end < start || total <= end {
+		return 0, 0, 0, false
+	}
+	return start, end, total, true
+}
+
+// limitedReadCloser caps a body but still closes the connection underneath.
+type limitedReadCloser struct {
+	io.Reader
+	io.Closer
+}
+
+// coldBody owns one cold GET: it enforces the read-idle timeout, cancels the request
+// context on Close, and never outlives its response.
+type coldBody struct {
+	rc     io.ReadCloser
+	cancel context.CancelFunc
+	idle   time.Duration
+	stop   chan struct{}
+	once   sync.Once
+	mu     sync.Mutex
+	last   time.Time
+}
+
+func newColdBody(rc io.ReadCloser, cancel context.CancelFunc, idle time.Duration) *coldBody {
+	b := &coldBody{rc: rc, cancel: cancel, idle: idle, stop: make(chan struct{}), last: time.Now()}
+	if idle > 0 {
+		go b.watch()
+	}
+	return b
+}
+
+// watch aborts a body that stops making progress: a stalled Telegram read would otherwise
+// hold a player response and a connection until the total timeout.
+func (b *coldBody) watch() {
+	tick := b.idle / 3
+	if tick < time.Second {
+		tick = time.Second
+	}
+	t := time.NewTicker(tick)
+	defer t.Stop()
+	for {
+		select {
+		case <-b.stop:
+			return
+		case <-t.C:
+			b.mu.Lock()
+			stale := time.Since(b.last) > b.idle
+			b.mu.Unlock()
+			if stale {
+				if b.cancel != nil {
+					b.cancel()
+				}
+				_ = b.rc.Close()
+				return
+			}
+		}
+	}
+}
+
+func (b *coldBody) Read(p []byte) (int, error) {
+	n, err := b.rc.Read(p)
+	if n > 0 {
+		b.mu.Lock()
+		b.last = time.Now()
+		b.mu.Unlock()
+	}
+	return n, err
+}
+
+func (b *coldBody) Close() error {
+	b.once.Do(func() { close(b.stop) })
+	if b.cancel != nil {
+		b.cancel()
+	}
+	return b.rc.Close()
+}
+
 // OpenRange is a Range GET passthrough: length<=0 means "from start to end".
+//
+// The gateway's answer is verified, never trusted: a 206 must name the requested start,
+// and a 200 to a ranged request is treated as the whole object (skip to start, cap the
+// length). The returned body is bounded by the configured idle and total timeouts.
 func (s *S3Store) OpenRange(ctx context.Context, key string, start, length int64) (io.ReadCloser, BlobMeta, bool, error) {
 	s.stats.Gets.Add(1)
+	reqCtx, cancel := ctx, context.CancelFunc(func() {})
+	if s.getTimeout > 0 {
+		reqCtx, cancel = context.WithTimeout(ctx, s.getTimeout)
+	}
+	wantRange := start > 0 || length > 0
 	hdr := map[string]string{}
-	if start > 0 || length > 0 {
+	if wantRange {
 		if length > 0 {
 			hdr["Range"] = fmt.Sprintf("bytes=%d-%d", start, start+length-1)
 		} else {
 			hdr["Range"] = fmt.Sprintf("bytes=%d-", start)
 		}
 	}
-	resp, err := s.client.do(ctx, http.MethodGet, s.objectKey(key), nil, hdr, nil, 0)
+	resp, err := s.client.do(reqCtx, http.MethodGet, s.objectKey(key), nil, hdr, nil, 0)
 	if err != nil {
+		cancel()
 		s.stats.Errors.Add(1)
 		return nil, BlobMeta{}, false, err
 	}
-	if resp.StatusCode == http.StatusNotFound {
+	fail := func(err error) (io.ReadCloser, BlobMeta, bool, error) {
 		resp.Body.Close()
-		return nil, BlobMeta{}, false, nil
+		cancel()
+		if err != nil {
+			s.stats.Errors.Add(1)
+		}
+		return nil, BlobMeta{}, false, err
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return fail(nil)
 	}
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
-		resp.Body.Close()
-		s.stats.Errors.Add(1)
-		return nil, BlobMeta{}, false, fmt.Errorf("tg-s3 GET status %d", resp.StatusCode)
+		return fail(fmt.Errorf("tg-s3 GET status %d", resp.StatusCode))
 	}
 	total := int64(0)
-	if cr := resp.Header.Get("Content-Range"); cr != "" {
-		total = parseTotalFromRange(cr)
-	}
-	if total <= 0 {
-		if n, err := strconv.ParseInt(resp.Header.Get("Content-Length"), 10, 64); err == nil {
-			total = n
+	body := io.ReadCloser(resp.Body)
+	if wantRange {
+		switch resp.StatusCode {
+		case http.StatusPartialContent:
+			crStart, _, crTotal, ok := parseContentRange(resp.Header.Get("Content-Range"))
+			if !ok || crStart != start {
+				return fail(fmt.Errorf("tg-s3 range mismatch: asked for %d, got %q", start, resp.Header.Get("Content-Range")))
+			}
+			total = crTotal
+		case http.StatusOK:
+			// The gateway ignored the Range. Skip to the requested start and cap the
+			// length, so the caller still gets exactly its window.
+			if start > 0 {
+				if _, err := io.CopyN(io.Discard, resp.Body, start); err != nil {
+					return fail(fmt.Errorf("tg-s3 ignored the range and the skip failed: %w", err))
+				}
+			}
+			if length > 0 {
+				body = limitedReadCloser{io.LimitReader(resp.Body, length), resp.Body}
+			}
+			total, _ = strconv.ParseInt(resp.Header.Get("Content-Length"), 10, 64)
+		}
+	} else {
+		if cr := resp.Header.Get("Content-Range"); cr != "" {
+			total = parseTotalFromRange(cr)
+		}
+		if total <= 0 {
+			total, _ = strconv.ParseInt(resp.Header.Get("Content-Length"), 10, 64)
 		}
 	}
 	ct := resp.Header.Get("Content-Type")
 	if ct == "" {
 		ct = "video/mp4"
 	}
-	return resp.Body, BlobMeta{Key: key, Size: total, ContentType: ct, LastUsed: time.Now()}, true, nil
+	return newColdBody(body, cancel, s.idleTimeout), BlobMeta{Key: key, Size: total, ContentType: ct, LastUsed: time.Now()}, true, nil
 }
 
 // PutObject computes the payload hash from a seekable body and uploads it with SigV4.
