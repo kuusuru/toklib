@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "node --check src/app.js && node --check src/lib.js",
-    "test": "node src/featured.test.mjs && node src/install_prompt.test.mjs"
+    "test": "node src/featured.test.mjs && node src/install_prompt.test.mjs && node src/social.test.mjs"
   },
   "dependencies": {
     "react": "^19.2.1",

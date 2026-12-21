@@ -471,3 +471,6 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 .profileavatar { display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: 12px; background: #fe2c55; color: #fff; font-size: 1.5rem; font-weight: 700; }
 .profilename { font-weight: 600; }
 .pwa-signin-note { margin: 0 0 1rem; padding: .7rem .9rem; border: 1px solid var(--line, #2a2a33); border-radius: 12px; background: var(--card, #14141a); color: var(--muted); font-size: .9rem; line-height: 1.45; }
+
+.listtab.active{border-color:rgba(254,44,85,.6);background:rgba(254,44,85,.16)
+.listtab{min-height:44px;cursor:pointer}
