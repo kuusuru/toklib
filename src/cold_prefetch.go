@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math/rand"
 	"net/http"
 	"os"
 	"regexp"
@@ -59,6 +60,10 @@ type dramaColdPrefetch struct {
 	tickets    map[string]*dramaTicket
 	startTimes []time.Time
 	closed     bool
+
+	// resolveVideo is the re-resolve used when a stored media URL has expired. Nil means
+	// the normal force-refresh path; a test can replace it to count the calls.
+	resolveVideo func(ctx context.Context, id string) (*Video, error)
 
 	enqueued atomic.Int64
 	uploaded atomic.Int64
@@ -349,7 +354,7 @@ func (p *dramaColdPrefetch) process(job coldJob) {
 		}
 		log.Printf("cold prefetch %s: bucket HEAD failed (%s), uploading anyway (retried=%v)", key, redactURLs(statErr), retried)
 	}
-	size, err := p.upload(id, key)
+	size, err := p.upload(id, key, job.dramaID)
 	if err != nil {
 		if errors.Is(err, errPaidEpisode) {
 			p.locked.Add(1)
@@ -366,9 +371,59 @@ func (p *dramaColdPrefetch) process(job coldJob) {
 	p.markArchive(id, job.dramaID, archiveDone, size, "")
 }
 
+// upstreamStatusError is an upstream media answer with a status we can act on.
+type upstreamStatusError struct{ status int }
+
+func (e *upstreamStatusError) Error() string { return fmt.Sprintf("upstream status %d", e.status) }
+
+// expiredMediaStatus reports whether an upstream status means the stored URL signature
+// died (the episode is still there) rather than the episode being gone.
+func expiredMediaStatus(code int) bool {
+	return code == http.StatusForbidden || code == http.StatusUnauthorized || code == http.StatusGone
+}
+
+// Retry knobs for a Telegram rate limit. Variables so a test can shorten them.
+var (
+	coldFloodBaseDelay = 2 * time.Second
+	coldFloodMaxDelay  = 2 * time.Minute
+	coldFloodAttempts  = 5
+)
+
+// coldBackoff is the delay before the next upload attempt: Retry-After when the server
+// sent one, else exponential from the base, always with jitter, always capped.
+func coldBackoff(attempt int, retryAfter time.Duration) time.Duration {
+	if retryAfter > 0 {
+		d := retryAfter + time.Duration(rand.Int63n(int64(retryAfter/4)+1))
+		if d > coldFloodMaxDelay {
+			d = coldFloodMaxDelay
+		}
+		return d
+	}
+	d := coldFloodBaseDelay << attempt
+	if d > coldFloodMaxDelay {
+		d = coldFloodMaxDelay
+	}
+	half := d / 2
+	return half + time.Duration(rand.Int63n(int64(half)+1))
+}
+
+// resolveRefresh re-resolves one episode through the normal resolve path.
+func (p *dramaColdPrefetch) resolveRefresh(ctx context.Context, id string) (*Video, error) {
+	if p.resolveVideo != nil {
+		return p.resolveVideo(ctx, id)
+	}
+	return p.svc.ResolveVideo(ctx, id, true)
+}
+
 // upload streams one episode from upstream into a temp file, then PUTs it to the cold
 // tier. It never touches the local hot cache.
-func (p *dramaColdPrefetch) upload(id, key string) (int64, error) {
+//
+// Two failures are retried instead of recorded as final:
+//   - an expired media URL (403/401/410): the episode is re-resolved once, then the
+//     upload is retried with the fresh URL;
+//   - a Telegram rate limit (429/503, or a flood-wait): exponential backoff with jitter,
+//     honouring Retry-After, capped, and every attempt is written to the ledger.
+func (p *dramaColdPrefetch) upload(id, key, dramaID string) (int64, error) {
 	ctx := p.ctx
 	// Resolve metadata first when it is not cached, so the paid check below sees the real
 	// row: a paid episode has no media and must never be fetched, even if it was enqueued
@@ -384,20 +439,58 @@ func (p *dramaColdPrefetch) upload(id, key string) (int64, error) {
 	if videoKnown && v.Paid {
 		return 0, errPaidEpisode
 	}
-	row, found, err := p.svc.st.MediaGet(key)
-	if err != nil {
+
+	reResolved := false
+	floodAttempts := 0
+	for {
+		row, found, err := p.svc.st.MediaGet(key)
+		if err != nil {
+			return 0, err
+		}
+		if !found {
+			return 0, fmt.Errorf("no media row")
+		}
+		size, err := p.uploadOnce(ctx, key, row)
+		if err == nil {
+			return size, nil
+		}
+
+		var us *upstreamStatusError
+		if errors.As(err, &us) && expiredMediaStatus(us.status) && !reResolved {
+			reResolved = true
+			log.Printf("cold archive %s: upstream %d on the stored URL, re-resolving the episode once", key, us.status)
+			p.markArchive(id, dramaID, archivePending, 0, fmt.Sprintf("upstream %d on the stored URL, re-resolved", us.status))
+			if _, rerr := p.resolveRefresh(ctx, id); rerr != nil {
+				return 0, fmt.Errorf("re-resolve after upstream %d: %w", us.status, rerr)
+			}
+			continue
+		}
+		var cr *ColdRetryError
+		if errors.As(err, &cr) && floodAttempts < coldFloodAttempts {
+			wait := coldBackoff(floodAttempts, cr.RetryAfter)
+			floodAttempts++
+			log.Printf("cold archive %s: tg-s3 %d, attempt %d/%d after %s", key, cr.Status, floodAttempts, coldFloodAttempts, wait.Round(time.Millisecond))
+			p.markArchive(id, dramaID, archiveFailed, 0, fmt.Sprintf("tg-s3 %d, retry %d in %s", cr.Status, floodAttempts, wait.Round(time.Millisecond)))
+			select {
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			case <-time.After(wait):
+			}
+			continue
+		}
 		return 0, err
 	}
-	if !found {
-		return 0, fmt.Errorf("no media row")
-	}
+}
+
+// uploadOnce is one fetch-and-PUT of an episode with the media row as it is now.
+func (p *dramaColdPrefetch) uploadOnce(ctx context.Context, key string, row ProxyStream) (int64, error) {
 	resp, err := p.svc.up.OpenMediaCookie(ctx, row.URL, http.MethodGet, "", row.Cookie)
 	if err != nil {
 		return 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("upstream status %d", resp.StatusCode)
+		return 0, &upstreamStatusError{status: resp.StatusCode}
 	}
 	ct := mediaContentType(resp.Header.Get("Content-Type"))
 	tmp, err := os.CreateTemp(p.svc.cfg.DataDir, "coldpre-*")

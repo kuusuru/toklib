@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -196,6 +197,58 @@ func (s *S3Store) stat(ctx context.Context, key string) (BlobMeta, bool, error) 
 	}
 	lm, _ := http.ParseTime(resp.Header.Get("Last-Modified"))
 	return BlobMeta{Key: key, Size: size, ContentType: ct, LastUsed: lm}, true, nil
+}
+
+// ColdRetryError is a tg-s3 answer that should be retried after a delay: a rate limit
+// (429), a temporary failure (503) or a Telegram flood-wait. RetryAfter is the delay the
+// server asked for, when it asked for one.
+type ColdRetryError struct {
+	Status     int
+	RetryAfter time.Duration
+	Detail     string
+}
+
+func (e *ColdRetryError) Error() string {
+	delay := ""
+	if e.RetryAfter > 0 {
+		delay = fmt.Sprintf(" retry-after=%s", e.RetryAfter.Round(time.Millisecond))
+	}
+	return fmt.Sprintf("tg-s3 status %d%s: %s", e.Status, delay, e.Detail)
+}
+
+// floodWaitPattern matches the Telegram flood-wait wording, in any of its spellings.
+var floodWaitPattern = regexp.MustCompile(`(?i)flood[_-]?wait[_: ]+(\d+)`)
+
+func floodWaitSeconds(body string) int {
+	m := floodWaitPattern.FindStringSubmatch(body)
+	if len(m) != 2 {
+		return 0
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// coldRetryError reads Retry-After (seconds or HTTP date) and a flood-wait in the body.
+func coldRetryError(status int, hdr http.Header, detail string) *ColdRetryError {
+	e := &ColdRetryError{Status: status, Detail: detail}
+	if ra := strings.TrimSpace(hdr.Get("Retry-After")); ra != "" {
+		if n, err := strconv.Atoi(ra); err == nil && n >= 0 {
+			e.RetryAfter = time.Duration(n) * time.Second
+		} else if when, err := http.ParseTime(ra); err == nil {
+			if d := time.Until(when); d > 0 {
+				e.RetryAfter = d
+			}
+		}
+	}
+	if e.RetryAfter <= 0 {
+		if n := floodWaitSeconds(detail); n > 0 {
+			e.RetryAfter = time.Duration(n) * time.Second
+		}
+	}
+	return e
 }
 
 // parseContentRange reads "bytes start-end/total" from a 206 answer.
@@ -399,7 +452,11 @@ func (s *S3Store) PutObject(ctx context.Context, key string, body io.ReadSeeker,
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		s.stats.Errors.Add(1)
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
-		return fmt.Errorf("tg-s3 PUT status %d: %s", resp.StatusCode, CleanText(string(msg), 200))
+		detail := CleanText(string(msg), 200)
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+			return coldRetryError(resp.StatusCode, resp.Header, detail)
+		}
+		return fmt.Errorf("tg-s3 PUT status %d: %s", resp.StatusCode, detail)
 	}
 	s.total.Add(size)
 	s.stats.BytesIn.Add(size)
