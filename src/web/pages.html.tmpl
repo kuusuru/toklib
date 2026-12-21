@@ -876,12 +876,12 @@
   <div id="episodeBackdrop" class="sheetbackdrop" hidden></div>
   <section id="episodeSheet" class="episodesheet watchsheet" hidden role="dialog" aria-modal="true" aria-labelledby="episodeSheetTitle">
     <div class="sheethandle" aria-hidden="true"></div>
-    <div class="sheethead"><strong id="episodeSheetTitle">{{if .DramaTitle}}{{.DramaTitle}}{{else}}Episodes{{end}}</strong><button id="closeEpisodes" class="iconbtn" type="button" aria-label="Close episodes">Close</button></div>
-    <p id="episodeSheetNote" class="sub smallnote" role="status" style="margin:0">Episode {{.Episode}} · {{len .Episodes}} episodes</p>
-    <div class="watchinfo">
-      <strong>{{if .DramaTitle}}{{.DramaTitle}}{{else}}Episode{{end}}</strong>
-      <span class="sub">{{if .Episode}}Episode {{.Episode}}{{if .EpisodeTotal}} of {{.EpisodeTotal}}{{end}}{{if .DurationLabel}} · {{.DurationLabel}}{{end}}{{else}}{{len .Episodes}} episodes{{end}}</span>
-      <a class="pillbtn ghost" href="{{.BackHref}}">Open drama page</a>
+    <div class="watchsheet-head">
+      <div class="watchsheet-title">
+        <strong id="episodeSheetTitle">{{if .DramaTitle}}{{.DramaTitle}}{{else}}Episodes{{end}}</strong>
+        <p id="episodeSheetNote" class="sub smallnote" role="status">Episode {{.Episode}} · {{len .Episodes}} episodes</p>
+      </div>
+      <button id="closeEpisodes" class="watchsheet-close" type="button" aria-label="Close episodes">✕</button>
     </div>
     <div id="watchRangeTabs" class="epranges watchranges" role="group" aria-label="Episode ranges" hidden></div>
     <div id="episodeList" class="episodelist watchgrid">
@@ -890,6 +890,7 @@
       {{else}}<a class="epbtn {{if .Current}}current{{end}}{{if .Finished}} done{{end}}" href="{{.Href}}" data-episode="{{.Number}}" {{if .Current}}aria-current="true"{{end}} aria-label="Episode {{.Number}}{{if .Finished}}, watched{{else if .WatchedPct}}, {{.WatchedPct}}% watched{{end}}"><span class="epnum">{{.Number}}</span>{{if .Finished}}<span class="epdone" aria-hidden="true">✓</span>{{end}}{{if .WatchedPct}}<span class="epprog" style="--p:{{.WatchedPct}}%" aria-hidden="true"></span>{{end}}</a>{{end}}
       {{end}}
     </div>
+    <a class="watchsheet-back pillbtn ghost" href="{{.BackHref}}">Open drama page</a>
     {{if .Suggestions}}
     <section id="sheetMore" class="sheetmore" aria-labelledby="sheetMoreTitle">
       <h3 id="sheetMoreTitle">More dramas</h3>

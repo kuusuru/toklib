@@ -55,14 +55,53 @@
 .watchupnext-play { grid-column: 2; min-height: 2.75rem; border: 0; border-radius: 999px; background: var(--rose); color: #fff; font: inherit; font-size: .85rem; font-weight: 800; cursor: pointer; }
 .watchupnext-play:active, .watchupnext-cancel:active { transform: scale(.97); }
 
-/* Drawer info block. */
-.watchinfo { display: grid; gap: .25rem; padding: .55rem .6rem; border-radius: .75rem; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
-.watchinfo strong { font-size: .88rem; line-height: 1.3; }
-.watchinfo .sub { margin: 0; font-size: .72rem; }
-.watchinfo .pillbtn { justify-self: start; margin-top: .25rem; font-size: .72rem; padding: .4rem .75rem; }
-.watchranges { margin-top: .1rem; }
-.watchranges .eprange { min-height: 34px; padding: .32rem .7rem; font-size: .72rem; }
+/* Watch episode sheet: bottom sheet on mobile, right drawer on desktop.
+   Open/close is a transform transition (no keyframe restart), driven by the
+   .open class in app.js; the backdrop fades on its own .on class. */
+.watchsheet {
+  z-index: 50; background: #140c11; overflow: hidden; border-radius: 1.4rem 1.4rem 0 0;
+  transform: translateY(102%); visibility: hidden;
+  transition: transform .38s cubic-bezier(.32, .72, 0, 1), visibility 0s linear .38s;
+}
+.watchsheet:not([hidden]) { animation: none; }
+.watchsheet.open { transform: translateY(0); visibility: visible; transition: transform .38s cubic-bezier(.32, .72, 0, 1), visibility 0s; }
+.watchsheet.dragging { transition: none; }
+.watchsheet .episodelist { flex: 1 1 auto; min-height: 0; }
+.sheetbackdrop { opacity: 0; transition: opacity .3s ease; }
+.sheetbackdrop.on { opacity: 1; }
+.watchsheet-head { display: flex; align-items: flex-start; gap: .6rem; }
+.watchsheet-title { flex: 1 1 auto; min-width: 0; display: grid; gap: .15rem; }
+.watchsheet-title strong { font-size: .95rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.watchsheet-title .smallnote { margin: 0; font-size: .72rem; color: var(--muted); }
+.watchsheet-close {
+  flex: none; width: 2.5rem; height: 2.5rem; display: grid; place-items: center; margin: 0;
+  border-radius: 50%; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.07);
+  color: #fff; font-size: 1rem; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.watchsheet-close:active { transform: scale(.92); background: rgba(255,255,255,.14); }
+/* Range tabs as a segmented pill control, scrollable when there are many. */
+.watchranges {
+  display: flex; gap: .3rem; padding: .3rem; overflow-x: auto; scrollbar-width: none;
+  border: 1px solid rgba(255,255,255,.09); border-radius: 999px; background: rgba(255,255,255,.05);
+}
+.watchranges::-webkit-scrollbar { display: none; }
+.watchranges[hidden] { display: none; }
+.watchranges .eprange {
+  flex: 1 0 auto; min-height: 2.25rem; padding: .4rem .95rem; border: 0; border-radius: 999px;
+  background: transparent; color: #eadde2; font: inherit; font-size: .78rem; font-weight: 700;
+  font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.watchranges .eprange[aria-pressed="true"] { background: var(--rose); color: #fff; }
+.watchranges .eprange:active { transform: scale(.96); }
+/* Episode grid: 6 columns of near-square number cells, like the reference sheet. */
+.watchgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .4rem; padding-top: .15rem; }
+.watchgrid .epbtn {
+  min-height: 3.5rem; border-radius: .85rem; background: rgba(255,255,255,.055);
+  border: 1px solid rgba(255,255,255,.08); color: #fff; text-decoration: none; font-size: 1.05rem;
+}
+.watchgrid .epbtn.current { background: var(--rose); border-color: var(--rose); color: #fff; box-shadow: 0 0 0 2px rgba(254,44,85,.3); }
 .watchgrid .epbtn[hidden] { display: none; }
+.watchsheet-back { flex: none; justify-self: center; font-size: .74rem; padding: .45rem .9rem; }
 
 @media (min-width: 900px) {
   /* Framed 9:16 stage in the remaining column, drawer on the right. */
@@ -94,7 +133,7 @@
     box-shadow: -18px 0 50px rgba(0,0,0,.45);
     animation: none !important;
   }
-  .watchsheet.closing { animation: none !important; }
+  .watchsheet { transform: none !important; visibility: visible; transition: none !important; }
   .watchsheet .sheethandle { display: none; }
   .watchsheet .watchgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .watchsheet .sheetmorelist { gap: .5rem; }

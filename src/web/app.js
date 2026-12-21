@@ -2495,23 +2495,16 @@
       if (muteBtn) { muteBtn.textContent = m ? 'Unmute' : 'Mute'; muteBtn.setAttribute('aria-label', m ? 'Unmute' : 'Mute'); }
     }
     if (muteBtn) muteBtn.addEventListener('click', () => setMuted(!muted));
+    let sheetTimer, backdropTimer;
     const openSheet = () => {
-      if (!sheet) return;
-      sheet.classList.remove('closing');
-      if (epNote) {
-        const count = sheet.querySelectorAll('#episodeList .epbtn').length;
-        epNote.textContent = episode > 0 ? ('Episode ' + episode + ' · ' + count + ' episodes') : (count + ' episodes');
-      }
+      clearTimeout(sheetTimer); clearTimeout(backdropTimer);
       sheet.hidden = false;
       if (backdrop) backdrop.hidden = false;
+      requestAnimationFrame(() => { sheet.classList.add('open'); if (backdrop) backdrop.classList.add('on'); });
     };
     const closeSheet = () => {
-      if (sheet) {
-        sheet.classList.remove('closing');
-        sheet.classList.add('closing');
-        setTimeout(() => { sheet.hidden = true; sheet.classList.remove('closing'); }, 180);
-      }
-      if (backdrop) backdrop.hidden = true;
+      sheet.classList.remove('open'); sheetTimer = setTimeout(() => sheet.hidden = true, 380);
+      backdrop.classList.remove('on'); backdropTimer = setTimeout(() => backdrop.hidden = true, 300);
     };
     // In-place episode swap: one player DOM, one <video>, pushState URL, crossfade.
     const spinEl = document.createElement('div');

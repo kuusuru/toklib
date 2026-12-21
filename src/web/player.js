@@ -53,16 +53,17 @@
     syncDrawer();
   }
 
-  // Episode range tabs inside the drawer or sheet: 30 per range for long series.
+  // Episode range tabs inside the drawer or sheet: 24 per range (4 rows of 6) for
+  // long series, matching the reference bottom-sheet layout.
   const list = document.getElementById('episodeList');
   const tabs = document.getElementById('watchRangeTabs');
   if (list && tabs) {
     const items = Array.from(list.querySelectorAll('.epbtn'));
     let max = 0;
     items.forEach((el) => { max = Math.max(max, Number(el.dataset.episode) || 0); });
-    if (max > 30) {
+    if (max > 24) {
       const ranges = [];
-      for (let start = 1; start <= max; start += 30) ranges.push([start, Math.min(start + 29, max)]);
+      for (let start = 1; start <= max; start += 24) ranges.push([start, Math.min(start + 23, max)]);
       const current = items.find((el) => el.classList.contains('current'));
       const currentNum = current ? Number(current.dataset.episode) : 0;
       let active = ranges.findIndex(([a, b]) => currentNum >= a && currentNum <= b);
@@ -89,6 +90,50 @@
       }
       tabs.hidden = false;
       show(active);
+    }
+  }
+
+  // Drag-to-dismiss on the sheet handle (mobile only): follow the finger, then
+  // close past 40% of sheet height or a fast flick, else snap back.
+  if (sheet) {
+    const handle = sheet.querySelector('.sheethandle');
+    if (handle) {
+      let drag = null;
+      handle.addEventListener('pointerdown', (ev) => {
+        if (desktop.matches || sheet.hidden || !sheet.classList.contains('open')) return;
+        drag = { id: ev.pointerId, y: ev.clientY, lastY: ev.clientY, lastT: performance.now(), vel: 0 };
+        handle.setPointerCapture(ev.pointerId);
+        sheet.classList.add('dragging');
+      });
+      handle.addEventListener('pointermove', (ev) => {
+        if (!drag || ev.pointerId !== drag.id) return;
+        const now = performance.now();
+        drag.vel = (ev.clientY - drag.lastY) / Math.max(1, now - drag.lastT);
+        drag.lastY = ev.clientY; drag.lastT = now;
+        const dy = Math.max(0, ev.clientY - drag.y);
+        sheet.style.transform = 'translateY(' + dy + 'px)';
+      });
+      const endDrag = (ev) => {
+        if (!drag || ev.pointerId !== drag.id) return;
+        const dy = Math.max(0, ev.clientY - drag.y);
+        const flick = drag.vel > 0.5;
+        drag = null;
+        sheet.classList.remove('dragging');
+        if (dy > sheet.offsetHeight * 0.4 || flick) {
+          sheet.style.transform = 'translateY(102%)';
+          setTimeout(() => {
+            sheet.classList.remove('open');
+            sheet.style.transform = '';
+            sheet.hidden = true;
+            const bd = document.getElementById('episodeBackdrop');
+            if (bd) { bd.classList.remove('on'); setTimeout(() => { bd.hidden = true; }, 300); }
+          }, 380);
+        } else {
+          sheet.style.transform = '';
+        }
+      };
+      handle.addEventListener('pointerup', endDrag);
+      handle.addEventListener('pointercancel', endDrag);
     }
   }
 
