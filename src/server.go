@@ -245,6 +245,7 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		"app.js":     "text/javascript; charset=utf-8",
 		"drama.css":  "text/css; charset=utf-8",
 		"drama.js":   "text/javascript; charset=utf-8",
+		"install.js": "text/javascript; charset=utf-8",
 		"player.css": "text/css; charset=utf-8",
 		"player.js":  "text/javascript; charset=utf-8",
 	}

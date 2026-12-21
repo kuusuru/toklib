@@ -89,7 +89,7 @@ func assetVersionValid(name, v string) bool {
 		return false
 	}
 	switch name {
-	case "app.css", "app.js", "drama.css", "drama.js", "player.css", "player.js":
+	case "app.css", "app.js", "drama.css", "drama.js", "install.js", "player.css", "player.js":
 		return v == shellVersion
 	case "hub/hub.css":
 		return v == hubAssetVersions["hub.css"]

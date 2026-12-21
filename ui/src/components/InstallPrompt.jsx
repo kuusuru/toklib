@@ -10,6 +10,7 @@ export function InstallPrompt() {
     try { return Number(localStorage.getItem(DISMISS_KEY)) || 0; } catch { return 0; }
   });
   const [installed, setInstalled] = useState(false);
+  const [canPrompt, setCanPrompt] = useState(() => !!(typeof window !== 'undefined' && window.TokLibInstall && window.TokLibInstall.available()));
   const [standalone, setStandalone] = useState(() => {
     try {
       return !!navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
@@ -19,14 +20,22 @@ export function InstallPrompt() {
 
   useEffect(() => {
     const onInstalled = () => { setInstalled(true); try { localStorage.removeItem(DISMISS_KEY); } catch {} };
+    // The Chrome install offer can arrive after this card mounts: sync whenever it does.
+    const syncPrompt = () => setCanPrompt(!!(window.TokLibInstall && window.TokLibInstall.available()));
     window.addEventListener('appinstalled', onInstalled);
-    return () => window.removeEventListener('appinstalled', onInstalled);
+    window.addEventListener('beforeinstallprompt', syncPrompt);
+    window.addEventListener('toklib:install', syncPrompt);
+    syncPrompt();
+    return () => {
+      window.removeEventListener('appinstalled', onInstalled);
+      window.removeEventListener('beforeinstallprompt', syncPrompt);
+      window.removeEventListener('toklib:install', syncPrompt);
+    };
   }, []);
 
   const visible = !installed && installPromptVisible({ standalone, path, dismissedAt, now: Date.now() });
   if (!visible) return null;
   const isIOS = IOS_RE.test(navigator.userAgent || '') && !standalone;
-  const canPrompt = typeof window !== 'undefined' && window.TokLibInstall && window.TokLibInstall.available();
 
   const dismiss = () => {
     const at = Date.now();
@@ -34,8 +43,9 @@ export function InstallPrompt() {
     try { localStorage.setItem(DISMISS_KEY, String(at)); } catch {}
   };
   const install = () => {
-    if (window.TokLibInstall) window.TokLibInstall.prompt();
-    dismiss();
+    const api = window.TokLibInstall;
+    if (!api) return;
+    api.prompt().then((choice) => { if (choice === 'accepted') dismiss(); });
   };
 
   return (
@@ -47,8 +57,12 @@ export function InstallPrompt() {
           <p className="text-xs leading-relaxed text-muted-foreground">
             Tap <span aria-hidden="true">⎋</span> Share, then <strong className="text-foreground">Add to Home Screen</strong> to install.
           </p>
-        ) : (
+        ) : canPrompt ? (
           <p className="text-xs leading-relaxed text-muted-foreground">Add TokLib to your home screen for one-tap watching.</p>
+        ) : (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Open this page in Chrome, tap the menu (<span aria-hidden="true">⋮</span>), then <strong className="text-foreground">Add to Home screen</strong>.
+          </p>
         )}
         {!isIOS && canPrompt ? <button type="button" onClick={install} className="mt-2 rounded-full bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground">Install</button> : null}
       </div>
