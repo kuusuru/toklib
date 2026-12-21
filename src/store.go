@@ -45,7 +45,10 @@ func storeDSN(path string, writer bool) string {
 	if writer {
 		pragmas = append(pragmas, "_pragma=journal_mode(WAL)", fmt.Sprintf("_pragma=cache_size(%d)", storeWriterCacheKiB))
 	} else {
-		pragmas = append(pragmas, fmt.Sprintf("_pragma=cache_size(%d)", storeReaderCacheKiB))
+		// query_only is the second half of the single-writer rule: a read pool that
+		// cannot write makes a mistaken write through reader() fail loudly instead of
+		// silently bypassing the writer queue.
+		pragmas = append(pragmas, "_pragma=query_only(1)", fmt.Sprintf("_pragma=cache_size(%d)", storeReaderCacheKiB))
 	}
 	return "file:" + path + "?" + strings.Join(pragmas, "&")
 }

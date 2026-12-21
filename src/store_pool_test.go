@@ -34,11 +34,12 @@ func TestStorePoolSettings(t *testing.T) {
 		t.Fatalf("reader pool=%d, want %d", got, storeReaderConns)
 	}
 	for name, tc := range map[string]struct {
-		db    *sql.DB
-		cache int64
+		db        *sql.DB
+		cache     int64
+		queryOnly int64
 	}{
-		"writer": {st.db, storeWriterCacheKiB},
-		"reader": {st.rdb, storeReaderCacheKiB},
+		"writer": {st.db, storeWriterCacheKiB, 0},
+		"reader": {st.rdb, storeReaderCacheKiB, 1},
 	} {
 		var mode string
 		if err := tc.db.QueryRow(`PRAGMA journal_mode`).Scan(&mode); err != nil || mode != "wal" {
@@ -55,6 +56,9 @@ func TestStorePoolSettings(t *testing.T) {
 		}
 		if got := pragmaInt(t, tc.db, `PRAGMA cache_size`); got != tc.cache {
 			t.Fatalf("%s cache_size=%d, want %d", name, got, tc.cache)
+		}
+		if got := pragmaInt(t, tc.db, `PRAGMA query_only`); got != tc.queryOnly {
+			t.Fatalf("%s query_only=%d, want %d", name, got, tc.queryOnly)
 		}
 	}
 }
