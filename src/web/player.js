@@ -137,6 +137,117 @@
     }
   }
 
+  // Seamless vertical swipe (mobile): drag the active episode with the finger,
+  // revealing the preloaded neighbour underneath, then snap past a threshold
+  // or spring back. Commit goes through api.go, so the continuous promote /
+  // swap path, current-episode marking and sheet behaviour are unchanged.
+  const stage = document.getElementById('watchStage');
+  if (stage) {
+    const otherVideo = () => {
+      const a = document.getElementById('watchVideo');
+      const b = document.getElementById('watchVideoB');
+      if (!a || !b) return null;
+      return api.getVideo() === a ? b : a;
+    };
+    const neighbourHref = (dir) => {
+      const el = root.querySelector(dir === 'next' ? 'a[data-act="next"][href]' : 'a[data-act="prev"][href]');
+      if (el) return el.getAttribute('href');
+      if (dir === 'prev') return root.getAttribute('data-prev-href') || '';
+      return '';
+    };
+    const clearInline = (el, keep) => {
+      if (!el) return;
+      if (!keep || keep.indexOf('transform') < 0) el.style.transform = '';
+      if (!keep || keep.indexOf('transition') < 0) el.style.transition = '';
+      if (!keep || keep.indexOf('opacity') < 0) el.style.opacity = '';
+      if (!keep || keep.indexOf('zIndex') < 0) el.style.zIndex = '';
+    };
+    const SWIPE_LOCK_PX = 12;
+    const SWIPE_THRESHOLD = 0.30; // of stage height
+    const SWIPE_FLICK_MS = 0.7; // px per ms
+    let drag = null;
+    let animating = false;
+    const EXCLUDE = '.watchrail, .watchtop, button, a, input, select, [role="button"], #watchPlayBtn, .playcircle, .pauseflash, #watchLoading, #endCard, .endcard';
+    stage.addEventListener('pointerdown', (ev) => {
+      if (drag || animating || desktop.matches || ev.pointerType === 'mouse') return;
+      if (ev.target.tagName !== 'VIDEO' || ev.target.closest(EXCLUDE)) return;
+      const endCard = document.getElementById('endCard');
+      if (api.isSheetOpen() || (endCard && !endCard.hidden)) return;
+      drag = { id: ev.pointerId, startY: ev.clientY, startX: ev.clientX, lastY: ev.clientY, lastT: performance.now(), vel: 0, locked: false, dy: 0 };
+    });
+    stage.addEventListener('pointermove', (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      const now = performance.now();
+      const dy = ev.clientY - drag.startY;
+      const dx = ev.clientX - drag.startX;
+      if (!drag.locked) {
+        if (Math.abs(dy) <= SWIPE_LOCK_PX || Math.abs(dy) <= Math.abs(dx) * 1.2) return;
+        const dir = dy < 0 ? 'next' : 'prev';
+        const href = neighbourHref(dir);
+        const active = api.getVideo();
+        const standby = otherVideo();
+        const H = stage.getBoundingClientRect().height;
+        if (!href || !active || !standby || !H) { drag = null; return; }
+        drag.locked = true;
+        drag.dir = dir; drag.href = href; drag.active = active; drag.standby = standby; drag.H = H;
+        if (api.warm) { try { api.warm(href); } catch {} }
+        // Park the neighbour one screen out in the drag direction, then follow.
+        active.style.transition = 'none';
+        standby.style.transition = 'none';
+        standby.style.transform = 'translateY(' + (dir === 'next' ? H : -H) + 'px)';
+        standby.style.opacity = '1';
+        standby.style.zIndex = '1';
+        active.style.zIndex = '2';
+        stage.classList.add('swiping');
+        // The touch-swipe gesture would re-fire on the same release; swallow it.
+        root.addEventListener('touchend', (e) => e.stopPropagation(), { capture: true, once: true });
+        try { stage.setPointerCapture(ev.pointerId); } catch {}
+      }
+      const H = drag.H;
+      const clamped = Math.max(-H, Math.min(H, dy));
+      drag.dy = clamped;
+      drag.vel = (ev.clientY - drag.lastY) / Math.max(1, now - drag.lastT);
+      drag.lastY = ev.clientY; drag.lastT = now;
+      drag.active.style.transform = 'translateY(' + clamped + 'px)';
+      drag.standby.style.transform = 'translateY(' + ((drag.dir === 'next' ? H : -H) + clamped) + 'px)';
+    });
+    const endDrag = (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      const d = drag;
+      drag = null;
+      stage.classList.remove('swiping');
+      if (!d.locked) return;
+      animating = true;
+      const H = d.H;
+      const dy = Math.max(-H, Math.min(H, ev.clientY - d.startY));
+      const flick = Math.abs(d.vel) > SWIPE_FLICK_MS && Math.abs(dy) > 40;
+      const commit = (Math.abs(dy) >= H * SWIPE_THRESHOLD || flick) && Math.sign(dy) === (d.dir === 'next' ? -1 : 1);
+      const TRANS = 'transform .38s cubic-bezier(.32,.72,0,1)';
+      d.active.style.transition = TRANS;
+      d.standby.style.transition = TRANS;
+      if (commit) {
+        d.standby.style.zIndex = '3';
+        d.active.style.zIndex = '1';
+        d.active.style.transform = 'translateY(' + (d.dir === 'next' ? -H : H) + 'px)';
+        d.standby.style.transform = 'translateY(0px)';
+        setTimeout(() => {
+          // Keep opacity/z-index inline through the swap: the neighbour already
+          // covers the stage, so clearing its transform cannot flash.
+          clearInline(d.active, ['opacity', 'zIndex']);
+          clearInline(d.standby, ['opacity', 'zIndex']);
+          api.go(d.href);
+          setTimeout(() => { clearInline(api.getVideo()); clearInline(otherVideo()); animating = false; }, 500);
+        }, 390);
+      } else {
+        d.active.style.transform = 'translateY(0px)';
+        d.standby.style.transform = 'translateY(' + (d.dir === 'next' ? H : -H) + 'px)';
+        setTimeout(() => { clearInline(d.active); clearInline(d.standby); animating = false; }, 390);
+      }
+    };
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
+  }
+
   const volume = document.getElementById('watchVolume');
   if (volume) volume.addEventListener('input', () => api.setVolume(Number(volume.value)));
 

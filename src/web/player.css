@@ -33,6 +33,8 @@
 .watcheppill .eppillchev { font-size: .8rem; opacity: .8; }
 @media (max-width: 899px) {
   .watchvol, .watchback { display: none; }
+  /* The swipe drag owns vertical pointer movement on the videos. */
+  .watchvideo { touch-action: none; }
 }
 @media (max-width: 480px) {
   .watchctlrow { overflow-x: auto; scrollbar-width: none; }

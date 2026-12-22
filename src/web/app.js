@@ -1949,7 +1949,7 @@
       return true;
     }
     function isPromoting() { return phase === 'promoting' || phase === 'flipping'; }
-    return { maybeWarm, onPlaying, promote, setEnabled, isEnabled: () => enabled, retry, abort, state, isPromoting, constants: { SETTINGS_KEY, START_AT, REMAINING_S, READY_STATE, DEADLINE_MS } };
+    return { start, maybeWarm, onPlaying, promote, setEnabled, isEnabled: () => enabled, retry, abort, state, isPromoting, constants: { SETTINGS_KEY, START_AT, REMAINING_S, READY_STATE, DEADLINE_MS } };
   }
   // WATCH_CONTINUOUS_END
 
@@ -2765,6 +2765,7 @@
       togglePlay,
       seekBy,
       go,
+      warm: (href) => watchContinuous.start(href, {}),
       openSheet,
       closeSheet,
       isSheetOpen: () => !!(sheet && !sheet.hidden),
