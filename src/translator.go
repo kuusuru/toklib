@@ -463,5 +463,6 @@ func (s *Server) handleAdminTranslationsAPI(w http.ResponseWriter, r *http.Reque
 
 func (s *Server) handleAdminTranslateNudge(w http.ResponseWriter, r *http.Request) {
 	s.svc.TranslateNudge()
+	s.auditAdmin(r, "translation.nudge", "translator", "", "nudge")
 	http.Redirect(w, r, "/admin", http.StatusSeeOther)
 }

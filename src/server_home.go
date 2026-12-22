@@ -133,6 +133,13 @@ func (s *Server) handleCatalogSyncAPI(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
 	err := s.svc.SyncCatalog(ctx, full)
+	if err == nil {
+		mode := "quick"
+		if full {
+			mode = "full"
+		}
+		s.auditAdmin(r, "catalog.sync", "catalog", "", mode)
+	}
 	out := map[string]any{"ok": err == nil, "full": full, "catalog": s.svc.catalogSummary()}
 	if err != nil {
 		out["error"] = friendlyDramaError(err)

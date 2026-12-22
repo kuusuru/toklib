@@ -222,5 +222,6 @@ func (s *Server) handleAdminReviewModerate(w http.ResponseWriter, r *http.Reques
 		http.Redirect(w, r, "/admin/reviews?status="+filter+"&error=update", http.StatusSeeOther)
 		return
 	}
+	s.auditAdmin(r, "review.moderate", strconv.FormatInt(id, 10), "", status)
 	http.Redirect(w, r, "/admin/reviews?status="+filter+"&done="+status, http.StatusSeeOther)
 }

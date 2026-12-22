@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -36,9 +37,11 @@ type mediaSigner struct {
 	prevKey   []byte
 }
 
-// loadMediaSigner reads the signing keys from the environment. With no key it
-// generates an ephemeral one so local runs work; links then die on restart.
-func loadMediaSigner() *mediaSigner {
+// loadMediaSigner reads the signing keys from the environment. A missing key
+// is a startup error: an ephemeral fallback would silently invalidate every
+// playback link on restart. Local development opts in with
+// TOKLIB_DEV_EPHEMERAL_SIGNING=1.
+func loadMediaSigner() (*mediaSigner, error) {
 	m := &mediaSigner{
 		activeID: strings.TrimSpace(os.Getenv("TOKLIB_URL_SIGNING_KEY_ID")),
 		prevID:   strings.TrimSpace(os.Getenv("TOKLIB_URL_SIGNING_PREV_KEY_ID")),
@@ -56,14 +59,22 @@ func loadMediaSigner() *mediaSigner {
 		m.prevID = "prev"
 	}
 	if len(m.activeKey) == 0 {
+		if os.Getenv("TOKLIB_DEV_EPHEMERAL_SIGNING") != "1" {
+			return nil, fmt.Errorf("TOKLIB_URL_SIGNING_KEY is not set: playback links need a stable key (set TOKLIB_DEV_EPHEMERAL_SIGNING=1 only for local development)")
+		}
 		b := make([]byte, 32)
 		if _, err := rand.Read(b); err != nil {
-			return nil
+			return nil, err
 		}
 		m.activeKey, m.activeID = b, "ephemeral"
 		log.Printf("signed playback: TOKLIB_URL_SIGNING_KEY is not set; using an ephemeral key, links stop working on restart")
+	} else if len(m.activeKey) < 32 {
+		log.Printf("signed playback: TOKLIB_URL_SIGNING_KEY is shorter than 32 bytes; use a long random key (openssl rand -hex 32)")
 	}
-	return m
+	if len(m.prevKey) > 0 && len(m.prevKey) < 32 {
+		log.Printf("signed playback: TOKLIB_URL_SIGNING_PREV_KEY is shorter than 32 bytes; use a long random key")
+	}
+	return m, nil
 }
 
 func (m *mediaSigner) keyFor(kid string) []byte {

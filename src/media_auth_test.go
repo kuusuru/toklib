@@ -102,6 +102,48 @@ func (e *stage2TestEnv) mediaHeaders(t *testing.T, extra map[string]string) map[
 	return mediaHdr(e.cookie, extra)
 }
 
+// TestSignedMediaLinkRejectsUnsignedExpiredForgedAndWrongProfile proves every
+// way a /s/v link can be wrong answers the same plain 404.
+func TestSignedMediaLinkRejectsUnsignedExpiredForgedAndWrongProfile(t *testing.T) {
+	env := newStage2TestEnv(t, "active")
+	env.signInMedia(t)
+	id := fakeEpisodeID(1)
+	signer := env.srv.signer
+	pid := env.profileID
+	link := func(exp, profile int64, kid, sig string) string {
+		q := url.Values{}
+		q.Set(signedExpiryParam, strconv.FormatInt(exp, 10))
+		q.Set(signedProfileParam, strconv.FormatInt(profile, 10))
+		q.Set(signedKeyParam, kid)
+		q.Set(signedMediaParam, sig)
+		return "/s/v/" + id + "?" + q.Encode()
+	}
+	if st, _ := env.get(t, signMediaPath(env.srv, id, pid)); st != http.StatusOK && st != http.StatusPartialContent {
+		t.Fatalf("valid link status=%d", st)
+	}
+	future := time.Now().Add(time.Hour).Unix()
+	past := time.Now().Add(-time.Minute).Unix()
+	good := signer.mac(id, future, pid, signer.activeID)
+	tampered := []byte(good)
+	if tampered[0] == '0' {
+		tampered[0] = '1'
+	} else {
+		tampered[0] = '0'
+	}
+	cases := map[string]string{
+		"unsigned":      "/s/v/" + id,
+		"expired":       link(past, pid, signer.activeID, signer.mac(id, past, pid, signer.activeID)),
+		"forged":        link(future, pid, signer.activeID, string(tampered)),
+		"wrong profile": link(future, pid+1, signer.activeID, signer.mac(id, future, pid+1, signer.activeID)),
+		"unknown kid":   link(future, pid, "nope", good),
+	}
+	for name, path := range cases {
+		if st, _ := env.get(t, path); st != http.StatusNotFound {
+			t.Fatalf("%s link status=%d, want 404", name, st)
+		}
+	}
+}
+
 // dramaMedia lazily creates the drama env's media viewer.
 func (e *dramaTestEnv) dramaMedia(t *testing.T) {
 	t.Helper()

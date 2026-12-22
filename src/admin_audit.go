@@ -1,6 +1,18 @@
 package main
 
-import "time"
+import (
+	"log"
+	"net/http"
+	"time"
+)
+
+// auditAdmin records one admin mutation. The change already happened, so a
+// failed audit write is logged, never turned into a failed request.
+func (s *Server) auditAdmin(r *http.Request, action, target, oldValue, newValue string) {
+	if err := s.st.LogAdminAction(s.adminActor(r), action, target, oldValue, newValue, adminClientIP(r)); err != nil {
+		log.Printf("admin audit %s %s: %v", action, target, err)
+	}
+}
 
 // When renders the row timestamp for the admin page.
 func (e AdminAuditEntry) When() string {

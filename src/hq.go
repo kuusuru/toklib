@@ -701,6 +701,7 @@ func (s *Server) handleAdminHQOverride(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "drama not found"})
 		return
 	}
+	s.auditAdmin(r, "hq.override", body.DramaID, "", action+":"+body.Reason)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "state": st})
 }
 

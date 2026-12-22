@@ -105,21 +105,37 @@ func (s *Server) adminGenresDone(w http.ResponseWriter, r *http.Request, done st
 }
 
 func (s *Server) handleAdminGenreRename(w http.ResponseWriter, r *http.Request) {
-	_, err := s.st.GenreRename(r.FormValue("slug"), r.FormValue("name"))
+	slug, name := r.FormValue("slug"), r.FormValue("name")
+	_, err := s.st.GenreRename(slug, name)
+	if err == nil {
+		s.auditAdmin(r, "genre.rename", slug, slug, name)
+	}
 	s.adminGenresDone(w, r, "rename", err)
 }
 
 func (s *Server) handleAdminGenreMerge(w http.ResponseWriter, r *http.Request) {
-	_, err := s.st.GenreMerge(r.FormValue("from"), r.FormValue("into"))
+	from, into := r.FormValue("from"), r.FormValue("into")
+	_, err := s.st.GenreMerge(from, into)
+	if err == nil {
+		s.auditAdmin(r, "genre.merge", from, from, into)
+	}
 	s.adminGenresDone(w, r, "merge", err)
 }
 
 func (s *Server) handleAdminGenreAssign(w http.ResponseWriter, r *http.Request) {
-	err := s.st.GenreAssign(r.FormValue("drama"), r.FormValue("slug"))
+	drama, slug := r.FormValue("drama"), r.FormValue("slug")
+	err := s.st.GenreAssign(drama, slug)
+	if err == nil {
+		s.auditAdmin(r, "genre.assign", drama, "", slug)
+	}
 	s.adminGenresDone(w, r, "assign", err)
 }
 
 func (s *Server) handleAdminGenreRemove(w http.ResponseWriter, r *http.Request) {
-	err := s.st.GenreUnassign(r.FormValue("drama"), r.FormValue("slug"))
+	drama, slug := r.FormValue("drama"), r.FormValue("slug")
+	err := s.st.GenreUnassign(drama, slug)
+	if err == nil {
+		s.auditAdmin(r, "genre.remove", drama, slug, "")
+	}
 	s.adminGenresDone(w, r, "remove", err)
 }

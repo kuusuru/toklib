@@ -107,7 +107,12 @@ func NewServer(_ *Config, svc *Service, st *Store) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{svc: svc, up: svc.up, st: st, tpl: tpl, mux: http.NewServeMux(), rl: newServerRateLimits(time.Now), signer: loadMediaSigner()}
+	s := &Server{svc: svc, up: svc.up, st: st, tpl: tpl, mux: http.NewServeMux(), rl: newServerRateLimits(time.Now)}
+	signer, err := loadMediaSigner()
+	if err != nil {
+		return nil, err
+	}
+	s.signer = signer
 	if u := clerkJWKSURL(); u != "" {
 		s.clerk = newJWKSCache(u, clerkIssuer())
 	}

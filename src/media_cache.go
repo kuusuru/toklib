@@ -1164,6 +1164,7 @@ func (s *Server) handleCachePurge(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "could not purge the media cache"})
 		return
 	}
+	s.auditAdmin(r, "cache.purge", "media-cache", "", strconv.Itoa(removed))
 	log.Printf("media cache purged: %d blobs", removed)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "removed": removed, "cache": s.svc.mediaCache.Stats()})
 }
