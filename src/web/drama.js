@@ -18,5 +18,5 @@
   // and the player's episode sheet use the same page size and behaviour.
   const grid = document.getElementById('epGrid');
   const tabs = document.getElementById('epRangeTabs');
-  if (grid && tabs && window.TokLibEpisodes) window.TokLibEpisodes.mount({ grid, tabs, itemSelector: '.epcard' });
+  if (grid && tabs && window.TokLibEpisodes) window.TokLibEpisodes.mount({ grid, tabs, itemSelector: '.epcard', pageSize: Number(tabs.dataset.rangeSize) || undefined });
 })();

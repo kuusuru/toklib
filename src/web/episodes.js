@@ -9,7 +9,7 @@
 (() => {
   'use strict';
 
-  const PAGE_SIZE = 24;
+  const PAGE_SIZE = Number(opts && opts.pageSize) || 24;
 
   function mount(opts) {
     const grid = opts && opts.grid;

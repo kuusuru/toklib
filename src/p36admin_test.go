@@ -175,3 +175,32 @@ func TestScrubSchemeLessLinks(t *testing.T) {
 		}
 	}
 }
+
+// TestEpisodeRangeSizeSetting: the range size is validated in Go and in
+// storage, and an admin edit shows on the drama page and in the player sheet.
+func TestEpisodeRangeSizeSetting(t *testing.T) {
+	for _, bad := range []string{"5", "49", "x", ""} {
+		if err := ValidateAdminSetting(episodeRangeSizeKey, bad); err == nil {
+			t.Fatalf("%q accepted", bad)
+		}
+	}
+	if err := ValidateAdminSetting(episodeRangeSizeKey, "12"); err != nil {
+		t.Fatal(err)
+	}
+	env := newStage2TestEnv(t, "active")
+	if err := env.st.SetAdminSetting(episodeRangeSizeKey, "12"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.st.db.Exec(`INSERT INTO admin_settings(key,value,updated_at) VALUES('episode_range_size','49',0)`); err == nil {
+		t.Fatal("storage layer accepted 49")
+	}
+	_, page := env.get(t, "/drama/"+fakeDramaID)
+	if !strings.Contains(page, `data-range-size="12"`) {
+		t.Fatal("drama page did not render the range size")
+	}
+	env.signInMedia(t)
+	_, watch := env.get(t, "/watch/"+fakeEpisodeID(3))
+	if !strings.Contains(watch, `data-range-size="12"`) {
+		t.Fatal("watch page did not render the range size")
+	}
+}

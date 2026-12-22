@@ -87,7 +87,7 @@
   const list = document.getElementById('episodeList');
   const tabs = document.getElementById('watchRangeTabs');
   if (list && tabs && window.TokLibEpisodes) {
-    const ranges = window.TokLibEpisodes.mount({ grid: list, tabs, itemSelector: '.epbtn' });
+    const ranges = window.TokLibEpisodes.mount({ grid: list, tabs, itemSelector: '.epbtn', pageSize: Number(tabs.dataset.rangeSize) || undefined });
     // The sheet starts hidden, so its width is zero at mount: centre the active pill
     // again each time it opens.
     if (ranges && sheet) {

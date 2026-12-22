@@ -62,6 +62,7 @@ type DramaPageView struct {
 	EpisodeSeries   *DramaSeries
 	Episodes        []EpisodeView
 	EpisodeCount    int
+	RangeSize       int
 	ShowMore        bool
 	Genres          []Genre
 	Recommendations []DramaItemView
@@ -106,6 +107,7 @@ type WatchView struct {
 	NextHref         string
 	NextPlay         string
 	NextLocked       int
+	RangeSize        int
 	PrevHref         string
 	EpisodeSeries    *DramaSeries
 	Episodes         []EpisodeView
@@ -474,6 +476,7 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	force := s.adminParam(r, "refresh")
 	playNow := r.URL.Query().Get("play") == "1"
 	v := DramaPageView{Title: "Drama"}
+	v.RangeSize = s.episodeRangeSize()
 	if s.isAdminRequest(r) {
 		v.RefreshURL = "/drama/" + id + "?refresh=1"
 	} else {
@@ -747,6 +750,7 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := WatchView{Title: "Watch", BackHref: "/", BackLabel: "Home"}
+	v.RangeSize = s.episodeRangeSize()
 	fillWatchPlayerSettings(s.st, &v)
 	video, err := s.svc.ResolveVideo(ctx, id, false)
 	if err != nil {

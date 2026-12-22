@@ -19,6 +19,7 @@ const (
 	customListsLimitKey     = "custom_lists_limit"
 	paywallEnabledKey       = "paywall_enabled"
 	freeEpisodeLimitKey     = "free_episode_limit"
+	episodeRangeSizeKey     = "episode_range_size"
 )
 
 // adminSettingSpec is the single allow-list for admin_settings: key, kind, default
@@ -45,6 +46,8 @@ var adminSettingSpecs = []adminSettingSpec{
 	// until the checkout phase ships, so nothing is locked by default.
 	{key: paywallEnabledKey, kind: "bool", def: "0"},
 	{key: freeEpisodeLimitKey, kind: "int", def: "5", min: 1, max: 50},
+	// Episodes per range tab on the drama page and in the player sheet.
+	{key: episodeRangeSizeKey, kind: "int", def: "24", min: 6, max: 48},
 }
 
 func adminSettingSpecFor(key string) (adminSettingSpec, bool) {
@@ -165,6 +168,16 @@ func (s *Store) SetAdminSetting(key, value string) error {
 
 func mustAtoi(s string) int {
 	n, _ := strconv.Atoi(strings.TrimSpace(s))
+	return n
+}
+
+// episodeRangeSize is the admin-set number of episodes per range tab on the
+// drama page and in the player sheet, clamped to the validated range.
+func (s *Server) episodeRangeSize() int {
+	n := mustAtoi(s.st.AdminSetting(episodeRangeSizeKey))
+	if n < 6 || n > 48 {
+		n = 24
+	}
 	return n
 }
 
