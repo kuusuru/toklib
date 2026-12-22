@@ -184,3 +184,195 @@
 .epcard:active { transform: scale(.96); }
 .epcard.current { border-color: var(--tl-accent, #fe2c55); box-shadow: 0 0 0 1px rgba(254,44,85,.35); }
 .morecard .moreposter { aspect-ratio: 2 / 3; border-radius: 12px; border: 1px solid rgba(255,255,255,.08); }
+
+/* ============================================================
+   Phase 3 redesign pass (design/Drama page.jpeg, mobile first)
+   Same markup hooks and JS contracts; this section only restyles.
+   ============================================================ */
+.dramapage {
+  background: var(--tl-bg);
+  padding-bottom: var(--tl-bottom-nav);
+}
+.dramawrap { max-width: 80rem; padding-bottom: 2.5rem; }
+
+/* Top bar: transparent over the hero on phones, solid site bar on desktop. */
+.dramatop {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 30;
+  padding: calc(env(safe-area-inset-top) + .55rem) var(--tl-gutter) .55rem;
+  background: linear-gradient(rgba(13,8,12,.72), transparent);
+  border-bottom: 0; backdrop-filter: none;
+}
+.dramatop .roundback {
+  width: var(--tl-tap); height: var(--tl-tap); min-width: var(--tl-tap); min-height: var(--tl-tap);
+  display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid var(--tl-border-strong);
+  background: rgba(13,8,12,.45); backdrop-filter: blur(10px);
+  color: var(--tl-fg); font-size: 1.6rem; line-height: 1; padding-bottom: .14rem;
+}
+.dramatop .brand.dramatopbrand { margin: 0; font-size: 1.02rem; font-weight: 800; letter-spacing: -.02em; color: #fff; }
+.dramatopnav { display: none; align-items: center; gap: .15rem; margin-left: var(--tl-space-3); }
+.dramatopnav a { padding: .4rem .8rem; border-radius: var(--tl-radius-pill); color: var(--tl-fg-secondary); font-size: .86rem; font-weight: 600; text-decoration: none; }
+.dramatopnav a:hover { background: rgba(255,255,255,.08); color: #fff; }
+.dramatoplink {
+  min-height: 36px; padding: 0 .85rem; border-radius: var(--tl-radius-pill);
+  border: 1px solid var(--tl-border-strong); background: rgba(13,8,12,.4);
+  color: var(--tl-fg); font-size: .78rem; font-weight: 700; text-decoration: none;
+}
+@media (min-width: 768px) {
+  .dramatop {
+    position: sticky; background: rgba(13,8,12,.92); border-bottom: 1px solid var(--tl-border);
+    backdrop-filter: blur(16px); padding-top: calc(env(safe-area-inset-top) + .45rem);
+  }
+  .dramatopnav { display: flex; }
+  .dramatoplink { display: none; }
+}
+
+/* Hero: full-bleed backdrop with the title over it and content sinking into the page. */
+.dramahero {
+  position: relative; display: flex; align-items: flex-end; overflow: hidden;
+  min-height: min(82dvh, 42rem);
+  border-radius: 0; background: linear-gradient(160deg, #2a101b, #120a10 55%, var(--tl-bg));
+}
+.herobackdrop {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 50% 20%;
+  opacity: .95; filter: none; transform: none;
+}
+.heroshade {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(180deg, rgba(13,8,12,.42) 0%, rgba(13,8,12,.05) 26%, rgba(13,8,12,.55) 58%, var(--tl-bg) 88%),
+    linear-gradient(90deg, rgba(13,8,12,.5), transparent 55%);
+}
+.herocontent {
+  position: relative; z-index: 2; width: 100%; max-width: 80rem;
+  margin: 0 auto; padding: calc(env(safe-area-inset-top) + 5.5rem) var(--tl-gutter) 0;
+  display: block;
+}
+.heroinfo { display: grid; gap: var(--tl-space-3); max-width: 44rem; }
+.heroinfo h1 {
+  margin: 0; font-size: clamp(1.9rem, 8.2vw, 3.4rem); line-height: 1.02;
+  font-weight: 900; letter-spacing: -.03em; text-shadow: 0 4px 24px rgba(0,0,0,.6);
+  overflow-wrap: anywhere;
+}
+.herometa { color: var(--tl-fg-secondary); font-size: .84rem; font-weight: 600; gap: .4rem; }
+.herometa .herostars { color: var(--tl-festive-gold); font-weight: 800; }
+.heroinfo .badgerow .badge { background: rgba(255,255,255,.12); backdrop-filter: blur(8px); }
+.heroinfo .taglist { gap: .45rem; }
+.heroinfo .tag {
+  min-height: 34px; padding: .25rem .85rem; background: rgba(255,255,255,.06);
+  border-color: var(--tl-border-strong); color: var(--tl-fg-secondary);
+  font-size: .78rem; font-weight: 600; backdrop-filter: blur(8px);
+}
+.heroinfo .tag:hover { border-color: var(--tl-accent); color: #fff; }
+.descbox { max-width: 62ch; }
+.dramadesc { color: var(--tl-fg-secondary); font-size: .92rem; line-height: 1.6; }
+.dramadesc.clamped { -webkit-line-clamp: 3; }
+.showmore { color: var(--tl-accent-text); font-size: .84rem; font-weight: 800; }
+
+/* Actions: one dominant rose CTA, then three quiet icon actions. */
+.heroactions { display: grid; gap: var(--tl-space-3); margin-top: var(--tl-space-4); max-width: 44rem; }
+.heroactions .bigplay {
+  width: 100%; min-height: 52px; padding: .9rem 1.2rem;
+  background: var(--tl-accent); color: #fff; border-radius: var(--tl-radius-pill);
+  font-size: 1rem; font-weight: 800; letter-spacing: -.01em;
+  box-shadow: 0 10px 30px rgba(254,44,85,.32);
+}
+.heroactions .bigplay:hover { background: var(--tl-accent-hover); }
+.heroactions .bigplay.disabled { box-shadow: none; }
+.playglyph { display: grid; place-items: center; }
+.playglyph svg { width: 1.1rem; height: 1.1rem; }
+.dramaactions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--tl-space-2); padding: .2rem 0 0; }
+.actbtn {
+  min-height: 48px; padding: .35rem .3rem; border: 0; background: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
+  border-radius: var(--tl-radius-md);
+  color: var(--tl-fg-secondary); font-size: .76rem; font-weight: 700;
+}
+.actbtn:hover { background: rgba(255,255,255,.05); color: #fff; }
+.actico { width: auto; height: auto; border: 0; background: none; display: grid; place-items: center; }
+.actico svg { width: 1.35rem; height: 1.35rem; }
+.actbtn.saved, .actbtn.liked { border: 0; background: none; }
+.actbtn.saved .actico, .actbtn.liked .actico { color: var(--tl-accent); }
+.actbtn.saved .actlabel, .actbtn.liked .actlabel { color: var(--tl-accent-text); }
+.like-count { color: var(--tl-fg-muted); font-size: .68rem; font-weight: 700; }
+
+/* Body sections */
+.dramabody { display: grid; gap: var(--tl-space-6); padding: var(--tl-space-5) var(--tl-gutter) 0; max-width: 80rem; margin: 0 auto; }
+.secheadrow h2 { font-size: 1.25rem; font-weight: 800; letter-spacing: -.02em; }
+.secheadrow .sub { color: var(--tl-fg-muted); }
+
+/* Range tabs: underline, not a segmented pill. */
+.dramapage .epranges {
+  display: flex; flex-wrap: nowrap; gap: 0; padding: 0; overflow-x: auto;
+  border: 0; border-bottom: 1px solid var(--tl-border); border-radius: 0; background: none;
+}
+.dramapage .eprange {
+  flex: 0 0 auto; min-height: var(--tl-tap); padding: .4rem .95rem;
+  border-radius: 0; background: none; color: var(--tl-fg-muted);
+  font-size: .84rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.dramapage .eprange[aria-pressed="true"] { background: none; color: #fff; border-bottom-color: var(--tl-accent); }
+
+/* Episode grid: 8 columns on a phone, square-ish cells. */
+.epgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .45rem; }
+.epcard {
+  min-height: var(--tl-tap); aspect-ratio: 1; border-radius: .7rem;
+  background: var(--tl-surface-1); border: 1px solid var(--tl-border);
+  font-size: .95rem;
+}
+.epcard.watched { color: var(--tl-fg-muted); background: rgba(255,255,255,.03); }
+.epcard .epdone { top: .2rem; right: .25rem; font-size: .58rem; color: var(--tl-ok); }
+.epcard.current { background: var(--tl-accent); border-color: var(--tl-accent); color: #fff; box-shadow: 0 6px 18px rgba(254,44,85,.35); }
+.epcard.current .epdone { color: #fff; }
+.epcard .epprog { left: .3rem; right: .3rem; bottom: .28rem; height: 2px; }
+.epcard .epstate { font-size: .48rem; letter-spacing: .02em; }
+@media (min-width: 768px) {
+  .epgrid { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: .55rem; }
+  .epcard { font-size: 1.05rem; }
+}
+@media (min-width: 1100px) {
+  .dramabody { padding-inline: var(--tl-space-8); }
+  .epgrid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+}
+
+/* Ratings summary box */
+.reviews {
+  border: 1px solid var(--tl-border); border-radius: var(--tl-radius-lg);
+  background: var(--tl-surface-1); padding: 0 var(--tl-space-4) var(--tl-space-4);
+}
+.reviewssummary {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
+  gap: .1rem .8rem; padding: var(--tl-space-4) 0; cursor: pointer;
+}
+.reviewssummary h2 {
+  grid-column: 1 / -1; margin: 0 0 .3rem; font-size: .72rem; font-weight: 800;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--tl-fg-muted);
+}
+.ratingscore { font-size: 2.2rem; font-weight: 900; line-height: 1; letter-spacing: -.03em; }
+.ratingside { display: grid; gap: .2rem; }
+.ratingside .stars { font-size: 1rem; }
+.ratingside .sub { margin: 0; font-size: .78rem; }
+.reviews .reviewdrawer { margin-top: var(--tl-space-2); }
+
+/* More like this: a rail on phones, a grid from tablet up. */
+.moresec { padding-bottom: 0; }
+.moregrid {
+  display: flex; gap: .8rem; margin-top: var(--tl-space-3);
+  overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+  padding-bottom: .3rem;
+}
+.moregrid::-webkit-scrollbar { display: none; }
+.moregrid .postercard { flex: 0 0 7.2rem; scroll-snap-align: start; }
+.postertitle { font-size: .8rem; font-weight: 700; }
+@media (min-width: 768px) {
+  .moregrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 1.2rem 1rem; overflow: visible; }
+  .moregrid .postercard { flex: none; }
+}
+
+/* The bottom nav from the shell is fixed; keep it off the desktop. */
+@media (min-width: 768px) {
+  .dramapage { padding-bottom: 0; }
+  .dramawrap { padding-bottom: 3.5rem; }
+}
