@@ -1,7 +1,7 @@
 {{define "headmeta"}}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#09090d">
+<meta name="theme-color" content="#0d080c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TokLib">
@@ -12,10 +12,15 @@
 <link rel="icon" href="/icons/icon-192.png">
 {{end}}
 
-{{define "head"}}{{template "headmeta" .}}
+{{define "apphead"}}{{template "headmeta" .}}
+<link rel="stylesheet" href="{{asset "tokens.css"}}">
+<link rel="stylesheet" href="{{asset "components.css"}}">
 <link rel="stylesheet" href="{{asset "app.css"}}">
+<script src="{{asset "ui.js"}}" defer></script>
 <title>{{.Title}} · TokLib</title>
 {{end}}
+
+{{define "head"}}{{template "apphead" .}}{{end}}
 
 {{define "sitenav"}}
   <header class="sitenav">
@@ -28,6 +33,32 @@
     <span class="spacer"></span>
     <div id="siteProfileSlot"></div>
   </header>
+{{end}}
+
+{{define "appheader"}}
+  <header class="sitenav tl-header">
+    <a class="sitenav-brand" href="/"><span class="sitenav-mark" aria-hidden="true">TL</span><span>TokLib</span></a>
+    {{if ne . "auth"}}<nav class="sitenav-links" aria-label="Main">
+      <a href="/" {{if eq . "home"}}aria-current="page"{{end}}>Home</a>
+      <a href="/discover" {{if eq . "discover"}}aria-current="page"{{end}}>Discover</a>
+      <a href="/mylist" {{if eq . "mylist"}}aria-current="page"{{end}}>My List</a>
+    </nav>
+    <form class="tl-headsearch" action="/discover" method="get" role="search">
+      <span aria-hidden="true">⌕</span>
+      <input type="search" name="q" placeholder="Search dramas, genres, episodes…" aria-label="Search dramas" autocomplete="off">
+    </form>{{end}}
+    <span class="spacer"></span>
+    {{if eq . "auth"}}<a class="modeswitch" href="/">Browse</a>{{else}}<div id="siteProfileSlot"></div>{{end}}
+  </header>
+{{end}}
+
+{{define "appbottomnav"}}
+  <nav class="bottomnav tl-bottomnav" aria-label="Main">
+    <a href="/" class="{{if eq . "home"}}active{{end}}" {{if eq . "home"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a>
+    <a href="/discover?tab=categories" class="{{if eq . "discover"}}active{{end}}" {{if eq . "discover"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a>
+    <a href="/mylist" class="{{if eq . "mylist"}}active{{end}}" {{if eq . "mylist"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
+    <a href="/profiles" class="{{if eq . "profiles"}}active{{end}}" {{if eq . "profiles"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a>
+  </nav>
 {{end}}
 
 {{define "drawer"}}
@@ -479,24 +510,29 @@
 
 {{define "signin"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}</head>
-<body class="loginpage">
-  <header class="topbar">
-    <a class="brand" href="/">TokLib</a>
-    <span class="spacer"></span>
-    <a class="modeswitch" href="/">Browse</a>
-  </header>
-  <main class="loginwrap">
-    <h1>{{if eq .Mode "signup"}}Create your account{{else}}Sign in{{end}}</h1>
-    {{if not .Enabled}}
-    <p class="error" role="alert">Sign-in is not configured on this server.</p>
-    {{else if .SignedIn}}
-    <p class="sub">Signed in{{if .DisplayName}} as {{.DisplayName}}{{end}}.</p>
-    <a class="modeswitch" href="/profiles">Choose a profile</a>
-    {{else}}
-    <p class="sub">{{if eq .Mode "signup"}}Create a TokLib account to keep your progress and My List across devices.{{else}}Sign in to keep your progress and My List across devices.{{end}}</p>
-    <div id="{{if eq .Mode "signup"}}clerkSignUp{{else}}clerkSignIn{{end}}" class="clerkbox" data-clerk-mode="{{.Mode}}" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}" data-clerk-ui="{{.ClerkUI}}"><p class="muted">Loading…</p></div>
-    {{end}}
+<head>{{template "apphead" .}}</head>
+<body class="loginpage tl-authpage">
+{{template "appheader" "auth"}}
+  <main class="tl-main tl-auth">
+    <section class="tl-card tl-auth-card" aria-labelledby="authTitle">
+      <a class="tl-auth-brand" href="/"><span class="sitenav-mark" aria-hidden="true">TL</span><span>TokLib</span></a>
+      <div>
+        <h1 id="authTitle" class="tl-auth-title">{{if eq .Mode "signup"}}Create your account{{else}}Welcome back{{end}}</h1>
+        <p class="tl-sub">{{if eq .Mode "signup"}}Create a TokLib account to keep your progress and My List across devices.{{else}}Sign in to keep your progress and My List across devices.{{end}}</p>
+      </div>
+      {{if not .Enabled}}
+      <p class="tl-error-text" role="alert">Sign-in is not configured on this server.</p>
+      {{else if .SignedIn}}
+      <p class="tl-sub">Signed in{{if .DisplayName}} as {{.DisplayName}}{{end}}.</p>
+      <a class="tl-btn tl-btn-primary tl-btn-block" href="/profiles">Choose a profile</a>
+      {{else}}
+      <div id="{{if eq .Mode "signup"}}clerkSignUp{{else}}clerkSignIn{{end}}" class="clerkbox" data-clerk-mode="{{.Mode}}" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}" data-clerk-ui="{{.ClerkUI}}"><p class="muted">Loading…</p></div>
+      {{end}}
+      <div class="tl-auth-foot">
+        <a href="/">Back to TokLib</a>
+        <a href="{{if eq .Mode "signup"}}/signin{{else}}/signup{{end}}">{{if eq .Mode "signup"}}Sign in{{else}}Create account{{end}}</a>
+      </div>
+    </section>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
 </body>
@@ -504,12 +540,12 @@
 
 {{define "profiles"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}</head>
-<body class="loginpage"{{if .PublishableKey}} data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}"{{end}}>
-{{template "sitenav" .}}
-  <div style="max-width:34rem;margin:.75rem auto 0;padding:0 1rem;display:flex;justify-content:flex-end"><button id="manageProfilesBtn" class="modeswitch" type="button" aria-pressed="false">Manage profiles</button></div>
-  <main class="loginwrap">
-    <h1>Who's watching?</h1>
+<head>{{template "apphead" .}}</head>
+<body class="loginpage tl-profilespage"{{if .PublishableKey}} data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}"{{end}}>
+{{template "appheader" "profiles"}}
+  <div class="tl-profiles-tools"><button id="manageProfilesBtn" class="tl-btn tl-btn-ghost tl-btn-sm" type="button" aria-pressed="false">Manage profiles</button></div>
+  <main class="loginwrap tl-main tl-profiles">
+    <h1 class="tl-h1">Who's watching?</h1>
     <div class="profilegrid who-grid" id="profileGrid">
       {{range .Profiles}}
       <button class="profilecard{{if eq .ID $.ActiveProfile}} current{{end}}" type="button" data-profile-id="{{.ID}}" data-profile-name="{{.Name}}" aria-pressed="{{if eq .ID $.ActiveProfile}}true{{else}}false{{end}}">
@@ -526,27 +562,22 @@
       {{end}}
     </div>
     <label class="rememberprofile smallremember"><input type="checkbox" id="rememberProfile"> Remember this profile</label>
-    <section id="account" aria-label="Account and library" style="width:100%;max-width:34rem;margin:1.5rem auto 0;background:var(--tl-surface-1);border:1px solid var(--tl-border);border-radius:16px;padding:1rem;text-align:left">
-      <h2 style="margin:0 0 .65rem;font-size:.92rem;color:var(--tl-fg-secondary);text-transform:uppercase;letter-spacing:.08em">Your Space &amp; Settings</h2>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr));gap:.55rem">
-        <a class="modeswitch" href="/mylist" style="text-align:center">Continue &amp; Saved</a>
-        <a class="modeswitch" href="/mylist#history" style="text-align:center">Watch History</a>
-        <a class="modeswitch" href="/onboarding" style="text-align:center">Taste Preferences</a>
-        {{if .IsAdmin}}<a class="modeswitch" href="/admin" style="text-align:center">Admin Console</a>{{end}}
+    <section id="account" class="tl-card tl-card-pad tl-account" aria-label="Account and library">
+      <h2 class="tl-eyebrow">Your Space &amp; Settings</h2>
+      <div class="tl-account-grid">
+        <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/mylist">Continue &amp; Saved</a>
+        <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/mylist#history">Watch History</a>
+        <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/onboarding">Taste Preferences</a>
+        {{if .IsAdmin}}<a class="tl-btn tl-btn-ghost tl-btn-sm" href="/admin">Admin Console</a>{{end}}
       </div>
-      <div style="margin-top:.85rem;padding-top:.75rem;border-top:1px solid var(--tl-border);display:flex;justify-content:space-between;align-items:center;gap:.5rem">
-        <a class="iconbtn" href="/">Back to Discover</a>
-        <button id="signOutBtn" class="iconbtn" type="button" style="color:#ff9eb0;border-color:rgba(254,44,85,.35)">Sign out</button>
+      <div class="tl-account-foot">
+        <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/">Back to Discover</a>
+        <button id="signOutBtn" class="tl-btn tl-btn-danger tl-btn-sm" type="button">Sign out</button>
       </div>
     </section>
   </main>
-  <nav class="bottomnav" aria-label="Main">
-    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a>
-    <a href="/discover?tab=categories"><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a>
-    <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
-    <a class="active" href="/profiles" aria-current="page"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a>
-  </nav>
-  <div id="renameSheet" class="bottomsheet" hidden role="dialog" aria-modal="true" aria-labelledby="renameTitle">
+  {{template "appbottomnav" "profiles"}}
+  <div id="renameSheet" class="bottomsheet tl-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="renameTitle">
     <form id="renameProfileForm" class="pwform">
       <h2 id="renameTitle">Rename profile</h2>
       <input type="hidden" id="renameProfileId">
@@ -556,7 +587,7 @@
       <p id="renameProfileStatus" class="sub" role="status" aria-live="polite"></p>
     </form>
   </div>
-  <div id="addSheet" class="bottomsheet" hidden role="dialog" aria-modal="true" aria-labelledby="addTitle">
+  <div id="addSheet" class="bottomsheet tl-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="addTitle">
     <form id="newProfileForm" class="pwform">
       <h2 id="addTitle">Add profile</h2>
       <input id="newProfileName" type="text" maxlength="20" placeholder="New profile name" required aria-label="New profile name">
