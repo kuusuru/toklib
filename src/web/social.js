@@ -58,9 +58,9 @@
     const rows = document.getElementById('listPickerRows');
     if (!rows) return;
     rows.textContent = '';
-    rows.append(el('li', 'muted', 'Loading lists…'));
+    rows.append(el('p', 'muted', 'Loading lists…'));
     let data;
-    try { data = await api('/api/lists'); } catch { rows.textContent = ''; rows.append(el('li', 'muted', 'Sign in to use lists.')); return; }
+    try { data = await api('/api/lists'); } catch { rows.textContent = ''; rows.append(el('p', 'muted', 'Sign in to use lists.')); return; }
     const lists = Array.isArray(data.lists) ? data.lists : [];
     rows.textContent = '';
     const membership = await Promise.all(lists.map(async (l) => {
@@ -101,7 +101,7 @@
       label.append(cb, document.createTextNode('Watch Later'), el('small', '', 'new list'));
       rows.append(label);
     }
-    if (!lists.length) rows.prepend(el('li', 'muted', 'No lists yet — create one below.'));
+    if (!lists.length) rows.prepend(el('p', 'muted', 'No lists yet. Create one below.'));
   }
 
   const likeBtn = document.querySelector('.js-like');
@@ -110,6 +110,49 @@
       if (Array.isArray(d.items) && d.items.includes(likeBtn.dataset.drama)) setLike(likeBtn, true, 0);
     }).catch(() => {});
   }
+
+  // Save bottom sheet: My List plus the custom lists. The new-list form stays hidden
+  // until the viewer asks for it.
+  const saveSheet = document.getElementById('saveSheet');
+  const saveBackdrop = document.getElementById('saveBackdrop');
+  let saveOpener = null;
+
+  function openSave(btn) {
+    if (!saveSheet || !saveBackdrop) return;
+    saveOpener = btn;
+    saveBackdrop.hidden = false;
+    saveSheet.hidden = false;
+    requestAnimationFrame(() => { saveBackdrop.classList.add('on'); saveSheet.classList.add('open'); });
+    btn.setAttribute('aria-expanded', 'true');
+    loadListPicker(btn.dataset.drama || '');
+    const close = document.getElementById('closeSave');
+    if (close) close.focus();
+  }
+
+  function closeSave() {
+    if (!saveSheet || saveSheet.hidden) return;
+    saveSheet.classList.remove('open');
+    saveBackdrop.classList.remove('on');
+    if (saveOpener) saveOpener.setAttribute('aria-expanded', 'false');
+    setTimeout(() => { if (saveSheet) saveSheet.hidden = true; if (saveBackdrop) saveBackdrop.hidden = true; }, 300);
+    if (saveOpener) saveOpener.focus();
+  }
+
+  const closeSaveBtn = document.getElementById('closeSave');
+  if (closeSaveBtn) closeSaveBtn.addEventListener('click', closeSave);
+  if (saveBackdrop) saveBackdrop.addEventListener('click', closeSave);
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeSave(); });
+
+  const showNewList = document.getElementById('showNewList');
+  if (showNewList) showNewList.addEventListener('click', () => {
+    const form = document.getElementById('newListForm');
+    if (!form) return;
+    const open = form.hidden;
+    form.hidden = !open;
+    showNewList.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const input = document.getElementById('newListName');
+    if (open && input) input.focus();
+  });
 
   const newListForm = document.getElementById('newListForm');
   if (newListForm) newListForm.addEventListener('submit', async (ev) => {
@@ -245,17 +288,7 @@
   document.addEventListener('click', (ev) => {
     const like = ev.target.closest('.js-like');
     if (like) { ev.preventDefault(); toggleLike(like); return; }
-    const listsBtn = ev.target.closest('.js-lists');
-    if (listsBtn) {
-      ev.preventDefault();
-      const picker = document.getElementById('listPicker');
-      if (picker) {
-        const open = picker.hidden;
-        picker.hidden = !open;
-        listsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        if (open) loadListPicker(listsBtn.dataset.drama || '');
-      }
-      return;
-    }
+    const saveBtn = ev.target.closest('.js-save');
+    if (saveBtn) { ev.preventDefault(); openSave(saveBtn); return; }
   });
 })();

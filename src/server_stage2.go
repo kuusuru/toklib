@@ -659,8 +659,8 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 			v.RecNote = "More dramas could not load right now."
 		} else {
 			v.Recommendations = dramaItemViews(recs, 0)
-			if len(v.Recommendations) > 12 {
-				v.Recommendations = v.Recommendations[:12]
+			if len(v.Recommendations) > 6 {
+				v.Recommendations = v.Recommendations[:6]
 			}
 		}
 	} else if hasRow && row.AuthorUID != "" {
@@ -670,8 +670,8 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 			v.RecNote = "More dramas could not load right now."
 		} else {
 			v.Recommendations = dramaItemViews(recs, 0)
-			if len(v.Recommendations) > 12 {
-				v.Recommendations = v.Recommendations[:12]
+			if len(v.Recommendations) > 6 {
+				v.Recommendations = v.Recommendations[:6]
 			}
 		}
 	} else {
