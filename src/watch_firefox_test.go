@@ -13,6 +13,7 @@ import (
 // and centres the full stage.
 func TestWatchPlayerFirefoxPiPToggleIsolation(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
+	env.signInMedia(t)
 	status, html := env.get(t, "/watch/"+fakeEpisodeID(1))
 	if status != 200 {
 		t.Fatalf("/watch status=%d", status)

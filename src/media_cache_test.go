@@ -19,16 +19,19 @@ import (
 )
 
 type mediaCacheEnv struct {
-	t        *testing.T
-	cfg      *Config
-	cacheDir string
-	upstream *httptest.Server
-	content  []byte
-	calls    *atomic.Int64
-	st       *Store
-	up       *Upstream
-	svc      *Service
-	app      *httptest.Server
+	t            *testing.T
+	cfg          *Config
+	cacheDir     string
+	upstream     *httptest.Server
+	content      []byte
+	calls        *atomic.Int64
+	st           *Store
+	up           *Upstream
+	svc          *Service
+	app          *httptest.Server
+	srv          *Server
+	mediaCookie  *http.Cookie
+	mediaProfile int64
 }
 
 func newMediaCacheEnv(t *testing.T, capacity int64, enable bool) *mediaCacheEnv {
@@ -85,7 +88,7 @@ func newMediaCacheEnv(t *testing.T, capacity int64, enable bool) *mediaCacheEnv 
 		t.Fatal(err)
 	}
 	app := httptest.NewServer(srv.Handler())
-	env := &mediaCacheEnv{t: t, cfg: cfg, cacheDir: cacheDir, upstream: upstream, content: content, calls: &calls, st: st, up: up, svc: svc, app: app}
+	env := &mediaCacheEnv{t: t, cfg: cfg, cacheDir: cacheDir, upstream: upstream, content: content, calls: &calls, st: st, up: up, svc: svc, app: app, srv: srv}
 	t.Cleanup(func() {
 		app.Close()
 		_ = svc.Close()
@@ -102,15 +105,25 @@ func (e *mediaCacheEnv) addMedia(id, kind string) {
 	}
 }
 
-func (e *mediaCacheEnv) do(method, id string, hdr map[string]string) (*http.Response, []byte) {
+func (e *mediaCacheEnv) signedRequest(method, id string, hdr map[string]string) *http.Request {
 	e.t.Helper()
-	req, err := http.NewRequest(method, e.app.URL+"/s/v/"+id, nil)
+	if e.mediaCookie == nil {
+		e.mediaCookie, e.mediaProfile = newMediaSession(e.t, e.st, "cache")
+	}
+	req, err := http.NewRequest(method, e.app.URL+signMediaPath(e.srv, id, e.mediaProfile), nil)
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	req.AddCookie(e.mediaCookie)
 	for k, v := range hdr {
 		req.Header.Set(k, v)
 	}
+	return req
+}
+
+func (e *mediaCacheEnv) do(method, id string, hdr map[string]string) (*http.Response, []byte) {
+	e.t.Helper()
+	req := e.signedRequest(method, id, hdr)
 	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
 	if err != nil {
 		e.t.Fatal(err)
@@ -230,11 +243,7 @@ func TestMediaCacheOpenRangeStreamsFromGrowingFill(t *testing.T) {
 	id := "7800000000000000031"
 	env.addMedia(id, "slow")
 	t0 := time.Now()
-	req, err := http.NewRequest(http.MethodGet, env.app.URL+"/s/v/"+id, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Range", "bytes=0-")
+	req := env.signedRequest(http.MethodGet, id, map[string]string{"Range": "bytes=0-"})
 	resp, err := (&http.Client{}).Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -332,8 +341,7 @@ func TestMediaCacheFailedFillLeavesNoBlobOrTemp(t *testing.T) {
 	env.addMedia(id, "broken")
 	// The upstream is deliberately truncated, so the client response itself may end early;
 	// what matters is that no partial blob is published and the next request retries upstream.
-	req, _ := http.NewRequest(http.MethodGet, env.app.URL+"/s/v/"+id, nil)
-	req.Header.Set("Range", "bytes=0-99")
+	req := env.signedRequest(http.MethodGet, id, map[string]string{"Range": "bytes=0-99"})
 	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -348,8 +356,7 @@ func TestMediaCacheFailedFillLeavesNoBlobOrTemp(t *testing.T) {
 		t.Fatalf("failed fill left files: bins=%d temps=%d", bins, temps)
 	}
 	before := env.calls.Load()
-	req2, _ := http.NewRequest(http.MethodGet, env.app.URL+"/s/v/"+id, nil)
-	req2.Header.Set("Range", "bytes=0-99")
+	req2 := env.signedRequest(http.MethodGet, id, map[string]string{"Range": "bytes=0-99"})
 	resp2, err := (&http.Client{Timeout: 30 * time.Second}).Do(req2)
 	if err != nil {
 		t.Fatal(err)

@@ -1511,6 +1511,7 @@
     const threshold = opts.threshold == null ? 0.15 : Number(opts.threshold);
     const getNextHref = opts.getNextHref || (() => '');
     const getCurrentId = opts.getCurrentId || (() => '');
+    const getNextPlay = opts.getNextPlay || (() => '');
     const fetchMedia = opts.fetchMedia || ((u, i) => fetch(u, i));
     const fetchPage = opts.fetchPage || ((u, i) => fetch(u, i));
     const newController = opts.newController || (() => new AbortController());
@@ -1541,7 +1542,7 @@
       mark('next_id', nextId);
       mark('next_href', nextHref);
       try {
-        Promise.resolve(fetchMedia('/s/v/' + nextId, { headers: { Range: 'bytes=0-1' }, priority: 'low', credentials: 'same-origin', signal }))
+        Promise.resolve(fetchMedia(getNextPlay() || ('/s/v/' + nextId), { headers: { Range: 'bytes=0-1' }, priority: 'low', credentials: 'same-origin', signal }))
           .then((res) => {
             mark('media_status', res && res.status);
             mark('media_first_byte_ms', now() - mediaT0);
@@ -2221,6 +2222,7 @@
         return n ? n.getAttribute('href') : '';
       },
       getCurrentId: () => root.dataset.id || '',
+      getNextPlay: () => root.dataset.nextPlay || '',
       fetchMedia: (u, i) => fetch(u, i),
       fetchPage: (u, i) => fetch(u, i),
       newController: () => new AbortController(),

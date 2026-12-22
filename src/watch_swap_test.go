@@ -21,6 +21,7 @@ func TestWatchSwapNodeSyntheticBehavior(t *testing.T) {
 
 func TestWatchSwapWiringAndServedSource(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
+	env.signInMedia(t)
 
 	resp, body := getBody(t, env.app.URL+"/static/app.js", nil)
 	if resp.StatusCode != 200 {

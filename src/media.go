@@ -57,17 +57,10 @@ func mediaUnavailable(w http.ResponseWriter) {
 	http.Error(w, "this episode is unavailable right now", http.StatusNotFound)
 }
 
-// videoCacheControl only lets a complete 200 representation be cached by the CDN. A 206 is a
-// partial object and stays private so an edge can never mistake it for the full file.
-func videoCacheControl(status int) string {
-	switch status {
-	case http.StatusOK:
-		return "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400"
-	case http.StatusPartialContent:
-		return "private, max-age=300"
-	default:
-		return "private, no-store"
-	}
+// videoCacheControl keeps every playback answer out of shared caches: the URL is
+// short-lived and session-bound, so a cached 200 would outlive its expiry (V4).
+func videoCacheControl(_ int) string {
+	return "private, no-store"
 }
 
 // imageCacheControl covers avatars (kind a): a profile picture can change, so the
@@ -182,6 +175,15 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		mediaNotFound(w)
 		return
+	}
+	// The signed link is the per-user gate on video: verify it before any cache
+	// lookup, prebuffer, cold tier or upstream resolve (V2, V5, V6).
+	if kind == "v" {
+		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
+		if !s.verifyMediaSignature(r, id) {
+			mediaNotFound(w)
+			return
+		}
 	}
 	// Paid/locked videos are rejected before any cache lookup or upstream fetch. A media row
 	// should never exist for them, but the cached video metadata is authoritative if one does.

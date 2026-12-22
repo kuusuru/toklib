@@ -21,6 +21,7 @@ func TestWatchGestureNodeSyntheticBehavior(t *testing.T) {
 
 func TestWatchNextGestureReusesExistingNextAndPaidStop(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
+	env.signInMedia(t)
 
 	// Episode 1 has paid episode 2 as next: server renders the existing locked Next button,
 	// never a free /watch/ or /s/v/ route for the paid episode.

@@ -19,13 +19,14 @@ import (
 )
 
 type Server struct {
-	svc   *Service
-	up    *Upstream
-	st    *Store
-	tpl   *template.Template
-	mux   *http.ServeMux
-	rl    *serverRateLimits
-	clerk *jwksCache
+	svc    *Service
+	up     *Upstream
+	st     *Store
+	tpl    *template.Template
+	mux    *http.ServeMux
+	rl     *serverRateLimits
+	clerk  *jwksCache
+	signer *mediaSigner
 }
 
 type IndexView struct {
@@ -83,9 +84,18 @@ type LoginView struct {
 
 // AdminUserView is one signed-in account line in the admin center.
 type AdminUserView struct {
+	ID       int64
 	ClerkID  string
 	Role     string
 	Profiles []string
+}
+
+// MaskedID keeps a Clerk id recognisable without printing it in full.
+func (u AdminUserView) MaskedID() string {
+	if len(u.ClerkID) <= 12 {
+		return u.ClerkID
+	}
+	return u.ClerkID[:8] + "…" + u.ClerkID[len(u.ClerkID)-4:]
 }
 
 var (
@@ -97,7 +107,7 @@ func NewServer(_ *Config, svc *Service, st *Store) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{svc: svc, up: svc.up, st: st, tpl: tpl, mux: http.NewServeMux(), rl: newServerRateLimits(time.Now)}
+	s := &Server{svc: svc, up: svc.up, st: st, tpl: tpl, mux: http.NewServeMux(), rl: newServerRateLimits(time.Now), signer: loadMediaSigner()}
 	if u := clerkJWKSURL(); u != "" {
 		s.clerk = newJWKSCache(u, clerkIssuer())
 	}
@@ -225,6 +235,8 @@ func (s *Server) routes() {
 	f("DELETE /api/dramas/{id}/review", s.handleReviewDelete)
 	f("GET /admin/reviews", s.adminOnly(s.handleAdminReviewsPage))
 	f("POST /admin/reviews/moderate", s.adminOnly(s.handleAdminReviewModerate))
+	f("POST /admin/users/role", s.adminOnly(s.handleAdminUserRole))
+	f("POST /admin/users/revoke", s.adminOnly(s.handleAdminUserRevoke))
 	f("GET /api/library", s.handleAPILibrary)
 	f("POST /api/progress", s.handlePostProgress)
 	f("POST /api/bookmark", s.handlePostBookmark)
@@ -255,6 +267,7 @@ func (s *Server) routes() {
 		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
 		s.serveEmbedded(w, r, "sw.js", "text/javascript; charset=utf-8")
 	})
+	s.routesV1()
 	f("GET /icons/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if n := r.PathValue("name"); n == "icon-192.png" || n == "icon-512.png" || n == "icon-maskable-512.png" || n == "apple-touch-icon.png" {
 			s.serveEmbedded(w, r, "icons/"+n, "image/png")
@@ -480,7 +493,7 @@ func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 		}
 		byUser, _ := s.st.ProfilesForUsers(ids)
 		for _, u := range userPage {
-			av := AdminUserView{ClerkID: u.ClerkID, Role: u.Role}
+			av := AdminUserView{ID: u.ID, ClerkID: u.ClerkID, Role: u.Role}
 			for _, prof := range byUser[u.ID] {
 				av.Profiles = append(av.Profiles, prof.Name)
 			}
@@ -601,6 +614,7 @@ func (s *Server) handleAdminFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	v := feedSlides(videos, parseStartMs(r))
 	v.Admin = true
+	s.signFeed(r, &v)
 	s.render(w, "feed", v, http.StatusOK)
 }
 
@@ -633,7 +647,7 @@ func (s *Server) handleAPIFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]feedAPIItem, 0, len(videos))
 	for _, v := range videos {
-		items = append(items, feedAPIItem{ID: v.ID, Play: v.Play, Cover: v.Cover, Handle: v.Creator.Handle, Nick: CleanText(v.Creator.Nickname, 40), Caption: v.Caption})
+		items = append(items, feedAPIItem{ID: v.ID, Play: s.signedPlayURL(r, v), Cover: v.Cover, Handle: v.Creator.Handle, Nick: CleanText(v.Creator.Nickname, 40), Caption: v.Caption})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
@@ -661,7 +675,9 @@ func (s *Server) handleResolvePage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.render(w, "feed", viewFromResult(res, parseStartMs(r)), http.StatusOK)
+	fv := viewFromResult(res, parseStartMs(r))
+	s.signFeed(r, &fv)
+	s.render(w, "feed", fv, http.StatusOK)
 }
 
 func (s *Server) handleSeriesPage(w http.ResponseWriter, r *http.Request) {
@@ -682,7 +698,9 @@ func (s *Server) handleSeriesPage(w http.ResponseWriter, r *http.Request) {
 			log.Printf("deepen series %s: %v", id, derr)
 		}
 	}
-	s.render(w, "feed", viewFromResult(&ResolveResult{Kind: "series", Series: ds}, parseStartMs(r)), http.StatusOK)
+	fv := viewFromResult(&ResolveResult{Kind: "series", Series: ds}, parseStartMs(r))
+	s.signFeed(r, &fv)
+	s.render(w, "feed", fv, http.StatusOK)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -707,6 +725,9 @@ func writeJSONError(w http.ResponseWriter, err error) {
 // handleAPIPrefetch fills the bounded RAM prebuffer for an upcoming video (async by default;
 // ?sync=1 waits for the fill, used by tests and warm-up checks).
 func (s *Server) handleAPIPrefetch(w http.ResponseWriter, r *http.Request) {
+	if !s.playbackViewer(w, r) {
+		return
+	}
 	id, ok := CanonicalVideoID(r.PathValue("id"))
 	if !ok {
 		writeJSONError(w, ErrBadInput)
@@ -750,13 +771,17 @@ func (s *Server) adminParam(r *http.Request, param string) bool {
 }
 
 func (s *Server) handleAPIVideo(w http.ResponseWriter, r *http.Request) {
+	if !s.playbackViewer(w, r) {
+		return
+	}
 	v, err := s.svc.ResolveVideo(r.Context(), r.PathValue("id"), s.adminParam(r, "force"))
 	if err != nil {
 		writeJSONError(w, err)
 		return
 	}
-	// Public DTO: creator identity stays in the admin backend.
-	writeJSON(w, http.StatusOK, map[string]any{"video": publicVideoJSON(*v)})
+	// Public DTO: creator identity stays in the admin backend, and the play
+	// link is signed for this viewer only.
+	writeJSON(w, http.StatusOK, map[string]any{"video": s.playbackJSON(r, *v)})
 }
 
 // structToMap round-trips a struct through its JSON tags into a mutable map.
@@ -789,6 +814,9 @@ func episodeFriendlyError(err error) string {
 
 func (s *Server) handleAPIEpisodes(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
+	if !s.playbackViewer(w, r) {
+		return
+	}
 	id, ok := CanonicalVideoID(r.PathValue("id"))
 	if !ok {
 		writeJSONError(w, ErrBadInput)
@@ -820,7 +848,7 @@ func (s *Server) handleAPIEpisodes(w http.ResponseWriter, r *http.Request) {
 	parts := make([]map[string]any, 0, len(ds.Parts))
 	for _, part := range ds.Parts {
 		pm := structToMap(part)
-		pm["video"] = publicVideoJSON(part.Video)
+		pm["video"] = s.playbackJSON(r, part.Video)
 		parts = append(parts, pm)
 	}
 	if profile, ok := s.viewer(r).DataProfile(); ok {

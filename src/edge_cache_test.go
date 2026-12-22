@@ -40,24 +40,21 @@ func TestEdgeCacheMediaPolicies(t *testing.T) {
 		}
 	}
 
-	// Video: only a complete 200 may be cached at the edge; a 206 partial stays private.
-	resp, _ := getBody(t, env.app.URL+"/s/v/"+fakeEpisodeID(1), map[string]string{"Range": "bytes=0-99"})
-	if resp.StatusCode != http.StatusPartialContent || resp.Header.Get("Cache-Control") != videoCacheControl(http.StatusPartialContent) {
+	// Video: signed and session-bound, so neither a 200 nor a 206 may be cached anywhere.
+	resp, _ := getBody(t, env.app.URL+env.mediaPath(t, fakeEpisodeID(1)), env.mediaHeaders(t, map[string]string{"Range": "bytes=0-99"}))
+	if resp.StatusCode != http.StatusPartialContent || resp.Header.Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("video 206 status=%d cache=%q", resp.StatusCode, resp.Header.Get("Cache-Control"))
 	}
-	if !strings.Contains(resp.Header.Get("Cache-Control"), "private") {
-		t.Fatalf("video 206 must stay private: %q", resp.Header.Get("Cache-Control"))
+	if resp.Header.Get("Cloudflare-CDN-Cache-Control") != "no-store" {
+		t.Fatalf("video 206 edge cache = %q", resp.Header.Get("Cloudflare-CDN-Cache-Control"))
 	}
-	resp, _ = getBody(t, env.app.URL+"/s/v/"+fakeEpisodeID(1), nil)
-	if resp.StatusCode != http.StatusOK || resp.Header.Get("Cache-Control") != videoCacheControl(http.StatusOK) {
+	resp, _ = getBody(t, env.app.URL+env.mediaPath(t, fakeEpisodeID(1)), env.mediaHeaders(t, nil))
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("video 200 status=%d cache=%q", resp.StatusCode, resp.Header.Get("Cache-Control"))
-	}
-	if !strings.Contains(resp.Header.Get("Cache-Control"), "s-maxage=604800") {
-		t.Fatalf("video 200 missing s-maxage: %q", resp.Header.Get("Cache-Control"))
 	}
 
 	// Paid media: 404 with no-store, never a public or private cacheable representation.
-	paid, paidBody := getBody(t, env.app.URL+"/s/v/"+fakeEpisodeID(2), map[string]string{"Range": "bytes=0-1023"})
+	paid, paidBody := getBody(t, env.app.URL+env.mediaPath(t, fakeEpisodeID(2)), env.mediaHeaders(t, map[string]string{"Range": "bytes=0-1023"}))
 	if paid.StatusCode != http.StatusNotFound || paid.Header.Get("Cache-Control") != "no-store" || bytes.Contains(paidBody, []byte("mp4")) {
 		t.Fatalf("paid media status=%d cache=%q body=%q", paid.StatusCode, paid.Header.Get("Cache-Control"), paidBody)
 	}

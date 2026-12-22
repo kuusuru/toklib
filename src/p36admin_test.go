@@ -39,11 +39,12 @@ func TestAdminSettingsAllowList(t *testing.T) {
 	if got["player_up_next_seconds"] != "8" || got["translator_paused"] != "1" || got["player_up_next_enabled"] != "1" {
 		t.Fatalf("round-trip = %v", got)
 	}
-	if _, err := st.db.Exec(`INSERT INTO admin_settings(key,value,updated_at) VALUES('evil_key','1',0)`); err != nil {
-		t.Fatal(err)
+	// The storage guard rejects a non-allow-list key even when Go is bypassed.
+	if _, err := st.db.Exec(`INSERT INTO admin_settings(key,value,updated_at) VALUES('evil_key','1',0)`); err == nil {
+		t.Fatal("storage layer accepted a non-allow-list key")
 	}
-	if got, _ := st.AdminSettings(); got["evil_key"] != "" {
-		t.Fatalf("stored non-allow-list key leaked: %v", got)
+	if _, err := st.db.Exec(`INSERT INTO admin_settings(key,value,updated_at) VALUES('player_up_next_seconds','999',0)`); err == nil {
+		t.Fatal("storage layer accepted an out-of-range integer")
 	}
 }
 

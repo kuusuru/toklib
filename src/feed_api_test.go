@@ -20,6 +20,7 @@ func TestAPIFeedServesFeedPaging(t *testing.T) {
 		t.Fatal("feed worker script was not built")
 	}
 	env := newStage2TestEnvWorker(t, "active", worker)
+	env.signInMedia(t)
 
 	status, body := env.get(t, "/api/feed")
 	if status != http.StatusOK {

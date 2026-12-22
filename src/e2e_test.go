@@ -111,12 +111,14 @@ func (m *mockUp) videoPage(id string) []byte {
 }
 
 type testEnv struct {
-	cfg *Config
-	st  *Store
-	up  *Upstream
-	svc *Service
-	srv *Server
-	app *httptest.Server
+	cfg          *Config
+	st           *Store
+	up           *Upstream
+	svc          *Service
+	srv          *Server
+	app          *httptest.Server
+	mediaCookie  *http.Cookie
+	mediaProfile int64
 }
 
 func newTestEnv(t *testing.T, base string) *testEnv {
@@ -219,7 +221,7 @@ func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/watch/"+fixtureVideoID {
 		t.Fatalf("resolve redirect = %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	resp, body := getBody(t, env.app.URL+"/watch/"+fixtureVideoID, nil)
+	resp, body := getBody(t, env.app.URL+"/watch/"+fixtureVideoID, env.mediaHeaders(t, nil))
 	if resp.StatusCode != 200 {
 		t.Fatalf("watch page status %d", resp.StatusCode)
 	}
@@ -228,7 +230,7 @@ func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
 	if !strings.Contains(string(body), `id="watchRoot"`) ||
 		!strings.Contains(string(body), `data-id="`+fixtureVideoID+`"`) ||
 		!strings.Contains(string(body), `id="watchVideo"`) ||
-		!strings.Contains(string(body), `src="/s/v/`+fixtureVideoID+`"`) {
+		!strings.Contains(string(body), `src="/s/v/`+fixtureVideoID+`?`) {
 		t.Fatalf("watch page missing player/local route")
 	}
 	for _, marker := range []string{"viewport-fit=cover", "apple-mobile-web-app-capable", "black-translucent", "/manifest.webmanifest", "/icons/apple-touch-icon.png", `src="` + assetURL("app.js") + `"`} {
@@ -238,7 +240,7 @@ func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
 	}
 
 	// 2. JSON API uses only local routes
-	resp, body = getBody(t, env.app.URL+"/api/video/"+fixtureVideoID, nil)
+	resp, body = getBody(t, env.app.URL+"/api/video/"+fixtureVideoID, env.mediaHeaders(t, nil))
 	if resp.StatusCode != 200 {
 		t.Fatalf("api video status %d: %s", resp.StatusCode, body)
 	}
@@ -248,15 +250,15 @@ func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
 	if err := json.Unmarshal(body, &vj); err != nil {
 		t.Fatal(err)
 	}
-	if vj.Video.ID != fixtureVideoID || vj.Video.Play != "/s/v/"+fixtureVideoID || vj.Video.Cover != "/s/c/"+fixtureVideoID {
+	if vj.Video.ID != fixtureVideoID || !strings.HasPrefix(vj.Video.Play, "/s/v/"+fixtureVideoID+"?") || vj.Video.Cover != "/s/c/"+fixtureVideoID {
 		t.Fatalf("unexpected video json: %+v", vj.Video)
 	}
 
 	// 3. media proxy: byte range compliance
-	mediaURL := env.app.URL + "/s/v/" + fixtureVideoID
+	mediaURL := env.app.URL + env.mediaPath(t, fixtureVideoID)
 	size := len(m.videoData)
 	checkRange := func(hdr string, wantStatus int, wantLen int, wantCR string) []byte {
-		resp, b := getBody(t, mediaURL, map[string]string{"Range": hdr})
+		resp, b := getBody(t, mediaURL, env.mediaHeaders(t, map[string]string{"Range": hdr}))
 		if resp.StatusCode != wantStatus {
 			t.Fatalf("range %q status %d want %d", hdr, resp.StatusCode, wantStatus)
 		}
@@ -288,13 +290,13 @@ func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
 	checkRange("bytes=999999-", 416, -1, fmt.Sprintf("bytes */%d", size))
 	// multi-range and malformed ranges are answered with full 200
 	for _, hdr := range []string{"bytes=0-1,5-9", "nonsense", "bytes=5-2"} {
-		resp, all := getBody(t, mediaURL, map[string]string{"Range": hdr})
+		resp, all := getBody(t, mediaURL, env.mediaHeaders(t, map[string]string{"Range": hdr}))
 		if resp.StatusCode != 200 || len(all) != size {
 			t.Fatalf("range %q: status %d len %d, want full 200 of %d", hdr, resp.StatusCode, len(all), size)
 		}
 	}
 	// no range
-	resp, all := getBody(t, mediaURL, nil)
+	resp, all := getBody(t, mediaURL, env.mediaHeaders(t, nil))
 	if resp.StatusCode != 200 || len(all) != size || resp.Header.Get("Accept-Ranges") != "bytes" {
 		t.Fatalf("plain media GET wrong: %d %d", resp.StatusCode, len(all))
 	}
@@ -465,7 +467,7 @@ func TestSoftBlockNeverCachedOrOverwrites(t *testing.T) {
 	// challenge page on an uncached id: error, generic message, nothing cached
 	m.challenge.Store(true)
 	before := m.hits.Load()
-	resp, body := getBody(t, env.app.URL+"/api/video/7200000000000000001", nil)
+	resp, body := getBody(t, env.app.URL+"/api/video/7200000000000000001", env.mediaHeaders(t, nil))
 	if resp.StatusCode != 502 {
 		t.Fatalf("soft-blocked resolve status %d want 502: %s", resp.StatusCode, body)
 	}
@@ -480,7 +482,7 @@ func TestSoftBlockNeverCachedOrOverwrites(t *testing.T) {
 
 	// get a good cache entry
 	m.challenge.Store(false)
-	resp, body = getBody(t, env.app.URL+"/api/video/"+fixtureVideoID, nil)
+	resp, body = getBody(t, env.app.URL+"/api/video/"+fixtureVideoID, env.mediaHeaders(t, nil))
 	if resp.StatusCode != 200 {
 		t.Fatalf("good resolve failed: %d %s", resp.StatusCode, body)
 	}
@@ -493,7 +495,7 @@ func TestSoftBlockNeverCachedOrOverwrites(t *testing.T) {
 	// now upstream turns hostile: forced refresh must return the stale good copy and not overwrite cache
 	m.challenge.Store(true)
 	hitsBefore := m.hits.Load()
-	resp, body = getBody(t, env.app.URL+"/api/video/"+fixtureVideoID+"?force=1", nil)
+	resp, body = getBody(t, env.app.URL+"/api/video/"+fixtureVideoID+"?force=1", env.mediaHeaders(t, nil))
 	if resp.StatusCode != 200 {
 		t.Fatalf("stale good cache not served on soft-block: %d %s", resp.StatusCode, body)
 	}
@@ -508,7 +510,7 @@ func TestSoftBlockNeverCachedOrOverwrites(t *testing.T) {
 
 	// recovery: once upstream serves good again, a fresh uncached id resolves
 	m.challenge.Store(false)
-	resp, body = getBody(t, env.app.URL+"/api/video/7200000000000000001", nil)
+	resp, body = getBody(t, env.app.URL+"/api/video/7200000000000000001", env.mediaHeaders(t, nil))
 	if resp.StatusCode != 200 {
 		t.Fatalf("recovery after soft-block failed: %d %s", resp.StatusCode, body)
 	}

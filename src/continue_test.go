@@ -97,6 +97,7 @@ func TestLibraryContinueSkipsFinishedEpisodes(t *testing.T) {
 // position, so a stale link at the end never seeks to the last quarter second.
 func TestWatchExplicitStartNearEndIsDropped(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
+	env.signInMedia(t)
 	startOf := func(path string) int64 {
 		t.Helper()
 		status, page := env.get(t, path)

@@ -182,7 +182,20 @@
     {{if .Users}}
     <section aria-label="Users">
       <h2>Users</h2>
-      {{range .Users}}<p class="sub"><strong>{{.ClerkID}}</strong> · {{.Role}}{{if .Profiles}} · {{range $i, $n := .Profiles}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</p>{{end}}
+      {{range .Users}}
+      <div class="admin-userrow">
+        <span class="sub"><strong>{{.MaskedID}}</strong> · {{.Role}}{{if .Profiles}} · {{range $i, $n := .Profiles}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</span>
+        <form class="inlineform" action="/admin/users/role" method="post">
+          <input type="hidden" name="user_id" value="{{.ID}}">
+          <select name="role" aria-label="Role"><option value="user"{{if eq .Role "user"}} selected{{end}}>user</option><option value="admin"{{if eq .Role "admin"}} selected{{end}}>admin</option></select>
+          <button type="submit">Save role</button>
+        </form>
+        <form class="inlineform" action="/admin/users/revoke" method="post" onsubmit="return confirm('Sign this user out everywhere?')">
+          <input type="hidden" name="user_id" value="{{.ID}}">
+          <button type="submit">Revoke sessions</button>
+        </form>
+      </div>
+      {{end}}
       {{if gt .UsersOffset 0}}<a href="/admin?users_offset={{add .UsersOffset -25}}">Previous users</a>{{end}} {{if gt .UsersTotal (add .UsersOffset 25)}}<a href="/admin?users_offset={{add .UsersOffset 25}}">Next users</a>{{end}}
     </section>
     {{end}}
@@ -293,6 +306,23 @@
           <a class="modeswitch" href="/admin/reviews">Moderate Reviews ({{.Center.ReviewPending}})</a>
           <a class="modeswitch" href="/admin/hq">HQ Quality Gate</a>
         </div>
+      </section>
+
+      <section class="admin-card" aria-label="Playback access">
+        <h3>Playback access</h3>
+        <p class="sub">Paywall: <span class="admin-badge{{if ne (index .Center.Settings "paywall_enabled") "1"}} warn{{end}}">{{if eq (index .Center.Settings "paywall_enabled") "1"}}Enabled{{else}}Disabled{{end}}</span> · Free episodes per drama: <strong>{{index .Center.Settings "free_episode_limit"}}</strong> · Playback links are signed, expire in 4 h and are bound to one profile.</p>
+        <div class="admin-actions">
+          <form action="/admin/settings" method="post"><input type="hidden" name="key" value="paywall_enabled"><input type="hidden" name="value" value="1"><button type="submit">Enable paywall</button></form>
+          <form action="/admin/settings" method="post"><input type="hidden" name="key" value="paywall_enabled"><input type="hidden" name="value" value="0"><button type="submit">Disable paywall</button></form>
+          <form class="inlineform" action="/admin/settings" method="post"><input type="hidden" name="key" value="free_episode_limit"><label>Free episodes <input name="value" type="number" min="1" max="50" value="{{index .Center.Settings "free_episode_limit"}}"></label><button type="submit">Save</button></form>
+        </div>
+      </section>
+
+      <section class="admin-card" aria-label="Admin change log">
+        <h3>Recent admin changes <span class="sub">({{.Center.AdminCount}} admin{{if ne .Center.AdminCount 1}}s{{end}})</span></h3>
+        {{if .Center.Audit}}
+        {{range .Center.Audit}}<p class="sub"><span>{{.When}}</span> · <strong>{{.MaskedActor}}</strong> · {{.Action}} · <code>{{.Target}}</code>{{if or .OldValue .NewValue}} · {{if .OldValue}}{{.OldValue}}{{else}}(empty){{end}} → {{if .NewValue}}{{.NewValue}}{{else}}(empty){{end}}{{end}}</p>{{end}}
+        {{else}}<p class="sub">No admin changes recorded yet.</p>{{end}}
       </section>
     </div>
   </main>
@@ -895,7 +925,7 @@
   <header class="dramatop"><a class="roundback" href="{{.BackHref}}" aria-label="Back">‹</a><div class="watchtoptext"><strong>{{if .DramaTitle}}{{.DramaTitle}}{{else}}Paid episode{{end}}</strong><small>Paid episode</small></div><span class="spacer"></span></header>
   <main class="dramaerr lockedpage"><div class="lockedbadge">Paid</div><p class="error" role="alert">{{.LockedMsg}}</p><p class="sub">Paid or locked episodes are skipped in TokLib and never streamed.</p><a class="pillbtn" href="{{.BackHref}}">Back to {{.BackLabel}}</a></main>
   {{else}}
-  <main id="watchRoot" class="watchroot" data-id="{{.Video.ID}}" data-drama="{{.DramaID}}" data-series="{{.SeriesID}}" data-episode="{{.Episode}}" data-total="{{.EpisodeTotal}}" data-prev-href="{{.PrevHref}}" data-title="{{.DramaTitle}}" data-caption="{{.Video.Caption}}" data-duration="{{.Video.Duration}}" data-start-ms="{{.StartMs}}" data-saved="{{.Saved}}" data-bookmark-kind="{{.BookmarkKind}}" data-bookmark-key="{{.BookmarkKey}}" data-bookmark-label="{{.BookmarkLabel}}" data-bookmark-subtitle="{{.BookmarkSubtitle}}" data-up-next-ms="{{.UpNextMs}}" data-autoplay-default="{{.AutoplayDefault}}">
+  <main id="watchRoot" class="watchroot" data-id="{{.Video.ID}}" data-drama="{{.DramaID}}" data-series="{{.SeriesID}}" data-episode="{{.Episode}}" data-total="{{.EpisodeTotal}}" data-prev-href="{{.PrevHref}}" data-title="{{.DramaTitle}}" data-caption="{{.Video.Caption}}" data-duration="{{.Video.Duration}}" data-start-ms="{{.StartMs}}" data-saved="{{.Saved}}" data-bookmark-kind="{{.BookmarkKind}}" data-bookmark-key="{{.BookmarkKey}}" data-bookmark-label="{{.BookmarkLabel}}" data-bookmark-subtitle="{{.BookmarkSubtitle}}" data-up-next-ms="{{.UpNextMs}}" data-autoplay-default="{{.AutoplayDefault}}" data-next-play="{{.NextPlay}}">
     <header class="watchtop overlay">
       <a class="roundback" href="{{.BackHref}}" aria-label="Back to {{.BackLabel}}">‹</a>
       <div class="watchtoptext"><strong>{{.TopTitle}}</strong><small>{{if .Episode}}Episode {{.Episode}}{{if .EpisodeTotal}} / {{.EpisodeTotal}}{{end}}{{else if .EpisodeLabel}}{{.EpisodeLabel}}{{else}}{{.BackLabel}}{{end}}</small></div>

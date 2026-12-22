@@ -106,14 +106,17 @@ rl.on('line', (line) => {
 `
 
 type dramaTestEnv struct {
-	cfg      *Config
-	dir      string
-	up       *Upstream
-	svc      *Service
-	st       *Store
-	app      *httptest.Server
-	upstream *httptest.Server
-	video    []byte
+	cfg          *Config
+	dir          string
+	up           *Upstream
+	svc          *Service
+	st           *Store
+	app          *httptest.Server
+	upstream     *httptest.Server
+	video        []byte
+	srv          *Server
+	mediaCookie  *http.Cookie
+	mediaProfile int64
 }
 
 func newDramaTestEnv(t *testing.T, total int) *dramaTestEnv {
@@ -159,7 +162,7 @@ func newDramaTestEnv(t *testing.T, total int) *dramaTestEnv {
 	}
 	app := httptest.NewServer(srv.Handler())
 	t.Cleanup(app.Close)
-	return &dramaTestEnv{cfg: cfg, dir: dir, up: up, svc: svc, st: st, app: app, upstream: upstream, video: videoBytes}
+	return &dramaTestEnv{cfg: cfg, dir: dir, up: up, svc: svc, st: st, app: app, upstream: upstream, video: videoBytes, srv: srv}
 }
 
 func httpGet(t *testing.T, url string, headers map[string]string) (*http.Response, []byte) {
@@ -393,13 +396,15 @@ func TestCollectDramaEpisodesSignedInOnly(t *testing.T) {
 func TestDramaEpisodesResolveAPIAndPlayer(t *testing.T) {
 	const total = 116
 	env := newDramaTestEnv(t, total)
+	mediaCookie, _ := newMediaSession(t, env.st, "drama-watch")
+	authHdr := map[string]string{"Cookie": mediaCookie.String()}
 
 	resolveURL := env.app.URL + "/resolve?url=" + url.QueryEscape("https://www.tiktok.com/@skybridgetv_ca_01/video/"+fakeVideoID)
 	resp, body := httpGetNoFollow(t, resolveURL, nil)
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/watch/"+fakeVideoID {
 		t.Fatalf("/resolve = status:%d location:%q body=%s", resp.StatusCode, resp.Header.Get("Location"), body[:min(len(body), 300)])
 	}
-	resp, body = httpGet(t, env.app.URL+"/watch/"+fakeVideoID, nil)
+	resp, body = httpGet(t, env.app.URL+"/watch/"+fakeVideoID, authHdr)
 	html := string(body)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("/watch status = %d body=%s", resp.StatusCode, html[:min(len(html), 300)])
@@ -408,7 +413,7 @@ func TestDramaEpisodesResolveAPIAndPlayer(t *testing.T) {
 		`id="watchRoot"`,
 		`data-id="` + fakeVideoID + `"`,
 		`id="watchVideo"`,
-		`src="/s/v/` + fakeVideoID + `"`,
+		`src="/s/v/` + fakeVideoID + `?`,
 		`poster="/s/c/` + fakeVideoID + `"`,
 		`data-drama="` + fakeDramaID + `"`,
 		`data-title="` + fakeDramaName + `"`,
@@ -433,7 +438,7 @@ func TestDramaEpisodesResolveAPIAndPlayer(t *testing.T) {
 		t.Fatal("episode 1 unexpectedly rendered as paid")
 	}
 
-	resp, body = httpGet(t, env.app.URL+"/api/episodes/"+fakeVideoID, nil)
+	resp, body = httpGet(t, env.app.URL+"/api/episodes/"+fakeVideoID, authHdr)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("/api/episodes status = %d body=%s", resp.StatusCode, body)
 	}
@@ -459,7 +464,7 @@ func TestDramaEpisodesResolveAPIAndPlayer(t *testing.T) {
 		}
 	}
 	ep2 := ds.Parts[1]
-	if ep2.Video.Paid || !ep2.Video.HasPlay || ep2.Video.Play != "/s/v/"+ep2.Video.ID {
+	if ep2.Video.Paid || !ep2.Video.HasPlay || !strings.HasPrefix(ep2.Video.Play, "/s/v/"+ep2.Video.ID+"?") {
 		t.Fatalf("episode 2 = %+v", ep2.Video)
 	}
 	for _, n := range []int{5, 6} {
@@ -495,7 +500,7 @@ func TestDramaEpisodesResolveAPIAndPlayer(t *testing.T) {
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/watch/"+fakeEpisodeID(2) {
 		t.Fatalf("episode 2 resolve = status:%d location:%q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	resp, body = httpGet(t, env.app.URL+"/watch/"+fakeEpisodeID(2), nil)
+	resp, body = httpGet(t, env.app.URL+"/watch/"+fakeEpisodeID(2), authHdr)
 	html2 := string(body)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("episode 2 watch status = %d", resp.StatusCode)
@@ -503,7 +508,7 @@ func TestDramaEpisodesResolveAPIAndPlayer(t *testing.T) {
 	for _, want := range []string{
 		`id="watchRoot"`,
 		`data-id="` + fakeEpisodeID(2) + `"`,
-		`src="/s/v/` + fakeEpisodeID(2) + `"`,
+		`src="/s/v/` + fakeEpisodeID(2) + `?`,
 		`data-episode="2"`,
 		`data-total="116"`,
 		`data-act="episodes"`,
@@ -517,7 +522,7 @@ func TestDramaEpisodesResolveAPIAndPlayer(t *testing.T) {
 		t.Fatalf("cached episode 2 triggered %d extra video collector calls", got-videoCallsBefore)
 	}
 
-	resp, body = httpGet(t, env.app.URL+"/s/v/"+fakeEpisodeID(2), map[string]string{"Range": "bytes=0-1023"})
+	resp, body = httpGet(t, env.app.URL+env.mediaPath(t, fakeEpisodeID(2)), env.mediaHeaders(t, map[string]string{"Range": "bytes=0-1023"}))
 	if resp.StatusCode != http.StatusPartialContent || resp.Header.Get("Content-Type") != "video/mp4" || resp.Header.Get("Content-Range") != "bytes 0-1023/4096" || len(body) != 1024 {
 		t.Fatalf("episode 2 media status=%d type=%q range=%q len=%d", resp.StatusCode, resp.Header.Get("Content-Type"), resp.Header.Get("Content-Range"), len(body))
 	}
@@ -528,7 +533,7 @@ func TestDramaEpisodesResolveAPIAndPlayer(t *testing.T) {
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/watch/"+fakeEpisodeID(5) {
 		t.Fatalf("paid resolve = status:%d location:%q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	resp, body = httpGet(t, env.app.URL+"/watch/"+fakeEpisodeID(5), nil)
+	resp, body = httpGet(t, env.app.URL+"/watch/"+fakeEpisodeID(5), authHdr)
 	paidHTML := string(body)
 	if resp.StatusCode != http.StatusOK || !strings.Contains(paidHTML, "Paid episode — skipped") || !strings.Contains(paidHTML, "never streamed") || strings.Contains(paidHTML, `data-play=`) {
 		t.Fatalf("paid episode page status=%d html=%s", resp.StatusCode, paidHTML[:min(len(paidHTML), 500)])
@@ -538,7 +543,7 @@ func TestDramaEpisodesResolveAPIAndPlayer(t *testing.T) {
 			t.Fatalf("paid watch page leaked %q", forbidden)
 		}
 	}
-	if resp, _ := httpGet(t, env.app.URL+"/s/v/"+fakeEpisodeID(5), map[string]string{"Range": "bytes=0-1023"}); resp.StatusCode != http.StatusNotFound {
+	if resp, _ := httpGet(t, env.app.URL+env.mediaPath(t, fakeEpisodeID(5)), env.mediaHeaders(t, map[string]string{"Range": "bytes=0-1023"})); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("paid episode media status = %d, want 404", resp.StatusCode)
 	}
 
@@ -550,7 +555,7 @@ func TestDramaEpisodesResolveAPIAndPlayer(t *testing.T) {
 	}
 
 	// Non-drama video API stays a clear 404 instead of inventing an episode list.
-	resp, body = httpGet(t, env.app.URL+"/api/episodes/"+fakeNonDrama, nil)
+	resp, body = httpGet(t, env.app.URL+"/api/episodes/"+fakeNonDrama, authHdr)
 	if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(body), "not part of a drama series") {
 		t.Fatalf("non-drama API status=%d body=%s", resp.StatusCode, body)
 	}
@@ -558,6 +563,8 @@ func TestDramaEpisodesResolveAPIAndPlayer(t *testing.T) {
 
 func TestDramaEpisodesPartialThenRetry(t *testing.T) {
 	env := newDramaTestEnv(t, 116)
+	mediaCookie, _ := newMediaSession(t, env.st, "drama-api")
+	authHdr := map[string]string{"Cookie": mediaCookie.String()}
 	if err := os.WriteFile(filepath.Join(env.dir, "partial-once"), []byte("1"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -571,7 +578,7 @@ func TestDramaEpisodesPartialThenRetry(t *testing.T) {
 		if refresh {
 			u += "?refresh=1"
 		}
-		resp, body := httpGet(t, u, nil)
+		resp, body := httpGet(t, u, authHdr)
 		var out struct {
 			OK     bool        `json:"ok"`
 			Series DramaSeries `json:"series"`
@@ -613,7 +620,8 @@ func TestAPIEpisodesRejectsDramaID(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	resp, body := httpGet(t, env.app.URL+"/api/episodes/"+dramaID, nil)
+	mediaCookie, _ := newMediaSession(t, env.st, "drama-reject")
+	resp, body := httpGet(t, env.app.URL+"/api/episodes/"+dramaID, map[string]string{"Cookie": mediaCookie.String()})
 	waited := time.Since(start)
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d body = %s, want 404", resp.StatusCode, body)

@@ -144,6 +144,7 @@ func TestEpisodeProgressLines(t *testing.T) {
 // not silently on a detail page.
 func TestDramaPagePlayGoesToPlayer(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
+	env.signInMedia(t)
 	_, html := env.get(t, "/drama/7715233405928641556?play=1")
 	if !strings.Contains(html, `id="watchRoot"`) {
 		t.Fatal("drama ?play=1 did not jump to the watch player")

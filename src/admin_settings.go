@@ -17,6 +17,8 @@ const (
 	featuredShelfLabelMax   = 40
 	featuredShelfItemsMax   = 12
 	customListsLimitKey     = "custom_lists_limit"
+	paywallEnabledKey       = "paywall_enabled"
+	freeEpisodeLimitKey     = "free_episode_limit"
 )
 
 // adminSettingSpec is the single allow-list for admin_settings: key, kind, default
@@ -39,6 +41,10 @@ var adminSettingSpecs = []adminSettingSpec{
 	{key: featuredShelfEnabledKey, kind: "bool", def: "0"},
 	{key: featuredShelfGenreKey, kind: "slug", def: ""},
 	{key: featuredShelfLabelKey, kind: "text", def: "", max: featuredShelfLabelMax},
+	// Playback access: the entitlement check reads these. The paywall stays off
+	// until the checkout phase ships, so nothing is locked by default.
+	{key: paywallEnabledKey, kind: "bool", def: "0"},
+	{key: freeEpisodeLimitKey, kind: "int", def: "5", min: 1, max: 50},
 }
 
 func adminSettingSpecFor(key string) (adminSettingSpec, bool) {

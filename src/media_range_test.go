@@ -96,8 +96,7 @@ func TestColdServeVerifiesDeliveredLength(t *testing.T) {
 
 	// A truncated body is a client-visible error, not a clean 206: read it raw, because
 	// the helper would fail on the short Content-Length.
-	req, _ := http.NewRequest(http.MethodGet, env.app.URL+"/s/v/7820000000000000001", nil)
-	req.Header.Set("Range", "bytes=0-999")
+	req := env.signedRequest(http.MethodGet, "7820000000000000001", map[string]string{"Range": "bytes=0-999"})
 	raw, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
 	if err != nil {
 		t.Fatal(err)

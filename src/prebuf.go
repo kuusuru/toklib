@@ -94,7 +94,7 @@ func prebufRange(e *prebufEntry, rangeHdr string) (status int, hdr http.Header, 
 	h := http.Header{}
 	h.Set("Content-Type", ct)
 	h.Set("Accept-Ranges", "bytes")
-	h.Set("Cache-Control", "private, max-age=300")
+	h.Set("Cache-Control", "private, no-store")
 	full := func() (int, http.Header, []byte, bool) {
 		if int64(len(e.data)) < e.total {
 			return 0, nil, nil, false

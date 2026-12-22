@@ -116,6 +116,7 @@ type stage2TestEnv struct {
 	st       *Store
 	app      *httptest.Server
 	upstream *httptest.Server
+	srv      *Server
 	// cookie and profileID are set by newSignedInStage2TestEnv: requests carry the
 	// session cookie and seeded rows go to that profile.
 	cookie    *http.Cookie
@@ -212,7 +213,7 @@ func newStage2TestEnvWorkerTweak(t *testing.T, initialState, workerScript string
 	}
 	app := httptest.NewServer(srv.Handler())
 	t.Cleanup(app.Close)
-	return &stage2TestEnv{cfg: cfg, dir: dir, up: up, svc: svc, st: st, app: app, upstream: upstream}
+	return &stage2TestEnv{cfg: cfg, dir: dir, up: up, svc: svc, st: st, app: app, upstream: upstream, srv: srv}
 }
 
 func (e *stage2TestEnv) get(t *testing.T, path string) (int, string) {
@@ -378,12 +379,13 @@ func TestStage2DramaDetailPlayerAndPaidGuard(t *testing.T) {
 	}
 
 	// First episode watch page: full dark player controls + real recommendations + paid next skipped.
+	env.signInMedia(t)
 	status, watch1 := env.get(t, "/watch/"+fakeEpisodeID(1))
 	if status != 200 {
 		t.Fatalf("/watch ep1 status=%d", status)
 	}
 	for _, want := range []string{
-		`id="watchRoot"`, `id="watchVideo"`, `src="/s/v/` + fakeEpisodeID(1) + `"`,
+		`id="watchRoot"`, `id="watchVideo"`, `src="/s/v/` + fakeEpisodeID(1) + `?`,
 		`id="watchPlayBtn"`, `id="watchScrub"`, `id="watchSpeed"`, `id="watchContinuous"`, `id="watchFullscreen"`,
 		`data-act="episodes"`, `data-act="share"`, `data-act="mylist"`,
 		`Share`, `My List`,
@@ -416,13 +418,8 @@ func TestStage2DramaDetailPlayerAndPaidGuard(t *testing.T) {
 			t.Fatal("episode sheet still carries More dramas (slice 3 removes it)")
 		}
 	}
-	if ep1Media, err := http.Get(env.app.URL + "/s/v/" + fakeEpisodeID(1)); err != nil || ep1Media.StatusCode != http.StatusPartialContent && ep1Media.StatusCode != http.StatusOK {
-		if err != nil {
-			t.Fatal(err)
-		}
+	if ep1Media, _ := getBody(t, env.app.URL+env.mediaPath(t, fakeEpisodeID(1)), env.mediaHeaders(t, nil)); ep1Media.StatusCode != http.StatusPartialContent && ep1Media.StatusCode != http.StatusOK {
 		t.Fatalf("episode 1 media status=%d", ep1Media.StatusCode)
-	} else {
-		ep1Media.Body.Close()
 	}
 
 	// Paid episode page renders locked copy only, never a video or play route.
@@ -450,14 +447,16 @@ func TestStage2DramaDetailPlayerAndPaidGuard(t *testing.T) {
 
 	// Direct watch resolve of an episode not cached still uses signed-in session video mode.
 	env2 := newStage2TestEnv(t, "active")
+	env2.signInMedia(t)
 	_, direct := env2.get(t, "/watch/"+fakeEpisodeID(1))
-	if !strings.Contains(direct, `src="/s/v/`+fakeEpisodeID(1)+`"`) || !strings.Contains(direct, `My GOD Only Says Yes`) {
+	if !strings.Contains(direct, `src="/s/v/`+fakeEpisodeID(1)+`?`) || !strings.Contains(direct, `My GOD Only Says Yes`) {
 		t.Fatal("direct watch resolve did not map episode metadata")
 	}
 }
 
 func TestStage2PastedLinkOpensWatchPlayerAndPaidGuard(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
+	env.signInMedia(t)
 
 	link := "https://www.tiktok.com/@skybridgetv_ca_01/video/" + fakeEpisodeID(1)
 	resolve := env.app.URL + "/resolve?url=" + url.QueryEscape(link) + "&t=42000"
@@ -466,14 +465,14 @@ func TestStage2PastedLinkOpensWatchPlayerAndPaidGuard(t *testing.T) {
 		t.Fatalf("resolve redirect = %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	// Following the redirect lands in the dark watch player with the start offset and 116-episode sheet.
-	resp, body := httpGet(t, resolve, nil)
+	resp, body := httpGet(t, resolve, map[string]string{"Cookie": env.cookie.String()})
 	watch := string(body)
 	if resp.StatusCode != http.StatusOK || resp.Request == nil || resp.Request.URL == nil || resp.Request.URL.Path != "/watch/"+fakeEpisodeID(1) || resp.Request.URL.RawQuery != "t=42000" {
 		t.Fatalf("resolved watch = status:%d url:%v", resp.StatusCode, resp.Request.URL)
 	}
 	for _, want := range []string{
 		`id="watchRoot"`, `data-id="` + fakeEpisodeID(1) + `"`, `data-start-ms="42000"`,
-		`src="/s/v/` + fakeEpisodeID(1) + `"`, `data-act="episodes"`, `id="episodeSheet"`,
+		`src="/s/v/` + fakeEpisodeID(1) + `?`, `data-act="episodes"`, `id="episodeSheet"`,
 		`id="episodeList"`, `id="watchContinuous"`, `data-locked-next="2"`, `id="endCard"`,
 		`Episode 1 · 116 episodes`,
 	} {
@@ -498,7 +497,7 @@ func TestStage2PastedLinkOpensWatchPlayerAndPaidGuard(t *testing.T) {
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/watch/"+fakeEpisodeID(2) {
 		t.Fatalf("paid resolve redirect = %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	resp, body = httpGet(t, paidResolve, nil)
+	resp, body = httpGet(t, paidResolve, map[string]string{"Cookie": env.cookie.String()})
 	paidWatch := string(body)
 	if resp.StatusCode != http.StatusOK || !strings.Contains(paidWatch, "Paid episode — skipped") || !strings.Contains(paidWatch, "never streamed") {
 		t.Fatalf("paid pasted link status=%d missing locked page", resp.StatusCode)
@@ -515,6 +514,7 @@ func TestStage2PastedLinkOpensWatchPlayerAndPaidGuard(t *testing.T) {
 
 func TestStage2WatchSheetOmitsMoreDramasWhenEmpty(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
+	env.signInMedia(t)
 	if err := os.WriteFile(filepath.Join(env.dir, "empty-recs"), []byte("1"), 0o600); err != nil {
 		t.Fatal(err)
 	}

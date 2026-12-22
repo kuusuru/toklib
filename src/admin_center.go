@@ -4,6 +4,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -47,20 +49,91 @@ type AdminCenterData struct {
 	// Genres backs the seasonal-shelf genre picker; the shelf's own keys live in
 	// Settings like every other allow-listed setting.
 	Genres []Genre
+	// Audit is the newest who-changed-what rows, and AdminCount the accounts
+	// currently holding the admin role.
+	Audit      []AdminAuditEntry
+	AdminCount int
 }
 
 func (s *Server) handleAdminSettingsSave(w http.ResponseWriter, r *http.Request) {
 	key, value := r.FormValue("key"), r.FormValue("value")
+	old := s.st.AdminSetting(key)
 	if err := s.st.SetAdminSetting(key, value); err != nil {
 		log.Printf("admin setting %s: %v", key, err)
 		http.Redirect(w, r, "/admin?error=setting", http.StatusSeeOther)
 		return
+	}
+	// Durable who-changed-what record (S6): actor, key, before, after, IP.
+	if err := s.st.LogAdminAction(s.adminActor(r), "setting.update", key, old, s.st.AdminSetting(key), adminClientIP(r)); err != nil {
+		log.Printf("admin setting audit %s: %v", key, err)
 	}
 	// /api/home is cached for 30s; a setting change must show on the next load.
 	if s.svc != nil {
 		s.svc.invalidateHomeCache()
 	}
 	http.Redirect(w, r, "/admin?saved=setting", http.StatusSeeOther)
+}
+
+// handleAdminUserRole is the only way a role changes besides the env
+// bootstrap list. It is adminOnly, and the change is audited.
+func (s *Server) handleAdminUserRole(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.FormValue("user_id"), 10, 64)
+	if err != nil {
+		http.Redirect(w, r, "/admin?error=user", http.StatusSeeOther)
+		return
+	}
+	role := r.FormValue("role")
+	u, err := s.st.UserByID(id)
+	if err != nil {
+		http.Redirect(w, r, "/admin?error=user", http.StatusSeeOther)
+		return
+	}
+	if role == "user" && u.Role == "admin" {
+		if pv := s.viewer(r); pv.SignedIn() && pv.ClerkID == u.ClerkID {
+			http.Redirect(w, r, "/admin?error=self", http.StatusSeeOther)
+			return
+		}
+		if n, _ := s.st.CountAdmins(); n <= 1 && strings.TrimSpace(os.Getenv("TOKLIB_ADMIN_USER_IDS")) == "" {
+			http.Redirect(w, r, "/admin?error=lastadmin", http.StatusSeeOther)
+			return
+		}
+	}
+	if err := s.st.SetUserRole(id, role); err != nil {
+		log.Printf("admin role %d: %v", id, err)
+		http.Redirect(w, r, "/admin?error=user", http.StatusSeeOther)
+		return
+	}
+	if role != "admin" {
+		// A demotion takes effect at once, not when the old cookie expires.
+		_, _ = s.st.RevokeSessionsForUser(id)
+	}
+	if err := s.st.LogAdminAction(s.adminActor(r), "user.role", u.ClerkID, u.Role, role, adminClientIP(r)); err != nil {
+		log.Printf("admin role audit %d: %v", id, err)
+	}
+	http.Redirect(w, r, "/admin?saved=role", http.StatusSeeOther)
+}
+
+// handleAdminUserRevoke signs one account out everywhere.
+func (s *Server) handleAdminUserRevoke(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.FormValue("user_id"), 10, 64)
+	if err != nil {
+		http.Redirect(w, r, "/admin?error=user", http.StatusSeeOther)
+		return
+	}
+	u, err := s.st.UserByID(id)
+	if err != nil {
+		http.Redirect(w, r, "/admin?error=user", http.StatusSeeOther)
+		return
+	}
+	n, err := s.st.RevokeSessionsForUser(id)
+	if err != nil {
+		http.Redirect(w, r, "/admin?error=user", http.StatusSeeOther)
+		return
+	}
+	if err := s.st.LogAdminAction(s.adminActor(r), "user.sessions_revoked", u.ClerkID, "", strconv.FormatInt(n, 10), adminClientIP(r)); err != nil {
+		log.Printf("admin revoke audit %d: %v", id, err)
+	}
+	http.Redirect(w, r, "/admin?saved=revoked", http.StatusSeeOther)
 }
 
 func (s *Server) adminCenterData(r *http.Request) AdminCenterData {
@@ -72,10 +145,26 @@ func (s *Server) adminCenterData(r *http.Request) AdminCenterData {
 	switch r.URL.Query().Get("saved") {
 	case "setting":
 		d.Flash = "Setting saved."
+	case "role":
+		d.Flash = "Role saved."
+	case "revoked":
+		d.Flash = "Sessions revoked."
 	}
 	switch r.URL.Query().Get("error") {
 	case "setting":
 		d.Flash = "That setting was not saved."
+	case "user":
+		d.Flash = "That user change was not saved."
+	case "self":
+		d.Flash = "You cannot remove your own admin role."
+	case "lastadmin":
+		d.Flash = "The last admin cannot be demoted."
+	}
+	if rows, err := s.st.AdminAuditRecent(25); err == nil {
+		d.Audit = rows
+	}
+	if n, err := s.st.CountAdmins(); err == nil {
+		d.AdminCount = n
 	}
 	d.ClerkConfigured = clerkConfigured()
 	d.PublicOrigin = os.Getenv("TOKLIB_PUBLIC_ORIGIN")

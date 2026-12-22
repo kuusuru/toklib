@@ -30,7 +30,7 @@ func TestWatchPreloadAndLinkPrefetchWiring(t *testing.T) {
 	for _, want := range []string{
 		"// WATCH_PRELOAD_BEGIN", "function createWatchNextPreload(opts)",
 		"const threshold = opts.threshold == null ? 0.15 : Number(opts.threshold);",
-		"fetchMedia('/s/v/' + nextId, { headers: { Range: 'bytes=0-1' }, priority: 'low'",
+		"fetchMedia(getNextPlay() || ('/s/v/' + nextId), { headers: { Range: 'bytes=0-1' }, priority: 'low'",
 		"fetchPage(nextHref, { priority: 'low'",
 		"watchPreload.abort('pagehide')",
 		"watchPreload.maybeStart(video.currentTime / dur)",

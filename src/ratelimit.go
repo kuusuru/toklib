@@ -76,7 +76,7 @@ func rateLimitKey(r *http.Request) string {
 }
 
 func isExpensivePath(path string) bool {
-	for _, prefix := range []string{"/api/video/", "/api/episodes/", "/api/prefetch/", "/api/catalog/search", "/media/"} {
+	for _, prefix := range []string{"/api/video/", "/api/episodes/", "/api/prefetch/", "/api/catalog/search", "/api/v1/video/", "/api/v1/episodes/", "/api/v1/prefetch/", "/api/v1/catalog/search", "/media/"} {
 		if strings.HasPrefix(path, prefix) {
 			return true
 		}
@@ -91,6 +91,7 @@ type serverRateLimits struct {
 	general   *rateLimiter
 	expensive *rateLimiter
 	media     *rateLimiter
+	admin     *rateLimiter
 }
 
 func (s *Server) rateLimits() *serverRateLimits {
@@ -108,6 +109,9 @@ func newServerRateLimits(now func() time.Time) *serverRateLimits {
 		// Posters/media (/s/{kind}/{id}) fire dozens per page view; keep them off
 		// the general budget so scrolling does not starve page/API requests.
 		media: newRateLimiter(1200, time.Minute, now),
+		// The admin area is no longer exempt (A10): a tighter bucket protects
+		// login and mutations from brute force without starving normal use.
+		admin: newRateLimiter(120, time.Minute, now),
 	}
 }
 
@@ -120,7 +124,7 @@ func (s *Server) rateLimit(w http.ResponseWriter, r *http.Request) bool {
 	// loopback too (cloudflared on the same host) but carries CF-Connecting-IP, and
 	// must be limited per real visitor.
 	if (loopbackRequest(r) && strings.TrimSpace(r.Header.Get("CF-Connecting-IP")) == "") ||
-		strings.HasPrefix(r.URL.Path, "/admin") || strings.HasPrefix(r.URL.Path, "/static/") {
+		strings.HasPrefix(r.URL.Path, "/static/") {
 		return true
 	}
 	rl := s.rateLimits()
@@ -128,6 +132,8 @@ func (s *Server) rateLimit(w http.ResponseWriter, r *http.Request) bool {
 	switch {
 	case strings.HasPrefix(r.URL.Path, "/s/"):
 		bucket = rl.media
+	case strings.HasPrefix(r.URL.Path, "/admin"):
+		bucket = rl.admin
 	case isExpensivePath(r.URL.Path):
 		bucket = rl.expensive
 	}

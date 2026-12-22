@@ -104,6 +104,7 @@ type WatchView struct {
 	BookmarkLabel    string
 	BookmarkSubtitle string
 	NextHref         string
+	NextPlay         string
 	NextLocked       int
 	PrevHref         string
 	EpisodeSeries    *DramaSeries
@@ -735,6 +736,16 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "watch", WatchView{Title: "Watch", Error: "That video was not found."}, http.StatusNotFound)
 		return
 	}
+	// Playback is per-viewer now: the media link is signed for one profile, so a
+	// signed-out visitor is sent to sign in instead of getting a dead player.
+	if !s.viewer(r).SignedIn() {
+		http.Redirect(w, r, "/signin", http.StatusFound)
+		return
+	}
+	if _, ok := s.viewer(r).DataProfile(); !ok {
+		http.Redirect(w, r, "/profiles", http.StatusFound)
+		return
+	}
 	v := WatchView{Title: "Watch", BackHref: "/", BackLabel: "Home"}
 	fillWatchPlayerSettings(s.st, &v)
 	video, err := s.svc.ResolveVideo(ctx, id, false)
@@ -745,6 +756,7 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Video = *video
+	v.Video.Play = s.signedPlayURL(r, *video)
 	v.StartMs = parseStartMs(r)
 	if v.StartMs > 0 {
 		// A ?t= goes through the same rule as a saved position: a stale link at (or
@@ -756,6 +768,20 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 	if video.Paid {
 		v.Paid = true
 		v.LockedMsg = "Paid episode — skipped. Paid or locked episodes are never streamed."
+		if video.DramaID != "" {
+			v.DramaID = video.DramaID
+			v.DramaTitle = video.DramaTitle
+			v.BackHref = "/drama/" + video.DramaID
+			v.BackLabel = "Drama"
+			v.TopTitle = video.DramaTitle
+		}
+		s.render(w, "watch", v, http.StatusOK)
+		return
+	}
+	if v.Video.Play == "" {
+		// Signed in, but no entitlement for this episode: reuse the locked page.
+		v.Paid = true
+		v.LockedMsg = "This episode is not included in your plan yet."
 		if video.DramaID != "" {
 			v.DramaID = video.DramaID
 			v.DramaTitle = video.DramaTitle
@@ -847,6 +873,7 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 					v.NextLocked = p.Number
 				} else {
 					v.NextHref = "/watch/" + p.Video.ID
+					v.NextPlay = s.signedPlayURL(r, p.Video)
 					if s.svc != nil && s.svc.mediaCache != nil {
 						s.svc.mediaCache.WarmAsync(p.Video.ID)
 					}

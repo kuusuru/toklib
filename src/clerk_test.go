@@ -228,9 +228,10 @@ func TestAdminClerkRole(t *testing.T) {
 	}
 }
 
-// TestPublicAPIsCarryNoCreator: /api/video and /api/episodes are public DTOs.
+// TestPublicAPIsCarryNoCreator: the playback DTOs never carry creator identity.
 func TestPublicAPIsCarryNoCreator(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
+	env.signInMedia(t)
 	for _, path := range []string{"/api/video/" + fakeVideoID, "/api/episodes/" + fakeEpisodeID(1)} {
 		st, body := env.get(t, path)
 		if st != 200 {

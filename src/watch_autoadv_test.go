@@ -21,6 +21,7 @@ func TestWatchAutoAdvanceNodeSyntheticBehavior(t *testing.T) {
 
 func TestWatchAutoAdvanceWiringAndServedSource(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
+	env.signInMedia(t)
 
 	// The served app.js carries the auto-advance factory and its wiring into the
 	// watch player, with the seek-guard rule stated in the source.

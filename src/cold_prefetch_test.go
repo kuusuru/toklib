@@ -54,11 +54,14 @@ func fakeObjectCount(f *fakeS3) int {
 	return len(f.objects)
 }
 
-func getRange(t *testing.T, url string, rng string) (int, []byte) {
+func getRange(t *testing.T, url string, rng string, cookie *http.Cookie) (int, []byte) {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cookie != nil {
+		req.AddCookie(cookie)
 	}
 	if rng != "" {
 		req.Header.Set("Range", rng)
@@ -107,7 +110,8 @@ func TestDramaColdPrefetchWholeDrama(t *testing.T) {
 	want := len(series.Parts)
 
 	// Watch episode 1: this media request starts the drama.
-	status, body := getRange(t, env.app.URL+"/s/v/"+fakeEpisodeID(1), "")
+	cookie, _ := env.mediaAuth(t)
+	status, body := getRange(t, env.app.URL+env.mediaPath(t, fakeEpisodeID(1)), "", cookie)
 	if status != 200 || len(body) == 0 {
 		t.Fatalf("episode 1 media status=%d len=%d", status, len(body))
 	}
@@ -135,7 +139,7 @@ func TestDramaColdPrefetchWholeDrama(t *testing.T) {
 	beforeEnqueued := env.svc.coldPre.Stats().Enqueued
 
 	// Play a never-watched episode: it must come from the cold tier (206 Range).
-	status, body = getRange(t, env.app.URL+"/s/v/"+fakeEpisodeID(5), "bytes=0-99")
+	status, body = getRange(t, env.app.URL+env.mediaPath(t, fakeEpisodeID(5)), "bytes=0-99", cookie)
 	if status != http.StatusPartialContent || len(body) != 100 {
 		t.Fatalf("cold episode status=%d len=%d", status, len(body))
 	}
@@ -175,7 +179,8 @@ func TestDramaColdPrefetchSkipsExisting(t *testing.T) {
 	fake.objects["toklib/"+hex.EncodeToString([]byte(ep3))] = fakeS3Object{data: []byte("already-there"), ct: "video/mp4", mod: time.Now()}
 	fake.mu.Unlock()
 
-	status, _ := getRange(t, env.app.URL+"/s/v/"+fakeEpisodeID(1), "")
+	cookie2, _ := env.mediaAuth(t)
+	status, _ := getRange(t, env.app.URL+env.mediaPath(t, fakeEpisodeID(1)), "", cookie2)
 	if status != 200 {
 		t.Fatalf("episode 1 media status=%d", status)
 	}
