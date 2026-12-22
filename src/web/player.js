@@ -11,7 +11,20 @@
   // Auto-hiding controls: reveal on pointer move, focus, pause and keyboard use, hide
   // after 3 s of inactivity only while the episode is actually playing.
   let hideTimer = 0;
-  const hideControls = () => root.classList.add('controls-hidden');
+  const moreBtn = document.getElementById('watchMoreBtn');
+  const moreMenu = document.getElementById('watchMoreMenu');
+  const setMore = (open) => {
+    if (!moreMenu || !moreBtn) return;
+    moreMenu.hidden = !open;
+    moreBtn.setAttribute('aria-expanded', String(!!open));
+  };
+  if (moreBtn && moreMenu) {
+    moreBtn.addEventListener('click', (ev) => { ev.stopPropagation(); revealControls(); setMore(moreMenu.hidden); });
+    document.addEventListener('pointerdown', (ev) => {
+      if (!moreMenu.hidden && !moreMenu.contains(ev.target) && !moreBtn.contains(ev.target)) setMore(false);
+    });
+  }
+  const hideControls = () => { root.classList.add('controls-hidden'); setMore(false); };
   const revealControls = () => {
     root.classList.remove('controls-hidden');
     clearTimeout(hideTimer);

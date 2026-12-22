@@ -30,7 +30,7 @@ func TestWatchNextGestureReusesExistingNextAndPaidStop(t *testing.T) {
 	}
 	for _, want := range []string{
 		`id="watchRoot"`, `data-act="next"`, `data-locked-next="2"`,
-		`aria-label="Next episode locked"`, `id="episodeSheet"`, `id="sheetMore"`,
+		`aria-label="Next episode locked"`, `id="episodeSheet"`, `id="watchMoreMenu"`,
 	} {
 		if !strings.Contains(watch1, want) {
 			t.Fatalf("ep1 watch page missing %q", want)

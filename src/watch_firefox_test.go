@@ -38,9 +38,6 @@ func TestWatchPlayerFirefoxPiPToggleIsolation(t *testing.T) {
 		"white-space: nowrap;",
 		"bottom: calc(7rem + env(safe-area-inset-bottom, 0px))",
 		".watchadvance.fade { opacity: 0; }",
-		".railhandle {",
-		".railtab {",
-		".watchrail.collapsed { transform: translateY(-50%) translateX(calc(100% + 1.4rem)); }",
 		".watchroot.uihidden .watchrail, .watchroot.uihidden .watchbottom { opacity: 0; pointer-events: none; }",
 	} {
 		if !strings.Contains(css, want) {
@@ -57,9 +54,9 @@ func TestWatchPlayerFirefoxPiPToggleIsolation(t *testing.T) {
 	for _, want := range []string{
 		`id="watchPauseFlash" class="pauseflash"`,
 		`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>`,
-		`class="railhandle" type="button" data-act="railtoggle"`,
-		`id="watchRailTab" class="railtab"`,
 		`id="watchFullscreen" class="wctl wctl-icon"`,
+		`id="watchMoreMenu" class="watchmore"`,
+		`id="watchLikeBtn"`,
 		// The glyph-only button must carry intrinsic size too, so it never renders as
 		// an empty pill when a engine drops the CSS rule (Mikaeel's phone, 18 Dec).
 		`<svg width="17" height="17" viewBox="0 0 24 24" fill="none"`,
