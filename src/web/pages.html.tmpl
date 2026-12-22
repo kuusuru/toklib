@@ -792,10 +792,15 @@
 {{define "dramaHead"}}<!doctype html>
 <html lang="en">
 <head>{{template "head" .}}<link rel="stylesheet" href="{{asset "drama.css"}}"></head>
-<body class="dramapage">
-  <header class="dramatop">
+<body class="dramapage tl-dramapage">
+  <header class="dramatop tl-dramatop">
     <a class="roundback" href="/" aria-label="Back to home">‹</a>
-    <a class="brand" href="/">TokLib</a>
+    <a class="brand dramatopbrand" href="/">TokLib</a>
+    <nav class="dramatopnav" aria-label="Main">
+      <a href="/">Home</a>
+      <a href="/discover">Discover</a>
+      <a href="/mylist">My List</a>
+    </nav>
     <span class="spacer"></span>
     <a class="dramatoplink" href="/mylist">My List</a>
   </header>
@@ -804,13 +809,9 @@
   {{else}}
   <main class="dramawrap">
     <section class="dramahero" aria-labelledby="dramaTitle">
-      {{if .Drama.Cover}}<img class="herobackdrop" src="{{.Drama.Cover}}" alt="" aria-hidden="true">{{end}}
+      {{if .Drama.Cover}}<img class="herobackdrop" src="{{.Drama.Cover}}" alt="" aria-hidden="true" fetchpriority="high" decoding="async">{{end}}
       <div class="heroshade" aria-hidden="true"></div>
       <div class="herocontent">
-        <div class="heroart posterframe{{if not .Drama.Cover}} is-failed{{end}}">
-          <span class="postershine" aria-hidden="true"></span>
-          {{if .Drama.Cover}}<img class="posterimg" data-poster src="{{.Drama.Cover}}" alt="Art for {{.Drama.Title}}" width="800" height="450" fetchpriority="high" decoding="async">{{end}}<span class="posterfallback" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg></span>
-        </div>
         <div class="heroinfo">
           <div class="badgerow">
             {{if .Drama.LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .Drama.LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .Drama.IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}
@@ -819,6 +820,7 @@
           <p class="herometa">
             {{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}
             {{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}
+            {{if .ReviewCount}}<span class="dotsep">·</span><span class="herostars" aria-label="{{printf "%.1f" .ReviewAverage}} out of 5 stars">★ {{printf "%.1f" .ReviewAverage}}</span>{{end}}
             {{if .FirstSeenLabel}}<span class="dotsep">·</span><span>{{.FirstSeenLabel}}</span>{{end}}
           </p>
           {{if .Genres}}<div class="taglist">{{range .Genres}}<a class="tag" href="/genre/{{.Slug}}">{{.Name}}</a>{{end}}</div>{{else if .Drama.Themes}}<div class="taglist">{{range .Drama.Themes}}<span class="tag">{{.Name}}</span>{{end}}</div>{{end}}
@@ -891,9 +893,16 @@
       <details class="reviews" id="reviews" {{if .Reviews}}open{{end}}>
         <summary class="reviewssummary">
           <h2 id="reviewsHeading">Ratings and reviews</h2>
-          {{if .ReviewCount}}
-          <span class="reviewsscore"><span class="stars" style="--rating:{{printf "%.1f" .ReviewAverage}}" role="img" aria-label="{{printf "%.1f" .ReviewAverage}} out of 5 from {{.ReviewCount}} reviews"><span class="stars-base" aria-hidden="true">★★★★★</span><span class="stars-fill" aria-hidden="true">★★★★★</span></span><span class="sub">{{printf "%.1f" .ReviewAverage}} from {{.ReviewCount}} review{{if ne .ReviewCount 1}}s{{end}}</span></span>
-          {{else}}<span class="reviewsscore"><span class="stars" style="--rating:0" role="img" aria-label="No ratings yet"><span class="stars-base" aria-hidden="true">★★★★★</span><span class="stars-fill" aria-hidden="true">★★★★★</span></span><span class="sub">No reviews yet. Be the first to rate it.</span></span>{{end}}
+          <span class="ratingscore" aria-hidden="true">{{printf "%.1f" .ReviewAverage}}</span>
+          <span class="ratingside">
+            {{if .ReviewCount}}
+            <span class="stars" style="--rating:{{printf "%.1f" .ReviewAverage}}" role="img" aria-label="{{printf "%.1f" .ReviewAverage}} out of 5 from {{.ReviewCount}} reviews"><span class="stars-base" aria-hidden="true">★★★★★</span><span class="stars-fill" aria-hidden="true">★★★★★</span></span>
+            <span class="sub">{{.ReviewCount}} rating{{if ne .ReviewCount 1}}s{{end}}</span>
+            {{else}}
+            <span class="stars" style="--rating:0" role="img" aria-label="No ratings yet"><span class="stars-base" aria-hidden="true">★★★★★</span><span class="stars-fill" aria-hidden="true">★★★★★</span></span>
+            <span class="sub">No reviews yet. Be the first to rate it.</span>
+            {{end}}
+          </span>
         </summary>
         <details class="reviewdrawer" id="reviewDrawer" {{if .MyReview}}open{{end}}>
           <summary class="pillbtn ghost reviewdrawerbtn">{{if .MyReview}}Your review{{else}}Write a review{{end}}</summary>
@@ -943,6 +952,7 @@
       </section>
     </div>
   {{end}}
+  {{template "appbottomnav" "drama"}}
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "social.js"}}" defer></script>
   <script src="{{asset "episodes.js"}}" defer></script>
