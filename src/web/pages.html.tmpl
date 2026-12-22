@@ -1,7 +1,7 @@
 {{define "headmeta"}}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b0f">
+<meta name="theme-color" content="#09090d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TokLib">
@@ -52,7 +52,7 @@
 
 {{define "feed"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}</head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
 <body class="feedpage"{{if .Admin}} data-admin="1"{{end}} data-kind="{{.Kind}}" data-series-id="{{if .Series}}{{.Series.ID}}{{end}}" data-start-ms="{{.StartMs}}">
   <header class="topbar overlay">
     <button id="menuBtn" class="iconbtn" type="button" aria-label="Library">☰</button>
@@ -111,13 +111,14 @@
   <p id="feedMore" class="note feedmore" hidden></p>
   {{template "drawer" .}}
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "admin-feed.js"}}" defer></script>
 </body>
 </html>{{end}}
 
 {{define "login"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}</head>
-<body class="loginpage"{{if .ClerkPK}} data-clerk-pk="{{.ClerkPK}}" data-clerk-script="{{.ClerkScript}}"{{end}}>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<body class="loginpage admin-shell"{{if .ClerkPK}} data-clerk-pk="{{.ClerkPK}}" data-clerk-script="{{.ClerkScript}}"{{end}}>
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
     <span class="spacer"></span>
@@ -240,8 +241,8 @@
 
 {{define "admin_genres"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}</head>
-<body class="loginpage">
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
     <span class="spacer"></span>
@@ -313,8 +314,8 @@
 
 {{define "admin_reviews"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}</head>
-<body class="loginpage">
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
     <span class="spacer"></span>
@@ -436,14 +437,26 @@
       {{end}}
     </div>
     <label class="rememberprofile smallremember"><input type="checkbox" id="rememberProfile"> Remember this profile</label>
-    <details class="profilemenu">
-      <summary>⋯</summary>
-      <div class="profilemenu-items">
-        {{if .IsAdmin}}<a class="modeswitch" href="/admin">Admin</a>{{end}}
-        <button id="signOutBtn" class="modeswitch" type="button">Sign out</button>
+    <section id="account" aria-label="Account and library" style="width:100%;max-width:34rem;margin:1.5rem auto 0;background:var(--tl-surface-1);border:1px solid var(--tl-border);border-radius:16px;padding:1rem;text-align:left">
+      <h2 style="margin:0 0 .65rem;font-size:.92rem;color:var(--tl-fg-secondary);text-transform:uppercase;letter-spacing:.08em">Your Space &amp; Settings</h2>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr));gap:.55rem">
+        <a class="modeswitch" href="/mylist" style="text-align:center">Continue &amp; Saved</a>
+        <a class="modeswitch" href="/mylist#history" style="text-align:center">Watch History</a>
+        <a class="modeswitch" href="/onboarding" style="text-align:center">Taste Preferences</a>
+        {{if .IsAdmin}}<a class="modeswitch" href="/admin" style="text-align:center">Admin Console</a>{{end}}
       </div>
-    </details>
+      <div style="margin-top:.85rem;padding-top:.75rem;border-top:1px solid var(--tl-border);display:flex;justify-content:space-between;align-items:center;gap:.5rem">
+        <a class="iconbtn" href="/">Back to Discover</a>
+        <button id="signOutBtn" class="iconbtn" type="button" style="color:#ff9eb0;border-color:rgba(254,44,85,.35)">Sign out</button>
+      </div>
+    </section>
   </main>
+  <nav class="bottomnav" aria-label="Main">
+    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a>
+    <a href="/discover?tab=categories"><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a>
+    <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
+    <a class="active" href="/profiles" aria-current="page"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a>
+  </nav>
   <div id="renameSheet" class="bottomsheet" hidden role="dialog" aria-modal="true" aria-labelledby="renameTitle">
     <form id="renameProfileForm" class="pwform">
       <h2 id="renameTitle">Rename profile</h2>
@@ -530,9 +543,10 @@
     <div id="discResults">{{template "discoverItems" .}}</div>
   </main>
   <nav class="bottomnav" aria-label="Main">
-    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
-    <a class="active" href="/discover" aria-current="page"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a>
+    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a>
+    <a class="active" href="/discover?tab=categories" aria-current="page"><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a>
     <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
+    <a href="/profiles"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a>
   </nav>
   <script src="{{asset "app.js"}}" defer></script>
 </body>
@@ -947,7 +961,7 @@
     <section id="historyPanel" hidden aria-label="Watch history"><div class="secheadrow"><h2>History</h2><span class="sub smallnote">What you have watched, most recent first</span></div><div id="historyRows"></div></section>
     <section id="listsPanel" hidden aria-label="Your lists"><div class="secheadrow"><h2>My lists</h2><span class="sub smallnote">Your custom lists</span></div><div id="listsRows"></div></section>
   </main>
-  <nav class="bottomnav" aria-label="Main"><a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a><a href="/discover"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a><a class="active" href="/mylist" aria-current="page"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a></nav>
+  <nav class="bottomnav" aria-label="Main"><a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a><a href="/discover?tab=categories"><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a><a class="active" href="/mylist" aria-current="page"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a><a href="/profiles"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a></nav>
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "social.js"}}" defer></script>
 </body>
@@ -955,8 +969,8 @@
 
 {{define "admin_hq"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}</head>
-<body class="loginpage">
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
     <span class="spacer"></span>

@@ -1,9 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { coverSrcset, cx, initialsOf, labelsOf, withWidth } from '../lib.js';
 
-// Plain anchor card: a tap always navigates. The poster box is always reserved at
-// 2:3, loads only when it is 400px from the viewport, shimmers while it waits, and
-// falls back to branded artwork instead of removing the card on error.
 export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
   const frameRef = useRef(null);
   const [inView, setInView] = useState(false);
@@ -17,10 +14,7 @@ export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
   useEffect(() => {
     const node = frameRef.current;
     if (!node) return undefined;
-    if (typeof IntersectionObserver === 'undefined') {
-      setInView(true);
-      return undefined;
-    }
+    if (typeof IntersectionObserver === 'undefined') { setInView(true); return undefined; }
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) {
         setInView(true);
@@ -38,22 +32,24 @@ export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
     <a
       href={item.href || '/drama/' + item.id}
       data-drama-id={item.id}
-      className={cx('group flex min-w-0 flex-col gap-1.5 no-underline text-foreground', compact ? 'w-[8.6rem] flex-none snap-item sm:w-[9.5rem]' : 'w-full')}
+      className={cx(
+        'group flex min-w-0 flex-col gap-1.5 no-underline text-foreground',
+        compact ? 'w-[8.75rem] flex-none snap-item sm:w-[9.75rem]' : 'w-full'
+      )}
     >
       <span
         ref={frameRef}
-        className="relative block aspect-[2/3] overflow-hidden rounded-xl border border-white/[.07] bg-card"
+        className="card-lift relative block aspect-[2/3] overflow-hidden rounded-xl border border-white/[.08] bg-card"
       >
         {showImage ? (
           <img
             src={withWidth(item.cover, 320)}
             srcSet={coverSrcset(item.cover, [240, 320, 480])}
-            sizes={compact ? '(max-width: 640px) 38vw, 152px' : '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 200px'}
+            sizes={compact ? '(max-width: 640px) 38vw, 156px' : '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 200px'}
             width="320"
             height="480"
             alt=""
             loading="lazy"
-            fetchPriority="auto"
             decoding="async"
             onLoad={() => setPosterState('loaded')}
             onError={() => setPosterState('failed')}
@@ -63,28 +59,33 @@ export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
         {posterState !== 'loaded' && !showFallback ? <span className="poster-shimmer" aria-hidden="true" /> : null}
         {showFallback ? (
           <span aria-hidden="true" className="absolute inset-0 grid place-items-center bg-gradient-to-br from-rose-950 via-card to-background">
-            <span className="grid h-12 w-12 place-items-center rounded-full border border-white/10 bg-black/25 text-sm font-black tracking-wide text-white/75">{initialsOf(item.title)}</span>
-            <span className="absolute bottom-2 right-2 text-[.62rem] font-bold uppercase tracking-widest text-white/35">TokLib</span>
+            <span className="grid h-12 w-12 place-items-center rounded-full border border-white/10 bg-black/30 text-sm font-black tracking-wide text-white/75">
+              {initialsOf(item.title)}
+            </span>
           </span>
         ) : null}
-        {/* One badge cluster, top-left only: rank first, then the single strongest label beneath it. */}
         {(rank > 0 || badges.length > 0) ? (
           <span className="absolute left-1.5 top-1.5 flex flex-col items-start gap-1">
             {rank > 0 ? (
-              <span className="grid h-6 min-w-6 place-items-center rounded-md bg-black/70 px-1 text-[.72rem] font-black text-white" aria-label={'Rank ' + rank}>{rank}</span>
+              <span className="grid h-6 min-w-6 place-items-center rounded-md bg-black/75 px-1.5 text-[.72rem] font-black text-white backdrop-blur" aria-label={'Rank ' + rank}>
+                {rank}
+              </span>
             ) : null}
-            {badges[0] ? <span className={cx('rounded-full px-1.5 py-px text-[.56rem] font-extrabold tracking-wide', badges[0][1])}>{badges[0][0]}</span> : null}
+            {badges[0] ? (
+              <span className={cx('rounded-full px-2 py-0.5 text-[.56rem] font-extrabold tracking-wide shadow-sm', badges[0][1])}>
+                {badges[0][0]}
+              </span>
+            ) : null}
           </span>
         ) : null}
       </span>
-      <strong className="line-clamp-2 text-[.82rem] font-semibold leading-tight">{item.title}</strong>
+      <strong className="line-clamp-2 text-[.82rem] font-semibold leading-snug text-white/95 group-hover:text-white">
+        {item.title}
+      </strong>
       <span className="flex flex-wrap items-center gap-1 text-[.68rem] text-muted-foreground">
         {item.ep_label ? <span>{item.ep_label}</span> : null}
         {item.views_label ? <><span aria-hidden="true">·</span><span>{item.views_label}</span></> : null}
       </span>
-      {item.date_label ? (
-        <span className="text-[.62rem] text-muted-foreground/80" title="Release date of the first episode">{item.date_label}</span>
-      ) : null}
     </a>
   );
 }

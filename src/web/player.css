@@ -1,7 +1,7 @@
 /* Player v2: desktop theater with an episodes drawer, mobile edge-to-edge.
    Loaded only on /watch/{id} so the shared app shell stays inside its gzip budget. */
 
-.watchpage { background: #070508; }
+.watchpage { background: var(--tl-bg, #09090d); }
 
 /* Ambient surface behind the framed stage. Static gradients only: no canvas, no
    real-time blur, nothing that repaints while the video plays. */
@@ -161,7 +161,7 @@
 .watchstage.playing .watchcenter .playcircle { opacity: 0; pointer-events: none; }
 .watchrail .railbtn.liked .railico { background: var(--rose); border-color: var(--rose); }
 .watchrail .railbtn.liked { color: #ff9fb2; }
-.watchmore { position: absolute; right: .75rem; bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); z-index: 26; display: flex; flex-wrap: wrap; gap: .45rem; justify-content: flex-end; max-width: calc(100vw - 1.5rem); padding: .55rem; border-radius: .9rem; border: 1px solid rgba(255,255,255,.18); background: rgba(24,14,18,.94); box-shadow: 0 8px 24px rgba(0,0,0,.45); transition: opacity .2s ease; }
+.watchmore { position: absolute; right: .75rem; bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); z-index: 26; display: flex; flex-wrap: wrap; gap: .45rem; justify-content: flex-end; max-width: calc(100vw - 1.5rem); padding: .55rem; border-radius: .9rem; border: 1px solid rgba(255,255,255,.18); background: rgba(18,18,24,.95); backdrop-filter: blur(16px); box-shadow: 0 8px 24px rgba(0,0,0,.45); transition: opacity .2s ease; }
 .watchmore[hidden] { display: none; }
 .watchmore .wctl { min-height: 44px; }
 .watchmorebtn { appearance: none; border: 0; background: none; color: #fff; font-size: 1rem; font-weight: 800; letter-spacing: .1em; padding: .4rem .7rem; min-width: 44px; min-height: 44px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -170,3 +170,10 @@
 .watchgrid .epbtn.current .epdone { background: #fff; color: var(--rose); }
 /* Captions (when a text track is present) sit above the progress bar, clear of it. */
 .watchvideo::cue { bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); }
+
+/* Batch 2 polish: Instagram-smooth episode sheet & crisp scrub bar */
+.watchsheet { background: #121218; border-color: rgba(255,255,255,.1); }
+.watchscrub { accent-color: var(--tl-accent, #fe2c55); height: 4px; }
+.watchtop .roundback { background: rgba(9,9,13,.62); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(10px); }
+.watchrail .railico { background: rgba(9,9,13,.56); border: 1px solid rgba(255,255,255,.15); backdrop-filter: blur(10px); transition: transform 140ms ease, background 140ms ease; }
+.watchrail .railbtn:active .railico { transform: scale(.92); }

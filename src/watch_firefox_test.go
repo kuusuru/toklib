@@ -85,8 +85,11 @@ func TestWatchPlayerFirefoxPiPToggleIsolation(t *testing.T) {
 func TestWatchSpeedLadderReaches3x(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
 	_, js := env.get(t, "/static/app.js")
-	if n := strings.Count(js, "const speeds = [1, 1.25, 1.5, 2, 3];"); n != 1 {
-		t.Fatalf("app.js has %d feed speed ladders; want 1", n)
+	// The home feed controller moved to the page-scoped admin-feed.js (overhaul), so the
+	// feed ladder is asserted there while the watch ladder stays in the shell app.js.
+	_, feedJS := env.get(t, "/static/admin-feed.js")
+	if n := strings.Count(feedJS, "const speeds = [1, 1.25, 1.5, 2, 3];"); n != 1 {
+		t.Fatalf("admin-feed.js has %d feed speed ladders; want 1", n)
 	}
 	if n := strings.Count(js, "const speeds = [0.75, 1, 1.25, 1.5, 2, 3];"); n != 1 {
 		t.Fatalf("app.js has %d watch speed ladders; want 1 starting at 0.75x and reaching 3x", n)

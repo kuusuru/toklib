@@ -50,11 +50,13 @@ func (s *Server) handleHomeJSON(w http.ResponseWriter, r *http.Request) {
 	// For You is additive and per-profile: only a signed-in profile with
 	// onboarding picks gets a shelf; anonymous and un-onboarded users get none.
 	if pv := s.viewer(r); pv.SignedIn() && pv.ProfileID > 0 {
-		var resp HomeDataResp
-		if jsonErr := json.Unmarshal(body, &resp); jsonErr == nil {
-			resp.ForYou = s.svc.ForYouForProfile(pv.ProfileID)
-			if encoded, encErr := json.Marshal(resp); encErr == nil {
-				body = encoded
+		if forYou := s.svc.ForYouForProfile(pv.ProfileID); len(forYou) > 0 {
+			var resp HomeDataResp
+			if jsonErr := json.Unmarshal(body, &resp); jsonErr == nil {
+				resp.ForYou = forYou
+				if encoded, encErr := json.Marshal(resp); encErr == nil {
+					body = encoded
+				}
 			}
 		}
 	}

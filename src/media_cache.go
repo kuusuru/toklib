@@ -252,6 +252,8 @@ type MediaCache struct {
 	cold         ColdBlobStore
 	headTimeout  time.Duration
 	coldSem      chan struct{}
+	coldStatMu   sync.Mutex
+	coldStats    map[string]coldStatEntry
 	uploadCh     chan string
 	promoteCh    chan string
 	coldHits     atomic.Int64
@@ -455,14 +457,63 @@ func (c *MediaCache) Serve(w http.ResponseWriter, r *http.Request, id string, fe
 
 // coldStat is the HEAD on a request path: it gets the configured short deadline (2s by
 // default) from the request context, so a slow gateway never holds a player response.
+type coldStatEntry struct {
+	meta BlobMeta
+	ok   bool
+	exp  time.Time
+}
+
 func (c *MediaCache) coldStat(ctx context.Context, key string) (BlobMeta, bool, error) {
+	now := time.Now()
+	c.coldStatMu.Lock()
+	if c.coldStats != nil {
+		if e, hit := c.coldStats[key]; hit && now.Before(e.exp) {
+			c.coldStatMu.Unlock()
+			return e.meta, e.ok, nil
+		}
+	}
+	c.coldStatMu.Unlock()
+
 	timeout := c.headTimeout
 	if timeout <= 0 {
 		timeout = defaultColdHeadTimeout
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return c.cold.Stat(ctx, key)
+	meta, ok, err := c.cold.Stat(ctx, key)
+	if err == nil {
+		ttl := 15 * time.Second
+		if ok {
+			ttl = 5 * time.Minute
+		}
+		c.coldStatMu.Lock()
+		if c.coldStats == nil {
+			c.coldStats = map[string]coldStatEntry{}
+		}
+		if len(c.coldStats) > 2048 {
+			c.coldStats = map[string]coldStatEntry{}
+		}
+		c.coldStats[key] = coldStatEntry{meta: meta, ok: ok, exp: time.Now().Add(ttl)}
+		c.coldStatMu.Unlock()
+	}
+	return meta, ok, err
+}
+
+// WarmAsync triggers a non-blocking promotion from tg-s3 into the local hot disk cache
+// (or a background fill when not yet in cold storage) so Episode 1 and next-episode
+// playback start near-instantly from local SSD.
+func (c *MediaCache) WarmAsync(id string) {
+	if c == nil || c.store == nil || id == "" {
+		return
+	}
+	key := "v:" + id
+	if f, _, ok, err := c.store.Open(key); err == nil && ok {
+		_ = f.Close()
+		return
+	}
+	if c.cold != nil {
+		c.enqueuePromote(key)
+	}
 }
 
 // TryCold attempts the remote tier once for one id without starting a fill. It is the

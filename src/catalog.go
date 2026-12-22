@@ -117,6 +117,7 @@ type HomeDataResp struct {
 	Themes      []HomeThemeSection `json:"themes"`
 	Genres      []HomeThemeSection `json:"genres"`
 	Featured    *HomeThemeSection  `json:"featured,omitempty"`
+	Christmas   *HomeThemeSection  `json:"christmas,omitempty"`
 	ForYou      []HomeDrama        `json:"for_you,omitempty"`
 	Trending    []HomeDrama        `json:"trending"`
 	TrendingSrc string             `json:"trending_source"`
@@ -761,6 +762,7 @@ func (s *Service) HomeData(ctx context.Context) HomeDataResp {
 	// from the same canonical data, so enabling it never changes For You or the
 	// ordinary rails. A missing/unknown genre simply yields no shelf.
 	resp.Featured = s.featuredShelf()
+	resp.Christmas = s.christmasShelf()
 	if summary.Total == 0 {
 		if summary.Refreshing {
 			resp.Notice = "Building the live drama catalog…"
@@ -803,6 +805,48 @@ func (s *Service) featuredShelf() *HomeThemeSection {
 		sec.Items = append(sec.Items, homeDramaFromRow(row, row.Rank))
 	}
 	sec.Items = s.posterGated(dedupeHomeDramas(sec.Items))
+	if len(sec.Items) == 0 {
+		return nil
+	}
+	return sec
+}
+
+// christmasShelf builds the featured Christmas dramas collection from the canonical
+// "christmas" genre when present, falling back to a catalog search for holiday titles.
+// Kept separate from resp.Featured so admin seasonal-shelf toggles and tests stay intact.
+func (s *Service) christmasShelf() *HomeThemeSection {
+	if s == nil || s.st == nil {
+		return nil
+	}
+	var rows []CatalogRow
+	slug := ""
+	if g, ok, err := s.st.GenreBySlug("christmas"); err == nil && ok {
+		if list, _, gerr := s.st.GenreCatalog(g.Slug, 0, featuredShelfItemsMax); gerr == nil && len(list) > 0 {
+			rows = list
+			slug = g.Slug
+		}
+	}
+	if len(rows) == 0 {
+		for _, q := range []string{"christmas", "holiday", "santa", "winter"} {
+			if found, _, err := s.st.CatalogSearch(q, 0, featuredShelfItemsMax); err == nil && len(found) > 0 {
+				rows = append(rows, found...)
+				if len(rows) >= featuredShelfItemsMax {
+					break
+				}
+			}
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	sec := &HomeThemeSection{Name: "Christmas Dramas", Slug: slug}
+	for _, row := range rows {
+		sec.Items = append(sec.Items, homeDramaFromRow(row, row.Rank))
+	}
+	sec.Items = s.posterGated(dedupeHomeDramas(sec.Items))
+	if len(sec.Items) > featuredShelfItemsMax {
+		sec.Items = sec.Items[:featuredShelfItemsMax]
+	}
 	if len(sec.Items) == 0 {
 		return nil
 	}

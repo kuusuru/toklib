@@ -442,10 +442,18 @@ func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
 			t.Fatalf("css missing %q", marker)
 		}
 	}
+	// The feed video controller is page-scoped now (admin-feed.js), so its inline
+	// playback, prefetch and intersection markers are asserted in the served admin
+	// asset while app.js keeps the shell service-worker wiring.
 	js := string(shell["app.js"])
-	for _, marker := range []string{"playsinline", "/api/prefetch/", "IntersectionObserver", "webkit-playsinline"} {
-		if !strings.Contains(js, marker) {
-			t.Fatalf("app.js missing %q", marker)
+	if !strings.Contains(js, "serviceWorker") {
+		t.Fatal("app.js missing service worker registration")
+	}
+	resp, feedJS := getBody(t, env.app.URL+"/static/admin-feed.js", nil)
+	assertCSP(t, resp)
+	for _, marker := range []string{"playsinline", "webkit-playsinline", "/api/prefetch/", "IntersectionObserver"} {
+		if !strings.Contains(string(feedJS), marker) {
+			t.Fatalf("admin-feed.js missing %q", marker)
 		}
 	}
 }

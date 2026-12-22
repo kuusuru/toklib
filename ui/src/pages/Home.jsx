@@ -130,6 +130,32 @@ function SeasonalShelf({ shelf }) {
   );
 }
 
+function ChristmasShelf({ shelf }) {
+  if (!shelf || !shelf.items || !shelf.items.length) return null;
+  const showAll = shelf.slug ? '/genre/' + shelf.slug : '/discover?q=christmas';
+  return (
+    <section aria-labelledby="christmas-heading" className="christmas-shelf rounded-2xl p-3.5 md:p-5">
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <div>
+          <span className="mb-1 inline-flex items-center gap-1 rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-0.5 text-[.64rem] font-extrabold uppercase tracking-wider text-amber-200">
+            Holiday Collection
+          </span>
+          <h2 id="christmas-heading" className="text-base font-extrabold tracking-tight text-white md:text-xl">
+            {shelf.name || 'Christmas Dramas'}
+          </h2>
+          <p className="text-xs text-white/65">Festive romances, winter twists &amp; holiday favorites</p>
+        </div>
+        <a href={showAll} className="flex-none rounded-full border border-amber-200/20 bg-white/5 px-3 py-1.5 text-xs font-bold text-amber-100 no-underline hover:bg-white/10">
+          See all
+        </a>
+      </div>
+      <ScrollRow label={shelf.name || 'Christmas Dramas'}>
+        {shelf.items.map((item, i) => <DramaCard key={item.id} item={item} index={i} compact />)}
+      </ScrollRow>
+    </section>
+  );
+}
+
 function CategoryPills({ genres, seasonal, onJump }) {
   const [active, setActive] = useState('all');
   const jump = (id, key) => {
@@ -193,6 +219,8 @@ export function Home() {
   const trendingSrc = (data && data.trending_source) || '';
   const catalog = data && data.catalog;
   const seasonal = featuredShelfOf(data);
+  const rawChristmas = data && data.christmas && Array.isArray(data.christmas.items) && data.christmas.items.length ? data.christmas : null;
+  const christmas = rawChristmas && (!seasonal || seasonal.slug !== 'christmas') ? rawChristmas : null;
   const isEmpty = data && !hero.length && !hot.length && !fresh.length && !(catalog && catalog.total);
 
   if (error) {
@@ -224,6 +252,7 @@ export function Home() {
             {data.notice ? <p role="status" className="rounded-xl border border-rose-300/20 bg-rose-300/[.06] px-3 py-2 text-xs text-rose-100/90">{data.notice}</p> : null}
             {hero.length ? <HeroCarousel items={hero} /> : null}
             <ContinueRow items={cont} />
+            <ChristmasShelf shelf={christmas} />
             <CategoryPills genres={genres} seasonal={seasonal} onJump={revealRail} />
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" aria-pressed={highOnly} onClick={() => setHighOnly((v) => !v)} className={highOnly ? 'inline-flex min-h-11 items-center rounded-full bg-rose-300 px-3 text-xs font-extrabold text-rose-950' : 'inline-flex min-h-11 items-center rounded-full border border-white/15 bg-white/5 px-3 text-xs font-bold'}>High quality</button>

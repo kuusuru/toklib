@@ -269,7 +269,7 @@ func TestStage2DiscoverPagesAndSearch(t *testing.T) {
 			t.Fatalf("/discover missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"9.4", "2025", "Season 1", "Download", "Rewards", "Profile"} {
+	for _, unwanted := range []string{"9.4", "2025", "Season 1", "Download", "Rewards"} {
 		if strings.Contains(html, unwanted) {
 			t.Fatalf("/discover invented/unexposed text %q", unwanted)
 		}

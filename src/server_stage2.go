@@ -456,6 +456,7 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 // dramaSeriesDeadline caps how long a drama page waits on the upstream series call.
 // It is a var so tests can shorten it.
 var dramaSeriesDeadline = 8 * time.Second
+var watchSeriesDeadline = 2 * time.Second
 
 func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -783,8 +784,10 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		v.EpisodeTotal = video.EpisodeTotal
 		v.BackHref = "/drama/" + video.DramaID
 		v.BackLabel = "Drama"
+		watchCtx, cancelWatch := context.WithTimeout(ctx, watchSeriesDeadline)
+		defer cancelWatch()
 		var meta *Drama
-		if d, derr := s.svc.DramaByID(ctx, video.DramaID, false); derr == nil && d != nil {
+		if d, derr := s.svc.DramaByID(watchCtx, video.DramaID, false); derr == nil && d != nil {
 			meta = d
 			if v.DramaTitle == "" {
 				v.DramaTitle = d.Title
@@ -798,7 +801,7 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		}
 		sid := dramaSeriesID(video.DramaID)
 		v.SeriesID = sid
-		ds, serr := s.svc.DramaSeriesByID(ctx, video.DramaID, meta, false)
+		ds, serr := s.svc.DramaSeriesByID(watchCtx, video.DramaID, meta, false)
 		if serr != nil {
 			log.Printf("watch episodes %s: %v", video.ID, serr)
 		} else if ds != nil {
@@ -844,6 +847,9 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 					v.NextLocked = p.Number
 				} else {
 					v.NextHref = "/watch/" + p.Video.ID
+					if s.svc != nil && s.svc.mediaCache != nil {
+						s.svc.mediaCache.WarmAsync(p.Video.ID)
+					}
 				}
 				break
 			}

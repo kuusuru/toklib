@@ -1,0 +1,54 @@
+/* TokLib Admin Console — page-scoped stylesheet using shared --tl-* design tokens.
+   Loaded only on /admin* routes so the customer shell gzip budget stays unaffected. */
+.admin-shell .topbar {
+  background: rgba(9, 9, 13, .92);
+  border-bottom: 1px solid var(--tl-border, rgba(255,255,255,.08));
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+.admin-nav {
+  display: flex; align-items: center; gap: .35rem; flex-wrap: wrap;
+}
+.admin-nav a {
+  padding: .38rem .78rem; border-radius: 999px; font-size: .8rem; font-weight: 600;
+  color: var(--tl-fg-secondary, #b4b4c4); text-decoration: none;
+  border: 1px solid transparent; transition: background .15s ease, color .15s ease;
+}
+.admin-nav a:hover { background: var(--tl-surface-2, #1a1a24); color: var(--tl-fg, #f6f6f9); }
+.admin-nav a[aria-current="page"] {
+  background: var(--tl-accent-soft, rgba(254,44,85,.16));
+  border-color: rgba(254,44,85,.42); color: #fff;
+}
+.admin-shell .loginwrap, .admin-shell main {
+  max-width: 1120px; margin: 0 auto; padding: 1.25rem 1rem 3rem;
+}
+.admin-shell section, .admin-shell .admincard {
+  background: var(--tl-surface-1, #121218);
+  border: 1px solid var(--tl-border, rgba(255,255,255,.08));
+  border-radius: 16px; padding: 1rem 1.15rem; margin-bottom: 1rem;
+}
+.admin-shell h1 { font-size: clamp(1.35rem, 3vw, 1.85rem); margin: 0 0 .85rem; letter-spacing: -.02em; }
+.admin-shell h2 { font-size: 1.05rem; margin: 0 0 .65rem; letter-spacing: -.01em; }
+.admin-shell input[type="text"],
+.admin-shell input[type="password"],
+.admin-shell input[type="number"],
+.admin-shell select,
+.admin-shell textarea {
+  background: var(--tl-surface-2, #1a1a24);
+  border: 1px solid var(--tl-border-strong, rgba(255,255,255,.16));
+  border-radius: 10px; padding: .52rem .75rem; color: var(--tl-fg, #f6f6f9);
+}
+.admin-shell input:focus, .admin-shell select:focus, .admin-shell textarea:focus {
+  outline: none; border-color: var(--tl-accent, #fe2c55);
+}
+.admin-shell table {
+  width: 100%; border-collapse: collapse; font-size: .85rem;
+}
+.admin-shell th, .admin-shell td {
+  padding: .6rem .7rem; border-bottom: 1px solid var(--tl-border, rgba(255,255,255,.08));
+  text-align: left; vertical-align: middle;
+}
+.admin-shell th {
+  font-size: .72rem; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--tl-fg-muted, #7e7e92); font-weight: 700;
+}
