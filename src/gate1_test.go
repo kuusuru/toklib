@@ -352,3 +352,41 @@ func TestGate1RefreshParamsAdminOnly(t *testing.T) {
 		t.Fatal("admin discover refresh served the cache")
 	}
 }
+
+// cspDirective returns one directive of a CSP string, e.g. "script-src 'self' ...".
+func cspDirective(csp, name string) string {
+	for _, part := range strings.Split(csp, ";") {
+		part = strings.TrimSpace(part)
+		if strings.HasPrefix(part, name+" ") {
+			return part
+		}
+	}
+	return ""
+}
+
+// TestGate1CSPAllowsCloudflareInsights: the edge-injected Web Analytics beacon needs
+// exactly two hosts, its script and its RUM endpoint, and nothing wider.
+func TestGate1CSPAllowsCloudflareInsights(t *testing.T) {
+	s := &Server{}
+	got := s.csp()
+	if want := "script-src 'self' https://static.cloudflareinsights.com"; cspDirective(got, "script-src") != want {
+		t.Fatalf("script-src = %q, want %q", cspDirective(got, "script-src"), want)
+	}
+	if want := "connect-src 'self' https://cloudflareinsights.com"; cspDirective(got, "connect-src") != want {
+		t.Fatalf("connect-src = %q, want %q", cspDirective(got, "connect-src"), want)
+	}
+	if sc := cspDirective(got, "script-src"); strings.Contains(sc, "unsafe-inline") || strings.Contains(sc, "*") {
+		t.Fatalf("script-src widened beyond the beacon host: %q", sc)
+	}
+
+	// The Clerk branch keeps the same two hosts and adds no Insights wildcard.
+	t.Setenv("TOKLIB_CLERK_FRONTEND_API", "clerk.example.com")
+	s = &Server{clerk: &jwksCache{}}
+	got = s.csp()
+	if !strings.Contains(cspDirective(got, "script-src"), "https://static.cloudflareinsights.com") {
+		t.Fatalf("clerk script-src lost the beacon: %q", got)
+	}
+	if !strings.Contains(cspDirective(got, "connect-src"), "https://cloudflareinsights.com") {
+		t.Fatalf("clerk connect-src lost the RUM endpoint: %q", got)
+	}
+}

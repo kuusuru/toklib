@@ -603,3 +603,29 @@ func TestDramaEpisodesPartialThenRetry(t *testing.T) {
 		t.Fatal("retry did not cache media for episode 116")
 	}
 }
+
+// TestAPIEpisodesRejectsDramaID: a drama id is not an episode id. It must answer from the
+// local catalog at once instead of asking upstream, which took 15 s and ended in a 502.
+func TestAPIEpisodesRejectsDramaID(t *testing.T) {
+	env := newDramaTestEnv(t, 3)
+	const dramaID = "7715233405928641556"
+	if _, err := env.st.CatalogPut(Drama{ID: dramaID, Title: "A Drama, Not An Episode"}, "test", 0); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	resp, body := httpGet(t, env.app.URL+"/api/episodes/"+dramaID, nil)
+	waited := time.Since(start)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d body = %s, want 404", resp.StatusCode, body)
+	}
+	if !strings.Contains(string(body), "not part of a drama series") {
+		t.Fatalf("body = %s", body)
+	}
+	if waited > time.Second {
+		t.Fatalf("took %v for a known drama id; it should not touch upstream", waited)
+	}
+	calls, _ := os.ReadFile(filepath.Join(env.dir, "calls.log"))
+	if strings.Contains(string(calls), dramaID) {
+		t.Fatalf("upstream was asked about a drama id: %s", calls)
+	}
+}

@@ -16,7 +16,10 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const cspBase = "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'"
+// cspBase is the tight default. The only external hosts are the two the Cloudflare Web
+// Analytics beacon needs (Cloudflare injects it at the edge): its script and its RUM
+// endpoint. Keep them exact, never a wildcard.
+const cspBase = "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com"
 
 // csp adds the Clerk frontend origin (script, API, avatars, frames) only when sign-in is
 // configured. Everything else stays on 'self'.
@@ -26,7 +29,7 @@ func (s *Server) csp() string {
 		return cspBase
 	}
 	origin := "https://" + api
-	return "default-src 'self'; media-src 'self' blob:; img-src 'self' data: " + origin + " https://img.clerk.com; style-src 'self' 'unsafe-inline'; script-src 'self' " + origin + " https://cdn.protect.clerk.com https://challenges.cloudflare.com; worker-src 'self' blob:; connect-src 'self' " + origin + " https://*.client.protect.clerk.com:*; frame-src " + origin + " https://challenges.cloudflare.com"
+	return "default-src 'self'; media-src 'self' blob:; img-src 'self' data: " + origin + " https://img.clerk.com; style-src 'self' 'unsafe-inline'; script-src 'self' " + origin + " https://cdn.protect.clerk.com https://challenges.cloudflare.com https://static.cloudflareinsights.com; worker-src 'self' blob:; connect-src 'self' " + origin + " https://*.client.protect.clerk.com:* https://cloudflareinsights.com; frame-src " + origin + " https://challenges.cloudflare.com"
 }
 
 const swVersionPlaceholder = "__SW_VERSION__"

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -452,8 +453,17 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "discover", v, http.StatusOK)
 }
 
+// dramaSeriesDeadline caps how long a drama page waits on the upstream series call.
+// It is a var so tests can shorten it.
+var dramaSeriesDeadline = 8 * time.Second
+
 func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	// A slow upstream series call must never hold the page open. Bound every upstream
+	// call for this request, and keep warming the cache in the background afterwards
+	// so the next visit is instant.
+	seriesCtx, cancelSeries := context.WithTimeout(ctx, dramaSeriesDeadline)
+	defer cancelSeries()
 	id, ok := CanonicalVideoID(r.PathValue("id"))
 	if !ok {
 		s.render(w, "drama", DramaPageView{Title: "Drama", Error: "That drama was not found."}, http.StatusNotFound)
@@ -558,7 +568,7 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	if d == nil && !hasRow {
 		// No local metadata to paint from: keep the old blocking behaviour and its
 		// error page, since the hero would otherwise be empty.
-		got, derr := s.svc.DramaByID(ctx, id, force)
+		got, derr := s.svc.DramaByID(seriesCtx, id, force)
 		if derr != nil {
 			log.Printf("drama detail %s: %v", id, derr)
 			v.Error = friendlyDramaError(derr)
@@ -636,18 +646,40 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	if ds != nil {
 		applySeries()
 	}
+	// loadSeries waits at most dramaSeriesDeadline for the upstream series call. A call
+	// that outlives the deadline keeps running in the background (the collector call is
+	// not cancelled once submitted) and writes the cache itself, so the page never
+	// hangs on it and the next visit is fast.
+	loadSeries := func() {
+		type seriesResult struct {
+			ds  *DramaSeries
+			err error
+		}
+		res := make(chan seriesResult, 1)
+		go func() {
+			got, serr := s.svc.DramaSeriesByID(seriesCtx, id, d, force)
+			res <- seriesResult{got, serr}
+		}()
+		select {
+		case r := <-res:
+			if r.err != nil {
+				log.Printf("drama episodes %s: %v", id, r.err)
+				v.SeriesFailed = true
+				v.Note = episodeFriendlyError(r.err) + " The episode list can be retried."
+				return
+			}
+			ds = r.ds
+		case <-time.After(dramaSeriesDeadline):
+			log.Printf("drama episodes %s: page deadline %v, still collecting in the background", id, dramaSeriesDeadline)
+			v.SeriesFailed = true
+			v.Note = "The episode list is taking longer than usual. Try loading it again in a moment."
+		}
+	}
 	// A confirmed ?play=1 must redirect, so it resolves the series before any byte is
 	// written; otherwise the head is painted first and the rest streams in after.
 	if playNow {
 		if ds == nil {
-			got, serr := s.svc.DramaSeriesByID(ctx, id, d, force)
-			if serr != nil {
-				log.Printf("drama episodes %s: %v", id, serr)
-				v.SeriesFailed = true
-				v.Note = episodeFriendlyError(serr) + " The episode list can be retried."
-			} else {
-				ds = got
-			}
+			loadSeries()
 			applySeries()
 		}
 		if v.PlayHref != "" {
@@ -661,19 +693,12 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 		flushResponse(w)
 	}
 	if ds == nil {
-		got, serr := s.svc.DramaSeriesByID(ctx, id, d, force)
-		if serr != nil {
-			log.Printf("drama episodes %s: %v", id, serr)
-			v.SeriesFailed = true
-			v.Note = episodeFriendlyError(serr) + " The episode list can be retried."
-		} else {
-			ds = got
-		}
+		loadSeries()
 		applySeries()
 	}
 
 	if d != nil && d.AuthorUID != "" {
-		recs, rerr := s.svc.DramaRecommendations(ctx, id, d.AuthorUID, false)
+		recs, rerr := s.svc.DramaRecommendations(seriesCtx, id, d.AuthorUID, false)
 		if rerr != nil {
 			log.Printf("drama recommendations %s: %v", id, rerr)
 			v.RecNote = "More dramas could not load right now."
@@ -684,7 +709,7 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	} else if hasRow && row.AuthorUID != "" {
-		recs, rerr := s.svc.DramaRecommendations(ctx, id, row.AuthorUID, false)
+		recs, rerr := s.svc.DramaRecommendations(seriesCtx, id, row.AuthorUID, false)
 		if rerr != nil {
 			log.Printf("drama recommendations %s: %v", id, rerr)
 			v.RecNote = "More dramas could not load right now."
