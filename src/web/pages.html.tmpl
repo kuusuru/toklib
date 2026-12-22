@@ -665,9 +665,9 @@
       {{if .Drama.Cover}}<img class="herobackdrop" src="{{.Drama.Cover}}" alt="" aria-hidden="true">{{end}}
       <div class="heroshade" aria-hidden="true"></div>
       <div class="herocontent">
-        <div class="heroposter posterframe{{if not .Drama.Cover}} is-failed{{end}}">
+        <div class="heroart posterframe{{if not .Drama.Cover}} is-failed{{end}}">
           <span class="postershine" aria-hidden="true"></span>
-          {{if .Drama.Cover}}<img class="posterimg" data-poster src="{{.Drama.Cover}}" alt="Poster for {{.Drama.Title}}" width="400" height="600" fetchpriority="high" decoding="async">{{end}}<span class="posterfallback" aria-hidden="true">▶</span>
+          {{if .Drama.Cover}}<img class="posterimg" data-poster src="{{.Drama.Cover}}" alt="Art for {{.Drama.Title}}" width="800" height="450" fetchpriority="high" decoding="async">{{end}}<span class="posterfallback" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg></span>
         </div>
         <div class="heroinfo">
           <div class="badgerow">
@@ -692,25 +692,34 @@
 {{define "dramaTail"}}
   {{if not .Error}}
         <div class="heroactions">
-          {{if .CanPlay}}<a class="bigplay" href="{{.PlayHref}}"><span class="playglyph" aria-hidden="true">▶</span><span>{{.PlayLabel}}</span></a>{{else if .SeriesFailed}}<a class="bigplay" href="{{.RefreshURL}}"><span class="playglyph" aria-hidden="true">↻</span><span>Try loading episodes again</span></a>{{else}}<span class="bigplay disabled" aria-disabled="true">No free episode to play</span>{{end}}
+          {{if .CanPlay}}<a class="bigplay" href="{{.PlayHref}}"><span class="playglyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg></span><span>{{.PlayLabel}}</span></a>{{else if .SeriesFailed}}<a class="bigplay" href="{{.RefreshURL}}"><span class="playglyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></span><span>Try loading episodes again</span></a>{{else}}<span class="bigplay disabled" aria-disabled="true">No free episode to play</span>{{end}}
           <div class="dramaactions">
-            <button class="actbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-kind="drama" data-key="{{.Drama.ID}}" data-label="{{.Drama.Title}}" data-subtitle="{{.EPLabel}}" aria-pressed="{{.Saved}}"><span class="actico" aria-hidden="true">♡</span><span class="actlabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>
-            <button class="actbtn js-like" type="button" data-drama="{{.Drama.ID}}" aria-pressed="false"><span class="actico" aria-hidden="true">♥</span><span class="actlabel">Like</span><span class="like-count" aria-hidden="true"></span></button>
-            <button class="actbtn js-lists" type="button" data-drama="{{.Drama.ID}}" aria-expanded="false" aria-controls="listPicker"><span class="actico" aria-hidden="true">☰</span><span class="actlabel">Add to list</span></button>
-            <button class="actbtn js-share" type="button" data-title="{{.Drama.Title}}"><span class="actico" aria-hidden="true">↗</span><span class="actlabel">Share</span></button>
-          </div>
-          <div class="listpicker" id="listPicker" hidden>
-            <p class="listpicker-head">Add to a list</p>
-            <div id="listPickerRows" class="listpicker-rows"></div>
-            <form id="newListForm" class="listpicker-new">
-              <input id="newListName" type="text" maxlength="40" placeholder="New list name" aria-label="New list name" required>
-              <button type="submit">Create &amp; add</button>
-            </form>
-            <p class="listpicker-status" id="listPickerStatus" role="status" aria-live="polite"></p>
+            <button class="actbtn js-save" type="button" data-drama="{{.Drama.ID}}" aria-haspopup="dialog" aria-expanded="false" aria-controls="saveSheet"><span class="actico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></span><span class="actlabel">Save</span></button>
+            <button class="actbtn js-like" type="button" data-drama="{{.Drama.ID}}" aria-pressed="false"><span class="actico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.2C.4 8.6 2.2 5 5.7 5c2 0 3.3 1.1 4.3 2.5C11 6.1 12.3 5 14.3 5 17.8 5 19.6 8.6 22 11.8 19.5 16.4 12 21 12 21z"/></svg></span><span class="actlabel">Like</span><span class="like-count" aria-hidden="true"></span></button>
+            <button class="actbtn js-share" type="button" data-title="{{.Drama.Title}}"><span class="actico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></span><span class="actlabel">Share</span></button>
           </div>
         </div>
       </div>
     </div>
+  </section>
+  <div id="saveBackdrop" class="sheetbackdrop savebackdrop" hidden></div>
+  <section id="saveSheet" class="savesheet" hidden role="dialog" aria-modal="true" aria-labelledby="saveSheetTitle">
+    <div class="savesheet-head">
+      <strong id="saveSheetTitle">Save</strong>
+      <button id="closeSave" class="savesheet-close" type="button" aria-label="Close save sheet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <button class="savesheet-mylist js-bookmark {{if .Saved}}saved{{end}}" type="button" data-kind="drama" data-key="{{.Drama.ID}}" data-label="{{.Drama.Title}}" data-subtitle="{{.EPLabel}}" aria-pressed="{{.Saved}}">
+      <span class="actico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></span>
+      <span class="actlabel">{{if .Saved}}Saved to My List{{else}}Save to My List{{end}}</span>
+    </button>
+    <p class="savesheet-sub">Your lists</p>
+    <div id="listPickerRows" class="listpicker-rows"></div>
+    <button id="showNewList" class="savesheet-newtoggle" type="button" aria-expanded="false" aria-controls="newListForm">New list</button>
+    <form id="newListForm" class="listpicker-new" hidden>
+      <input id="newListName" type="text" maxlength="40" placeholder="New list name" aria-label="New list name" required>
+      <button type="submit">Create &amp; add</button>
+    </form>
+    <p class="listpicker-status" id="listPickerStatus" role="status" aria-live="polite"></p>
   </section>
     <div class="dramabody">
       {{if .Note}}<p class="dramanote" role="status">{{.Note}}{{if .RefreshURL}} <a href="{{.RefreshURL}}">Retry</a>{{end}}</p>{{end}}
@@ -737,30 +746,12 @@
         </div>
         {{else}}<p class="sub smallnote">The episode list is not available right now.</p>{{end}}
       </section>
-      <section class="moresec" aria-labelledby="moreHeading">
-        <div class="secheadrow"><h2 id="moreHeading">More like this</h2>{{if .RecNote}}<span class="sub smallnote">{{.RecNote}}</span>{{end}}</div>
-        {{if .Recommendations}}
-        <div class="moregrid">
-          {{range .Recommendations}}
-          <a class="postercard" href="{{.Href}}">
-            <span class="posterframe{{if not .Cover}} is-failed{{end}}">
-              <span class="postershine" aria-hidden="true"></span>
-              {{if .Cover}}<img class="posterimg" data-poster src="{{.Cover}}" alt="" loading="lazy" decoding="async" width="300" height="450">{{end}}<span class="posterfallback" aria-hidden="true">▶</span>
-            </span>
-            <strong class="postertitle">{{.Title}}</strong>
-            <span class="dramameta">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}</span>
-          </a>
-          {{end}}
-        </div>
-        {{else if not .RecNote}}<p class="sub smallnote">No recommendations came back for this drama.</p>{{end}}
-      </section>
       <details class="reviews" id="reviews" {{if .Reviews}}open{{end}}>
         <summary class="reviewssummary">
           <h2 id="reviewsHeading">Ratings and reviews</h2>
           {{if .ReviewCount}}
-          <span class="reviewsscore"><span class="stars" style="--rating:{{printf "%.1f" .ReviewAverage}}" role="img" aria-label="{{printf "%.1f" .ReviewAverage}} out of 5 from {{.ReviewCount}} approved reviews"><span class="stars-base" aria-hidden="true">★★★★★</span><span class="stars-fill" aria-hidden="true">★★★★★</span></span><span class="sub">{{printf "%.1f" .ReviewAverage}} from {{.ReviewCount}} approved review{{if ne .ReviewCount 1}}s{{end}}</span></span>
-          {{else}}<span class="sub">No approved ratings yet</span>{{end}}
-          <span class="reviewschev" aria-hidden="true">▾</span>
+          <span class="reviewsscore"><span class="stars" style="--rating:{{printf "%.1f" .ReviewAverage}}" role="img" aria-label="{{printf "%.1f" .ReviewAverage}} out of 5 from {{.ReviewCount}} reviews"><span class="stars-base" aria-hidden="true">★★★★★</span><span class="stars-fill" aria-hidden="true">★★★★★</span></span><span class="sub">{{printf "%.1f" .ReviewAverage}} from {{.ReviewCount}} review{{if ne .ReviewCount 1}}s{{end}}</span></span>
+          {{else}}<span class="reviewsscore"><span class="stars" style="--rating:0" role="img" aria-label="No ratings yet"><span class="stars-base" aria-hidden="true">★★★★★</span><span class="stars-fill" aria-hidden="true">★★★★★</span></span><span class="sub">No reviews yet. Be the first to rate it.</span></span>{{end}}
         </summary>
         <details class="reviewdrawer" id="reviewDrawer" {{if .MyReview}}open{{end}}>
           <summary class="pillbtn ghost reviewdrawerbtn">{{if .MyReview}}Your review{{else}}Write a review{{end}}</summary>
@@ -789,12 +780,30 @@
           <li class="reviewitem"><p class="reviewmeta"><span aria-label="{{.Rating}} of 5 stars">★ {{.Rating}}/5</span> <span class="sub">{{if .ProfileName}}{{.ProfileName}}{{else}}A viewer{{end}}</span></p>{{if .Body}}<p class="reviewbody">{{.Body}}</p>{{end}}</li>
           {{end}}
         </ul>
-        {{else}}<p class="sub smallnote">No approved reviews yet. Be the first to rate it.</p>{{end}}
+        {{else}}<p class="sub smallnote">No reviews yet. Be the first to rate it.</p>{{end}}
       </details>
+      <section class="moresec" aria-labelledby="moreHeading">
+        <div class="secheadrow"><h2 id="moreHeading">More like this</h2>{{if .RecNote}}<span class="sub smallnote">{{.RecNote}}</span>{{end}}</div>
+        {{if .Recommendations}}
+        <div class="moregrid">
+          {{range .Recommendations}}
+          <a class="postercard" href="{{.Href}}">
+            <span class="posterframe{{if not .Cover}} is-failed{{end}}">
+              <span class="postershine" aria-hidden="true"></span>
+              {{if .Cover}}<img class="posterimg" data-poster src="{{.Cover}}" alt="" loading="lazy" decoding="async" width="300" height="450">{{end}}<span class="posterfallback" aria-hidden="true">▶</span>
+            </span>
+            <strong class="postertitle">{{.Title}}</strong>
+            <span class="dramameta">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}</span>
+          </a>
+          {{end}}
+        </div>
+        {{else if not .RecNote}}<p class="sub smallnote">No recommendations came back for this drama.</p>{{end}}
+      </section>
     </div>
   {{end}}
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "social.js"}}" defer></script>
+  <script src="{{asset "episodes.js"}}" defer></script>
   <script src="{{asset "drama.js"}}" defer></script>
 </body>
 </html>{{end}}
@@ -904,6 +913,7 @@
   <p id="watchStatus" class="watchtoast" role="status" aria-live="polite" hidden></p>
   {{end}}
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "episodes.js"}}" defer></script>
   <script src="{{asset "player.js"}}" defer></script>
 </body>
 </html>{{end}}

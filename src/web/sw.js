@@ -8,9 +8,7 @@ const SHELL = [
   '/icons/apple-touch-icon.png',
 ];
 
-// Offline navigation fallback for every page except the app shell at '/'. /signin and
-// /admin are never served from the '/' cache entry, so without a connection they get
-// this placeholder instead of a rejected promise.
+// Offline fallback for navigations that are not the cached app shell at '/'.
 function offlineNav() {
   return new Response(
     '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -49,11 +47,10 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  // Media byte-range streams and live API state always go straight to the server.
+  // Media ranges and live API state always go straight to the server.
   if (url.pathname.startsWith('/s/') || url.pathname.startsWith('/api/')) return;
   if (req.mode === 'navigate') {
-    // Only the app shell at '/' is cached for offline use. /signin, /admin and every
-    // other page must never be stored under the '/' key or served in its place.
+    // Only '/' is cached for offline use; other pages must never be stored under it.
     const shell = url.pathname === '/';
     e.respondWith(
       fetch(req)
@@ -70,9 +67,7 @@ self.addEventListener('fetch', (e) => {
     );
     return;
   }
-  // Static shell assets are network-first: fresh JS/CSS is used on every online load and stored
-  // in this build's cache. Offline falls back to the exact cached URL: ?v= is part of the key,
-  // so a stale hub bundle is never served under a newer version.
+  // Static shell assets are network-first and cached per exact URL (?v= is part of the key).
   e.respondWith(
     fetch(new Request(req, { cache: 'no-cache' }))
       .then((res) => {

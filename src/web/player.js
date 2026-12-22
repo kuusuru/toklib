@@ -53,43 +53,17 @@
     syncDrawer();
   }
 
-  // Episode range tabs inside the drawer or sheet: 24 per range (4 rows of 6) for
-  // long series, matching the reference bottom-sheet layout.
+  // Episode range tabs inside the drawer or sheet: the shared component (episodes.js)
+  // gives the same page size and behaviour as the drama page.
   const list = document.getElementById('episodeList');
   const tabs = document.getElementById('watchRangeTabs');
-  if (list && tabs) {
-    const items = Array.from(list.querySelectorAll('.epbtn'));
-    let max = 0;
-    items.forEach((el) => { max = Math.max(max, Number(el.dataset.episode) || 0); });
-    if (max > 24) {
-      const ranges = [];
-      for (let start = 1; start <= max; start += 24) ranges.push([start, Math.min(start + 23, max)]);
-      const current = items.find((el) => el.classList.contains('current'));
-      const currentNum = current ? Number(current.dataset.episode) : 0;
-      let active = ranges.findIndex(([a, b]) => currentNum >= a && currentNum <= b);
-      if (active < 0) active = 0;
-      const buttons = ranges.map(([a, b], i) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'eprange';
-        btn.textContent = a + '–' + b;
-        btn.setAttribute('aria-controls', list.id || 'episodeList');
-        btn.setAttribute('aria-pressed', 'false');
-        btn.addEventListener('click', () => show(i));
-        tabs.appendChild(btn);
-        return btn;
-      });
-      function show(i) {
-        active = i;
-        const [a, b] = ranges[i];
-        items.forEach((el) => {
-          const n = Number(el.dataset.episode) || 0;
-          el.hidden = n < a || n > b;
-        });
-        buttons.forEach((btn, j) => btn.setAttribute('aria-pressed', String(j === active)));
-      }
-      tabs.hidden = false;
-      show(active);
+  if (list && tabs && window.TokLibEpisodes) {
+    const ranges = window.TokLibEpisodes.mount({ grid: list, tabs, itemSelector: '.epbtn' });
+    // The sheet starts hidden, so its width is zero at mount: centre the active pill
+    // again each time it opens.
+    if (ranges && sheet) {
+      new MutationObserver(() => { if (!sheet.hidden) ranges.center(); })
+        .observe(sheet, { attributes: true, attributeFilter: ['hidden', 'class'] });
     }
   }
 
