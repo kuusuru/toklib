@@ -216,6 +216,9 @@ func (s *Server) routes() {
 	f("GET /admin/api/login/status", s.adminOnly(s.handleAPILoginStatus))
 	f("POST /admin/api/login/password", s.adminOnly(s.handleAPIPasswordLogin))
 	f("GET /admin/api/feed", s.adminOnly(s.handleAPIFeed))
+	// The feed page's infinite scroll fetches /api/feed. It carries creator handles, so it
+	// sits behind the same admin gate as the feed page itself.
+	f("GET /api/feed", s.adminOnly(s.handleAPIFeed))
 	f("GET /api/dramas/{id}/reviews", s.handleReviewsList)
 	f("GET /api/dramas/{id}/review", s.handleMyReview)
 	f("POST /api/dramas/{id}/review", s.handleReviewSave)
@@ -790,6 +793,12 @@ func (s *Server) handleAPIEpisodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	force := s.adminParam(r, "refresh")
+	// A drama id is not an episode id. The catalog knows it locally, so answer at once
+	// instead of asking upstream for a series that cannot exist (live: 15 s, then 502).
+	if row, found, err := s.st.CatalogGet(id); err == nil && found && row.Drama.ID == id {
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": episodeFriendlyError(ErrNotDrama)})
+		return
+	}
 	ds, err := s.svc.DramaSeriesForVideo(r.Context(), id, force)
 	if err != nil {
 		log.Printf("api episodes %s: %v", id, err)

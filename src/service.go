@@ -489,14 +489,17 @@ func (s *Service) DramaSeriesForVideo(ctx context.Context, videoID string, force
 			return &ds, nil
 		}
 	}
-	return cached(s, "series:"+sid, force, func() (*DramaSeries, error) { return s.fetchDramaSeries(v) })
+	return cached(s, "series:"+sid, force, func() (*DramaSeries, error) { return s.fetchDramaSeries(ctx, v) })
 }
 
-func (s *Service) fetchDramaSeries(v *Video) (*DramaSeries, error) {
-	return s.fetchDramaSeriesMeta(v.DramaID, v.DramaTitle, v.Creator.Handle, v.EpisodeTotal)
+func (s *Service) fetchDramaSeries(ctx context.Context, v *Video) (*DramaSeries, error) {
+	return s.fetchDramaSeriesMeta(ctx, v.DramaID, v.DramaTitle, v.Creator.Handle, v.EpisodeTotal)
 }
 
-func (s *Service) fetchDramaSeriesMeta(dramaID, title, handle string, totalHint int) (*DramaSeries, error) {
+// fetchDramaSeriesMeta collects the episode list for a drama. The caller's context is
+// kept: a bounded request (a page deadline) or a cancelled client stops the collector
+// instead of leaving it running.
+func (s *Service) fetchDramaSeriesMeta(ctx context.Context, dramaID, title, handle string, totalHint int) (*DramaSeries, error) {
 	if s.up.LoginState() != loginActive {
 		if s.up.LoginState() == loginExpired {
 			return nil, ErrSessionExpired
@@ -504,9 +507,9 @@ func (s *Service) fetchDramaSeriesMeta(dramaID, title, handle string, totalHint 
 		return nil, ErrNotLoggedIn
 	}
 	limit := max(s.cfg.CollectTimeout+15*time.Second, 100*time.Second)
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	cctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	ex, err := s.up.CollectDramaEpisodes(ctx, dramaID)
+	ex, err := s.up.CollectDramaEpisodes(cctx, dramaID)
 	if err != nil {
 		return nil, err
 	}

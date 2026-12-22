@@ -549,7 +549,20 @@ func (s *Service) DramaSeriesByID(ctx context.Context, dramaID string, meta *Dra
 	sid := dramaSeriesID(id)
 	if !force {
 		var ds DramaSeries
-		if _, fresh, found, err := s.st.CacheGet("series:"+sid, &ds); err == nil && found && fresh && len(ds.Parts) > 0 {
+		if _, fresh, found, err := s.st.CacheGet("series:"+sid, &ds); err == nil && found && len(ds.Parts) > 0 {
+			if fresh {
+				return &ds, nil
+			}
+			// Serve the stale list now and refresh it off the request: the request may
+			// end (or hit its deadline) while the collector is still working, and a
+			// refresh tied to it would be cancelled and never warm the cache.
+			s.wg.Add(1)
+			go func(meta *Drama) {
+				defer s.wg.Done()
+				bctx, cancel := context.WithTimeout(context.Background(), max(s.cfg.CollectTimeout, 60*time.Second))
+				defer cancel()
+				_, _ = s.DramaSeriesByID(bctx, id, meta, true)
+			}(meta)
 			return &ds, nil
 		}
 	}
@@ -562,7 +575,7 @@ func (s *Service) DramaSeriesByID(ctx context.Context, dramaID string, meta *Dra
 	}
 	title, handle, total := meta.Title, meta.Author.Handle, meta.NumVideos
 	ds, err := cached(s, "series:"+sid, force, func() (*DramaSeries, error) {
-		return s.fetchDramaSeriesMeta(id, title, handle, total)
+		return s.fetchDramaSeriesMeta(ctx, id, title, handle, total)
 	})
 	if err == nil {
 		s.learnSeriesRelease(ds)
