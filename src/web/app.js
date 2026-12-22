@@ -1560,6 +1560,23 @@
       const freshRail = freshRoot.querySelector('.watchrail');
       const liveRail = root.querySelector('.watchrail');
       if (freshRail && liveRail) liveRail.innerHTML = freshRail.innerHTML;
+      // Centre cluster: mirror prev/next only; the play button node (and its
+      // listener) is kept, unlike the rail which is re-bound by delegation.
+      const freshCentre = freshRoot.querySelector('.watchcenter');
+      const liveCentre = root.querySelector('.watchcenter');
+      if (freshCentre && liveCentre) {
+        const playBtn = liveCentre.querySelector('#watchPlayBtn');
+        for (const sel of ['[data-act="prev"]', '[data-act="next"]']) {
+          const f = freshCentre.querySelector(sel);
+          const l = liveCentre.querySelector(sel);
+          if (f && l) l.replaceWith(f.cloneNode(true));
+          else if (f && playBtn) {
+            const clone = f.cloneNode(true);
+            if (sel.indexOf('prev') >= 0) liveCentre.insertBefore(clone, playBtn);
+            else liveCentre.insertBefore(clone, playBtn.nextSibling);
+          } else if (!f && l) l.remove();
+        }
+      }
       const freshEnd = doc.getElementById('endCard');
       const liveEnd = root.querySelector('#endCard');
       if (freshEnd && liveEnd) liveEnd.innerHTML = freshEnd.innerHTML;
@@ -2198,7 +2215,6 @@
     const totalLabel = document.getElementById('watchTimeTotal');
     const speedBtn = document.getElementById('watchSpeed');
     const muteBtn = document.getElementById('watchMute');
-    const playBottom = document.getElementById('watchPlayBottom');
     const endCard = document.getElementById('endCard');
     const endReplay = document.getElementById('endReplay');
     const sheet = document.getElementById('episodeSheet');
@@ -2243,7 +2259,6 @@
     function setPlayIcon(playing) {
       if (playIcon) playIcon.innerHTML = playing ? PAUSE_SVG : PLAY_SVG;
       if (playBtn) playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
-      if (playBottom) { playBottom.innerHTML = playing ? PAUSE_SVG : PLAY_SVG; playBottom.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
       if (stage) stage.classList.toggle('playing', playing);
     }
     function setDuration(sec) {
@@ -2389,7 +2404,6 @@
       }
     }
     if (playBtn) playBtn.addEventListener('click', togglePlay);
-    if (playBottom) playBottom.addEventListener('click', togglePlay);
     // Shortcuts: Space toggles, arrows seek, a centre double tap likes and side double
     // taps seek. A heart burst confirms the like and the liked episodes persist locally
     // (liking is on-device, not a TikTok write, so it never needs a network call).
@@ -2402,6 +2416,13 @@
     likeEl.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.2C.4 8.6 2.2 5 5.7 5c2 0 3.3 1.1 4.3 2.5C11 6.1 12.3 5 14.3 5 17.8 5 19.6 8.6 22 11.8 19.5 16.4 12 21 12 21z"/></svg>';
     (stage || root).appendChild(likeEl);
     let likeTimer = 0;
+    function paintLike() {
+      const btn = root.querySelector('#watchLikeBtn');
+      if (!btn) return;
+      const on = !!liked[root.dataset.id || ''];
+      btn.classList.toggle('liked', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
     function doLike() {
       const id = root.dataset.id || '';
       const on = !liked[id];
@@ -2413,7 +2434,9 @@
       clearTimeout(likeTimer);
       likeTimer = setTimeout(() => likeEl.classList.remove('show'), 650);
       flash(on ? 'Liked' : 'Removed from liked');
+      paintLike();
     }
+    paintLike();
     function seekBy(sec) {
       if (!isFinite(video.duration) || video.duration <= 0) return;
       video.currentTime = Math.min(Math.max(0, video.currentTime + sec), Math.max(0, video.duration - 0.2));
@@ -2549,6 +2572,7 @@
         pvVideo.src = video.currentSrc || video.src || '';
         if (video && video.readyState >= 3) hideLoading(); else if (!info.continuous) showLoading();
         if (info.continuous) setPlayIcon(true);
+        paintLike();
         if (info.wasPlaying) {
           const p = video.play();
           if (p && p.catch) p.catch(() => { setPlayIcon(false); });
@@ -2573,32 +2597,6 @@
     // Collapsible control rail (Mikaeel 18 Dec, via Soren): the chevron handle collapses
     // the rail off-screen (tap or iOS-style edge drag) and leaves an edge tab to bring it
     // back; the collapsed state persists for the session.
-    const railEl = root.querySelector('.watchrail');
-    const railTab = document.getElementById('watchRailTab');
-    const RAIL_KEY = 'toklib:railcollapsed';
-    function setRailCollapsed(c) {
-      if (!railEl) return;
-      railEl.classList.toggle('collapsed', c);
-      if (railTab) railTab.hidden = !c;
-      const handle = railEl.querySelector('.railhandle');
-      if (handle) handle.setAttribute('aria-expanded', String(!c));
-      try { sessionStorage.setItem(RAIL_KEY, c ? '1' : '0'); } catch (e) {}
-    }
-    try { if (sessionStorage.getItem(RAIL_KEY) === '1') setRailCollapsed(true); } catch (e) {}
-    function dragEdge(el, dir, action) {
-      if (!el) return;
-      // Drag only counts after pointerdown: a plain hover move must not toggle the rail
-      // (sx starts at 0, so an unguarded pointermove sees a huge dx on first move).
-      let sx = 0, moved = false, active = false;
-      el.addEventListener('pointerdown', (e) => { sx = e.clientX; moved = false; active = true; });
-      el.addEventListener('pointermove', (e) => {
-        if (active && !moved && dir * (e.clientX - sx) > 28) { moved = true; action(); }
-      });
-      el.addEventListener('pointerup', () => { active = false; });
-      el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); moved = false; } }, true);
-    }
-    dragEdge(railEl && railEl.querySelector('.railhandle'), 1, () => setRailCollapsed(true));
-    dragEdge(railTab, -1, () => setRailCollapsed(false));
     // Fullscreen hide-all-buttons (Mikaeel 18 Dec, via Soren): hides the rail and bottom
     // bar and enters fullscreen; tap or hover reveals them again; the rail edge tab stays
     // as the bring-back affordance.
@@ -2623,12 +2621,8 @@
         go(t.getAttribute('href'));
         return;
       }
-      const rt = ev.target.closest('[data-act="railtoggle"]');
-      if (rt) {
-        ev.preventDefault();
-        setRailCollapsed(!railEl.classList.contains('collapsed'));
-        return;
-      }
+      const lk = ev.target.closest('[data-act="like"]');
+      if (lk) { doLike(); return; }
       const ep = ev.target.closest('button[data-act="episodes"]');
       if (ep) {
         openSheet();
@@ -2776,6 +2770,8 @@
       openSheet,
       closeSheet,
       isSheetOpen: () => !!(sheet && !sheet.hidden),
+      like: doLike,
+      liked: () => !!liked[root.dataset.id || ''],
       isMuted: () => muted,
       toggleMute: () => setMuted(!muted),
       setVolume: (val) => {

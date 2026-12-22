@@ -820,30 +820,28 @@
       <video id="watchVideo" class="watchvideo" src="{{.Video.Play}}" poster="{{.Video.Cover}}" playsinline webkit-playsinline preload="auto" controlslist="nopictureinpicture"></video>
       <video id="watchVideoB" class="watchvideo standby" muted playsinline webkit-playsinline preload="auto" aria-hidden="true" controlslist="nopictureinpicture"></video>
       <div id="watchLoading" class="watchloading" hidden>{{if .Video.Cover}}<img class="watchloading-poster" src="{{.Video.Cover}}" alt="">{{end}}<div class="watchloading-spinner" aria-hidden="true"></div><p>Loading episode…</p></div>
-      <button id="watchPlayBtn" class="playcircle" type="button" aria-label="Play"><span id="watchPlayIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg></span></button>
+      <div class="watchcenter" aria-label="Playback">
+        {{if .PrevHref}}<a class="centerbtn" href="{{.PrevHref}}" data-act="prev" aria-label="Previous episode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="18.6 4.6 9 12 18.6 19.4"/><rect x="5.4" y="4.6" width="2.4" height="14.8" rx="1"/></svg></a>{{end}}
+        <button id="watchPlayBtn" class="playcircle centerplay" type="button" aria-label="Play"><span id="watchPlayIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg></span></button>
+        {{if .NextHref}}<a class="centerbtn" href="{{.NextHref}}" data-act="next" aria-label="Next episode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5.4 4.6 15 12 5.4 19.4"/><rect x="16.2" y="4.6" width="2.4" height="14.8" rx="1"/></svg></a>{{else if .NextLocked}}<button class="centerbtn" type="button" data-act="next" data-locked-next="{{.NextLocked}}" aria-label="Next episode locked"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5.4 4.6 15 12 5.4 19.4"/><rect x="16.2" y="4.6" width="2.4" height="14.8" rx="1"/></svg></button>{{end}}
+      </div>
       <div id="watchPauseFlash" class="pauseflash" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.4" height="16" rx="1.2"/><rect x="14.1" y="4" width="4.4" height="16" rx="1.2"/></svg></div>
       <div class="watchrail" aria-label="Video actions">
-        <button class="railhandle" type="button" data-act="railtoggle" aria-label="Hide controls" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></button>
+        {{if .BookmarkKey}}<button class="railbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-act="mylist" data-kind="{{.BookmarkKind}}" data-key="{{.BookmarkKey}}" data-label="{{.BookmarkLabel}}" data-subtitle="{{.BookmarkSubtitle}}" aria-pressed="{{.Saved}}" aria-label="My List"><span class="railico" aria-hidden="true">♡</span><span class="raillabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>{{end}}
+        <button class="railbtn" id="watchLikeBtn" type="button" data-act="like" aria-label="Like" aria-pressed="false"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span>Like</span></button>
         {{if .Episodes}}<button class="railbtn" type="button" data-act="episodes" aria-label="Episodes"><span class="railico" aria-hidden="true">☰</span><span>Episodes</span></button>{{end}}
         <button class="railbtn js-share" type="button" data-act="share" data-title="{{.Title}}" aria-label="Share"><span class="railico" aria-hidden="true">↗</span><span>Share</span></button>
-        {{if .BookmarkKey}}<button class="railbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-act="mylist" data-kind="{{.BookmarkKind}}" data-key="{{.BookmarkKey}}" data-label="{{.BookmarkLabel}}" data-subtitle="{{.BookmarkSubtitle}}" aria-pressed="{{.Saved}}" aria-label="My List"><span class="railico" aria-hidden="true">♡</span><span class="raillabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>{{end}}
-        {{if .PrevHref}}<a class="railbtn" href="{{.PrevHref}}" data-act="prev" aria-label="Previous episode"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="18.6 4.6 9 12 18.6 19.4"/><rect x="5.4" y="4.6" width="2.4" height="14.8" rx="1"/></svg></span><span>Prev</span></a>{{end}}
-        {{if .NextHref}}<a class="railbtn" href="{{.NextHref}}" data-act="next" aria-label="Next episode"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5.4 4.6 15 12 5.4 19.4"/><rect x="16.2" y="4.6" width="2.4" height="14.8" rx="1"/></svg></span><span>Next</span></a>{{else if .NextLocked}}<button class="railbtn" type="button" data-act="next" data-locked-next="{{.NextLocked}}" aria-label="Next episode locked"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5.4 4.6 15 12 5.4 19.4"/><rect x="16.2" y="4.6" width="2.4" height="14.8" rx="1"/></svg></span><span>Next</span></button>{{end}}
       </div>
-      <button id="watchRailTab" class="railtab" type="button" data-act="railtoggle" aria-label="Show controls" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 6 9 12 15 18"/></svg></button>
     </section>
     <div class="watchbottom">
       <input id="watchScrub" class="watchscrub" type="range" min="0" max="1000" value="0" aria-label="Seek">
-      <div class="watchtime"><span id="watchTimeCur">00:00</span><span id="watchTimeTotal">{{if .DurationLabel}}{{.DurationLabel}}{{else}}00:00{{end}}</span></div>
-      <div class="watchctlrow">
-        <button id="watchPlayBottom" class="wctl wctl-icon" type="button" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg></button>
-        <button id="watchSpeed" class="wctl" type="button" data-act="speed" aria-label="Playback speed">1x</button>
-        <button id="watchMute" class="wctl" type="button" data-act="mute" aria-label="Mute">Mute</button>
-        <label class="watchvol" aria-label="Volume"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg><input id="watchVolume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></label>
-        <button id="watchContinuous" class="wctl on" type="button" data-act="continuous" aria-pressed="true" aria-label="Autoplay next episode">Autoplay</button>
-        <button id="watchFullscreen" class="wctl wctl-icon" type="button" data-act="fullscreen" aria-label="Fullscreen, hide controls"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
-      </div>
-      {{if .Episodes}}<button id="watchEpisodePill" class="watcheppill" type="button" data-act="episodes" aria-label="Choose episode"><span class="eppillico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg></span><span class="eppilltext">Episode {{.Episode}}{{if .EpisodeTotal}} of {{.EpisodeTotal}}{{end}}</span><span class="eppillchev" aria-hidden="true">⌃</span></button>{{end}}
+      <div class="watchtime"><span id="watchTimeCur">00:00</span><button id="watchMoreBtn" class="watchmorebtn" type="button" aria-label="More options" aria-expanded="false" aria-controls="watchMoreMenu">•••</button><span id="watchTimeTotal">{{if .DurationLabel}}{{.DurationLabel}}{{else}}00:00{{end}}</span></div>
+    </div>
+    <div id="watchMoreMenu" class="watchmore" hidden role="group" aria-label="Playback options">
+      <button id="watchSpeed" class="wctl" type="button" data-act="speed" aria-label="Playback speed">1x</button>
+      <button id="watchMute" class="wctl" type="button" data-act="mute" aria-label="Mute">Mute</button>
+      <button id="watchContinuous" class="wctl on" type="button" data-act="continuous" aria-pressed="true" aria-label="Autoplay next episode">Autoplay</button>
+      <button id="watchFullscreen" class="wctl wctl-icon" type="button" data-act="fullscreen" aria-label="Fullscreen, hide controls"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
     </div>
     <section id="endCard" class="endcard" hidden aria-label="Up next">
       <div class="endcardbox">
@@ -891,14 +889,7 @@
       {{end}}
     </div>
     <a class="watchsheet-back pillbtn ghost" href="{{.BackHref}}">Open drama page</a>
-    {{if .Suggestions}}
-    <section id="sheetMore" class="sheetmore" aria-labelledby="sheetMoreTitle">
-      <h3 id="sheetMoreTitle">More dramas</h3>
-      <div class="sheetmorelist">
-        {{range .Suggestions}}<a class="sheetdrama" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span><strong>{{.Title}}</strong>{{if .EPLabel}}<small>{{.EPLabel}}</small>{{end}}</a>{{end}}
-      </div>
-    </section>
-    {{end}}
+
   </section>
   {{end}}
   <p id="watchStatus" class="watchtoast" role="status" aria-live="polite" hidden></p>

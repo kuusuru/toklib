@@ -404,34 +404,16 @@ func TestStage2DramaDetailPlayerAndPaidGuard(t *testing.T) {
 			t.Fatalf("watch ep1 still shows creator surface %q", unwanted)
 		}
 	}
-	// The episode picker also lists the real recommended dramas below the 116-episode grid.
+	// Slice 3: the episode sheet is episodes only - no More dramas below the grid.
 	sheetStart := strings.Index(watch1, `id="episodeSheet"`)
 	listStart := strings.Index(watch1, `id="episodeList"`)
-	moreStart := strings.Index(watch1, `id="sheetMore"`)
-	if sheetStart < 0 || listStart < 0 || moreStart < listStart {
-		t.Fatalf("episode sheet More dramas missing or out of order: sheet=%d list=%d more=%d", sheetStart, listStart, moreStart)
+	if sheetStart < 0 || listStart < 0 || listStart < sheetStart {
+		t.Fatalf("episode sheet missing or out of order: sheet=%d list=%d", sheetStart, listStart)
 	}
-	sheetEnd := strings.Index(watch1[sheetStart:], `id="watchStatus"`)
-	if sheetEnd < 0 {
-		t.Fatal("episode sheet end marker missing")
-	}
-	sheetHTML := watch1[sheetStart : sheetStart+sheetEnd]
-	if !strings.Contains(sheetHTML, `id="sheetMoreTitle">More dramas</h3>`) {
-		t.Fatal("episode sheet More dramas heading missing")
-	}
-	if got := strings.Count(sheetHTML, `class="sheetdrama"`); got != 3 {
-		t.Fatalf("episode sheet recommendation cards = %d, want 3", got)
-	}
-	for _, want := range []string{
-		`href="/drama/7720000000000000001"`,
-		`href="/drama/7720000000000000002"`,
-		`href="/drama/7720000000000000003"`,
-		`The Cinderella Contract`, `Her Secret Billionaire`,
-		`22 EP`, `17 EP`, `13 EP`,
-		`src="/s/d/7720000000000000001"`, `src="/s/d/7720000000000000002"`, `src="/s/d/7720000000000000003"`,
-	} {
-		if !strings.Contains(sheetHTML, want) {
-			t.Fatalf("episode sheet More dramas missing %q", want)
+	if sheetEnd := strings.Index(watch1[sheetStart:], `id="watchStatus"`); sheetEnd >= 0 {
+		sheetHTML := watch1[sheetStart : sheetStart+sheetEnd]
+		if strings.Contains(sheetHTML, `id="sheetMore"`) || strings.Contains(sheetHTML, `class="sheetdrama"`) {
+			t.Fatal("episode sheet still carries More dramas (slice 3 removes it)")
 		}
 	}
 	if ep1Media, err := http.Get(env.app.URL + "/s/v/" + fakeEpisodeID(1)); err != nil || ep1Media.StatusCode != http.StatusPartialContent && ep1Media.StatusCode != http.StatusOK {
@@ -492,15 +474,15 @@ func TestStage2PastedLinkOpensWatchPlayerAndPaidGuard(t *testing.T) {
 	for _, want := range []string{
 		`id="watchRoot"`, `data-id="` + fakeEpisodeID(1) + `"`, `data-start-ms="42000"`,
 		`src="/s/v/` + fakeEpisodeID(1) + `"`, `data-act="episodes"`, `id="episodeSheet"`,
-		`id="episodeList"`, `id="sheetMore"`, `data-locked-next="2"`, `id="endCard"`,
+		`id="episodeList"`, `id="watchMoreMenu"`, `data-locked-next="2"`, `id="endCard"`,
 		`Episode 1 · 116 episodes`,
 	} {
 		if !strings.Contains(watch, want) {
 			t.Fatalf("pasted link watch page missing %q", want)
 		}
 	}
-	if n := strings.Count(watch, `class="sheetdrama"`); n != 3 {
-		t.Fatalf("watch sheet recommendation cards = %d, want 3", n)
+	if n := strings.Count(watch, `class="endcarddrama"`); n != 3 {
+		t.Fatalf("watch end-card recommendation cards = %d, want 3", n)
 	}
 
 	// A bare video ID resolves into the same watch player without the start offset.
@@ -616,3 +598,18 @@ func (e *stage2TestEnv) getJSON(t *testing.T, path string) map[string]any {
 const stage2TinyMP4B64 = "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"
 
 const stage2CoverB64 = "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYzLjI4LjEwMAD/2wBDAAgMDA4MDhAQEBAQEBMSExQUFBMTExMUFBQVFRUZGRkVFRUUFBUVGBgZGRscGxoaGRocHB4eHiQkIiIqKiszMz7/xABNAAEBAAAAAAAAAAAAAAAAAAAABwEBAQEAAAAAAAAAAAAAAAAAAAEFEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAeABaAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AlICNcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//9k="
+
+func TestZZSheetWatchedTick(t *testing.T) {
+	env := newSignedInStage2TestEnv(t, "active")
+	prog := env.postJSON(t, "/api/progress", map[string]any{"video_id": fakeEpisodeID(3), "handle": "skybridgetv_ca_01", "caption": "Episode 3", "series_id": dramaSeriesID("7715233405928641556"), "part": 3, "position_ms": 270000, "duration_ms": 273000})
+	if prog["ok"] != true {
+		t.Fatalf("progress save = %v", prog)
+	}
+	_, html := env.get(t, "/watch/"+fakeEpisodeID(1))
+	if !strings.Contains(html, `data-episode="3"`) || !strings.Contains(html, `<span class="epdone"`) {
+		t.Fatal("finished episode 3 missing gold tick in sheet HTML")
+	}
+	if strings.Count(html, `<span class="epdone"`) != 1 {
+		t.Fatalf("epdone count = %d, want 1", strings.Count(html, `<span class="epdone"`))
+	}
+}
