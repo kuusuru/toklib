@@ -417,7 +417,7 @@ func TestDramaEpisodesResolveAPIAndPlayer(t *testing.T) {
 		`data-act="episodes"`,
 		`data-act="next"`,
 		`href="/watch/` + fakeEpisodeID(2) + `"`,
-		`>Episodes</span></button>`,
+		`aria-label="Episodes"`,
 		`class="watchcenter"`,
 		`<a class="centerbtn" href="/watch/` + fakeEpisodeID(2) + `" data-act="next"`,
 		`id="episodeSheet"`,

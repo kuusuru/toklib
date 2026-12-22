@@ -328,7 +328,7 @@
       btn.setAttribute('aria-pressed', saved ? 'true' : 'false');
       const label = btn.querySelector('.actlabel,.raillabel');
       if (label) label.textContent = saved ? 'Saved' : 'My List';
-      else btn.textContent = saved ? 'Saved' : 'My List';
+      else btn.setAttribute('aria-label', saved ? 'Saved' : 'Save');
       flash(saved ? 'Added to My List' : 'Removed from My List');
     } catch (e) {
       if (e && e.status === 401) {
@@ -511,6 +511,8 @@
     }
 
     function touchCancel() {
+      // A cancelled touch never reaches touchEnd: run the same preview cleanup.
+      if (state.touch) onPreview(null, 0);
       state.touch = null;
     }
 
@@ -645,7 +647,7 @@
           const zone = tapZone(ev);
           if (zone < 0) seekBy(-SEEK_STEP_S);
           else if (zone > 0) seekBy(SEEK_STEP_S);
-          else like();
+          else like(ev);
           return true;
         }
         lastTapAt = at;
@@ -1684,27 +1686,20 @@
     if (!videoB) return;
     const videoC = document.getElementById('watchVideoC');
     const previewEl = document.getElementById('watchPreview');
-    function previewNeighbour(dir, ratio) {
+    // One owner for the swipe preview: hide it, drop any painted frame and reset the
+    // finger-follow styles. Runs on every episode change and on a cancelled touch, so
+    // a preview can never outlive the drag that painted it.
+    function clearPreview() {
       if (!previewEl) return;
-      if (!dir) { previewEl.hidden = true; previewEl.innerHTML = ''; previewEl.style.transform = ''; return; }
-      const el = dir === 'next' ? standbyEl() : videoC;
-      if (!el) return;
-      previewEl.hidden = false;
-      previewEl.style.opacity = String(Math.min(1, Math.max(0.25, ratio || 0.5)));
-      // Finger-follow: neighbour frame rides the swipe, current video shows
-      // underneath; release under the threshold hides it (snap back).
-      const r = Math.min(1, Math.max(0, ratio || 0));
-      previewEl.style.transform = 'translateY(' + (dir === 'next' ? -35 : 35) * r + '%)';
-      const poster = el.getAttribute('poster') || '';
-      if (poster) { previewEl.innerHTML = '<img alt="" src="' + poster.replace(/"/g, '%22') + '">'; return; }
-      if (el.readyState >= 2 && el.videoWidth) {
-        const c = document.createElement('canvas');
-        c.width = 640; c.height = 360;
-        try { c.getContext('2d').drawImage(el, 0, 0, c.width, c.height); } catch (e) {}
-        previewEl.innerHTML = ''; previewEl.appendChild(c);
-      }
+      previewEl.hidden = true;
+      previewEl.innerHTML = '';
+      previewEl.style.transform = '';
+      previewEl.style.opacity = '';
     }
-    window.addEventListener('touchend', () => { if (previewEl) previewEl.hidden = true; }, { passive: true });
+    // Swap/flip settle signal: player.js waits for it instead of a blind timeout.
+    function announceSwapped() {
+      try { root.dispatchEvent(new CustomEvent('toklib:swapped')); } catch (e) {}
+    }
     // The active element changes when continuous playback promotes its standby.
     let video = videoA;
     const standbyEl = () => (video === videoA ? videoB : videoA);
@@ -1915,30 +1910,61 @@
     const LIKE_KEY = 'toklib:liked';
     let liked = {};
     try { liked = JSON.parse(localStorage.getItem(LIKE_KEY) || '{}') || {}; } catch (e) {}
-    const likeEl = document.createElement('div');
-    likeEl.className = 'likeburst';
-    likeEl.setAttribute('aria-hidden', 'true');
-    likeEl.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.2C.4 8.6 2.2 5 5.7 5c2 0 3.3 1.1 4.3 2.5C11 6.1 12.3 5 14.3 5 17.8 5 19.6 8.6 22 11.8 19.5 16.4 12 21 12 21z"/></svg>';
-    (stage || root).appendChild(likeEl);
-    let likeTimer = 0;
+    const HEART_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.2C.4 8.6 2.2 5 5.7 5c2 0 3.3 1.1 4.3 2.5C11 6.1 12.3 5 14.3 5 17.8 5 19.6 8.6 22 11.8 19.5 16.4 12 21 12 21z"/></svg>';
+    const MAX_TAP_HEARTS = 12;
+    // TikTok-style: one heart per tap, spawned where the finger landed, capped so a
+    // long tap-spam cannot pile up nodes. Each heart removes itself on animationend.
+    function spawnHeartAt(x, y) {
+      const host = stage || root;
+      if (!host) return;
+      const existing = host.querySelectorAll('.tapheart');
+      for (let i = 0; i <= existing.length - MAX_TAP_HEARTS; i++) existing[i].remove();
+      const h = document.createElement('span');
+      h.className = 'tapheart';
+      h.setAttribute('aria-hidden', 'true');
+      h.style.left = x + 'px';
+      h.style.top = y + 'px';
+      h.style.setProperty('--r', (Math.random() * 34 - 17).toFixed(1) + 'deg');
+      h.innerHTML = HEART_SVG;
+      h.addEventListener('animationend', () => h.remove(), { once: true });
+      setTimeout(() => h.remove(), 1000); // reduced motion has no animationend
+      host.appendChild(h);
+    }
     function paintLike() {
       const btn = root.querySelector('#watchLikeBtn');
       if (!btn) return;
       const on = !!liked[root.dataset.id || ''];
       btn.classList.toggle('liked', on);
       btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-label', on ? 'Liked' : 'Like');
     }
-    function doLike() {
+    // The rail button toggles (opts.toggle). Stage taps force a like and spawn a heart
+    // at the finger: a 650 ms spam window means rapid taps keep popping hearts and can
+    // never flip the episode back to unliked.
+    let lastLikeAt = 0;
+    function doLike(opts) {
+      opts = opts || {};
       const id = root.dataset.id || '';
-      const on = !liked[id];
-      if (on) liked[id] = true; else delete liked[id];
+      const now = Date.now();
+      const spam = now - lastLikeAt < 650;
+      lastLikeAt = now;
+      if (opts.toggle) {
+        if (liked[id]) delete liked[id]; else liked[id] = true;
+      } else {
+        liked[id] = true;
+      }
       try { localStorage.setItem(LIKE_KEY, JSON.stringify(liked)); } catch (e) {}
-      likeEl.classList.remove('show');
-      void likeEl.offsetWidth;
-      likeEl.classList.add('show');
-      clearTimeout(likeTimer);
-      likeTimer = setTimeout(() => likeEl.classList.remove('show'), 650);
-      flash(on ? 'Liked' : 'Removed from liked');
+      const on = !!liked[id];
+      if (on) {
+        let x = opts.clientX, y = opts.clientY;
+        if (!isFinite(x) || !isFinite(y)) {
+          const box = stage && stage.getBoundingClientRect ? stage.getBoundingClientRect() : null;
+          x = box ? box.left + box.width / 2 : 0;
+          y = box ? box.top + box.height / 2 : 0;
+        }
+        spawnHeartAt(x, y);
+      }
+      if (opts.toggle || !spam) flash(on ? 'Liked' : 'Removed from liked');
       paintLike();
     }
     paintLike();
@@ -1951,7 +1977,7 @@
     const watchShortcuts = createWatchShortcuts({
       togglePlay,
       seekBy,
-      like: doLike,
+      like: (ev) => doLike({ forceLike: true, clientX: ev && ev.clientX, clientY: ev && ev.clientY }),
       isBlocked: () => !!(watchSwap.isBusy() || (sheet && !sheet.hidden) || (endCard && !endCard.hidden)),
     });
     const coarsePointer = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
@@ -1963,7 +1989,7 @@
     // Desktop counterpart of the touch double tap: a double click likes.
     if (stage) stage.addEventListener('dblclick', (ev) => {
       if (ev.target.closest('.watchrail') || ev.target.closest('a') || ev.target.closest('button')) return;
-      doLike();
+      doLike({ forceLike: true, clientX: ev.clientX, clientY: ev.clientY });
     });
     document.addEventListener('keydown', (ev) => { watchShortcuts.keydown(ev); });
     // Scrub preview: while dragging the scrubber, a small frame thumbnail (a muted second
@@ -2079,6 +2105,8 @@
         if (video && video.readyState >= 3) hideLoading(); else if (!info.continuous) showLoading();
         if (info.continuous) setPlayIcon(true);
         paintLike();
+        clearPreview();
+        announceSwapped();
         if (info.wasPlaying) {
           const p = video.play();
           if (p && p.catch) p.catch(() => { setPlayIcon(false); });
@@ -2091,6 +2119,7 @@
     function go(href, opt) {
       opt = opt || {};
       watchAutoAdv.reset();
+      clearPreview();
       const took = watchContinuous.promote(href, opt);
       if (!took) watchSwap.swap(href, opt);
       // No "Moved to episode N" pill on an in-place move.
@@ -2128,7 +2157,7 @@
         return;
       }
       const lk = ev.target.closest('[data-act="like"]');
-      if (lk) { doLike(); return; }
+      if (lk) { doLike({ toggle: true }); return; }
       const ep = ev.target.closest('button[data-act="episodes"]');
       if (ep) {
         openSheet();
@@ -2181,8 +2210,8 @@
       getNextControl: () => root.querySelector('[data-act="next"]'),
       getPrevControl: () => root.querySelector('a[data-act="prev"][href]'),
       isSheetOpen: () => !!((sheet && !sheet.hidden) || (backdrop && !backdrop.hidden)),
-      isOverlayOpen: () => !!(endCard && !endCard.hidden),
-      onPreview: previewNeighbour,
+      isOverlayOpen: () => !!(endCard && !endCard.hidden) || root.dataset.swiping === '1',
+      onPreview: (dir) => { if (!dir) clearPreview(); },
     });
     watchGestures.bind();
 
@@ -2229,7 +2258,7 @@
       unbindVideo: unbindVideo,
       onActive: (el) => { video = el; rebindAutoAdv(); },
       onFallback: (href, opt) => watchSwap.swap(href, opt),
-      onFlip: () => { if (video && video.readyState >= 3) hideLoading(); else showLoading(); },
+      onFlip: () => { clearPreview(); announceSwapped(); if (video && video.readyState >= 3) hideLoading(); else showLoading(); },
       activeMuted: () => muted,
       getPrevStandby: () => videoC,
       getPrevHref: () => root.dataset.prevHref || (root.querySelector('a[data-act="prev"][href]') || {}).href || '',
@@ -2240,9 +2269,12 @@
     function paintContinuous() {
       if (!contBtn) return;
       const on = watchContinuous.isEnabled();
+      // The button holds an SVG icon: never write textContent or the icon is wiped
+      // and the label overlaps it. State is carried by aria and the .on class.
       contBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
       contBtn.classList.toggle('on', on);
-      contBtn.textContent = on ? 'Autoplay' : 'Autoplay off';
+      contBtn.setAttribute('aria-label', on ? 'Autoplay on' : 'Autoplay off');
+      contBtn.setAttribute('title', on ? 'Autoplay on' : 'Autoplay off');
     }
     if (contBtn) contBtn.addEventListener('click', () => { watchContinuous.setEnabled(!watchContinuous.isEnabled()); paintContinuous(); });
     paintContinuous();
@@ -2281,6 +2313,24 @@
       openSheet,
       closeSheet,
       isSheetOpen: () => !!(sheet && !sheet.hidden),
+      // Swipe neighbours: only the episode actually warmed for that direction is
+      // worth sliding in, never whichever element happens to sit in standby.
+      getStandby: (dir) => (dir === 'prev' ? videoC : standbyEl()),
+      isStandbyReady: (dir) => {
+        const idOf = (href) => (String(href || '').match(/\/watch\/([0-9]{5,25})/) || [])[1] || '';
+        if (dir === 'prev') {
+          const anchor = root.querySelector('a[data-act="prev"][href]');
+          const want = idOf(root.dataset.prevHref || (anchor && anchor.getAttribute('href')));
+          return !!(want && videoC && videoC.readyState >= 3 && idOf(watchContinuous.prevHref()) === want);
+        }
+        const anchor = root.querySelector('a[data-act="next"][href]');
+        const want = idOf(anchor && anchor.getAttribute('href'));
+        const st = watchContinuous.state();
+        return !!(want && st.ready && idOf(st.href) === want);
+      },
+      // True while any episode handover is in flight: the controls must not pop
+      // back just because a swap fires programmatic play/pause events.
+      isSwapping: () => !!(watchSwap.isBusy() || watchContinuous.isPromoting() || watchAutoAdv.isAdvanced()),
       like: doLike,
       liked: () => !!liked[root.dataset.id || ''],
       isMuted: () => muted,

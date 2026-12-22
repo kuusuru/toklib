@@ -339,6 +339,7 @@ h1 { font-size: clamp(1.7rem, 7vw, 2.6rem); line-height: 1.08; margin: 0 0 .6rem
 
 .watchvideo.standby { position: absolute; inset: 0; z-index: 1; opacity: 0; pointer-events: none; transition: opacity 140ms linear; }
 .watchpreview { position: absolute; inset: 0; z-index: 3; pointer-events: none; background: #000; overflow: hidden; }
+.watchpreview[hidden] { display: none !important; }
 .watchpreview img, .watchpreview canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
 @media (orientation: portrait) { .watchvideo.active { object-fit: cover; } }
 .watchvideo.active { z-index: 2; opacity: 1; transition: opacity 140ms linear; }

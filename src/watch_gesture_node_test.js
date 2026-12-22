@@ -45,6 +45,7 @@ function makeEnv(opts) {
   let now = opts.start || 1000;
   let control = opts.control === undefined ? fakeAnchor('/watch/ep2') : opts.control;
   const sheetState = { open: !!opts.sheetOpen, overlay: !!opts.overlayOpen, note: '' };
+  const previews = [];
   const timers = [];
   const fakeRoot = { clientHeight: 800 };
   const engine = createWatchNextGestures({
@@ -56,10 +57,12 @@ function makeEnv(opts) {
     getPrevControl: opts.getPrevControl || (() => null),
     isSheetOpen: () => sheetState.open,
     isOverlayOpen: () => sheetState.overlay,
+    onPreview: (dir, ratio) => previews.push([dir, ratio]),
   });
   return {
     engine,
     sheetState,
+    previews,
     getControl: () => control,
     setControl: (c) => { control = c; },
     now: () => now,
@@ -371,6 +374,17 @@ test('gesture source has no animations / hover-only gating and excludes controls
   for (const banned of ['scrollIntoView', "behavior: 'smooth'", 'requestAnimationFrame', '@media', 'hover:hover']) {
     assert.ok(!block.includes(banned), 'gesture block should not force animation/hover: ' + banned);
   }
+});
+
+test('touch cancel clears the swipe preview', () => {
+  const env = makeEnv({ start: 1000, control: fakeAnchor('/watch/ep2') });
+  env.arm();
+  const target = eligibleTarget();
+  env.engine.handleTouchStart(touchStart(target, 100, 600));
+  env.engine.handleTouchMove(touchMove(target, 100, 540));
+  assert.ok(env.previews.some((p) => p[0] === 'next'), 'preview shown during a half swipe');
+  env.engine.handleTouchCancel();
+  assert.deepStrictEqual(env.previews[env.previews.length - 1], [null, 0], 'cancel must clear the preview');
 });
 
 let failed = 0;

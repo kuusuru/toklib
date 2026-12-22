@@ -37,9 +37,25 @@
   root.addEventListener('pointermove', revealControls);
   root.addEventListener('pointerdown', revealControls, { passive: true });
   root.addEventListener('toklib:reveal', revealControls);
-  document.addEventListener('focusin', revealControls);
-  document.addEventListener('play', revealControls, true);
-  document.addEventListener('pause', revealControls, true);
+  // Media events during an episode handover are programmatic (promoteNow plays,
+  // flip pauses, the swap pauses and plays): revealing on those popped the controls
+  // back over an auto-advance. Pause reveals only for the active, unfinished video
+  // while nothing is swapping; focusin ignores the video itself and the body.
+  const swapping = () => !!(api.isSwapping && api.isSwapping());
+  document.addEventListener('focusin', (ev) => {
+    const t = ev.target;
+    if (!t || t === document.body || (t.tagName && String(t.tagName).toUpperCase() === 'VIDEO')) return;
+    revealControls();
+  });
+  document.addEventListener('play', (ev) => {
+    if (swapping()) return;
+    revealControls();
+  }, true);
+  document.addEventListener('pause', (ev) => {
+    const active = api.getVideo && api.getVideo();
+    if (!active || ev.target !== active || active.ended || swapping()) return;
+    revealControls();
+  }, true);
 
   // Desktop drawer: the existing episode sheet docks to the right and starts open.
   // On mobile it stays the same bottom sheet, modal and dismissed.
@@ -130,12 +146,14 @@
   // swap path, current-episode marking and sheet behaviour are unchanged.
   const stage = document.getElementById('watchStage');
   if (stage) {
-    const otherVideo = () => {
-      const a = document.getElementById('watchVideo');
-      const b = document.getElementById('watchVideoB');
-      if (!a || !b) return null;
-      return api.getVideo() === a ? b : a;
+    // The neighbour that a swipe in this direction would actually open: 'next' is the
+    // warmed standby, 'prev' is the warmed third slot. Never "whichever video is not
+    // active" - after a flip that is the episode we just left.
+    const neighbourVideo = (dir) => {
+      const el = api.getStandby ? api.getStandby(dir) : null;
+      return el && el !== api.getVideo() ? el : null;
     };
+    const neighbourReady = (dir) => !!(api.isStandbyReady && api.isStandbyReady(dir));
     const neighbourHref = (dir) => {
       const el = root.querySelector(dir === 'next' ? 'a[data-act="next"][href]' : 'a[data-act="prev"][href]');
       if (el) return el.getAttribute('href');
@@ -152,11 +170,36 @@
     const SWIPE_LOCK_PX = 12;
     const SWIPE_THRESHOLD = 0.30; // of stage height
     const SWIPE_FLICK_MS = 0.7; // px per ms
+    const SETTLE_FALLBACK_MS = 2500; // only if a swap never reports back
+    const EXCLUDE = '.watchrail, .watchtop, button, a, input, select, [role="button"], #watchPlayBtn, .playcircle, .pauseflash, #watchLoading, #endCard, .endcard';
     let drag = null;
     let animating = false;
-    const EXCLUDE = '.watchrail, .watchtop, button, a, input, select, [role="button"], #watchPlayBtn, .playcircle, .pauseflash, #watchLoading, #endCard, .endcard';
+    let settleTimer = 0;
+    let settleListener = null;
+    let styled = [];
+    const clearStyled = () => { for (const el of styled) clearInline(el); styled = []; };
+    const stopSettling = () => {
+      if (settleTimer) { clearTimeout(settleTimer); settleTimer = 0; }
+      if (settleListener) { root.removeEventListener('toklib:swapped', settleListener); settleListener = null; }
+    };
+    const settle = () => {
+      stopSettling();
+      clearStyled();
+      clearInline(api.getVideo());
+      delete root.dataset.swiping;
+      animating = false;
+    };
+    // The swap/flip announces toklib:swapped when it has settled; the timer is only
+    // a fallback for a swap that failed before announcing.
+    const waitForSettle = () => {
+      stopSettling();
+      settleListener = () => settle();
+      root.addEventListener('toklib:swapped', settleListener, { once: true });
+      settleTimer = setTimeout(settle, SETTLE_FALLBACK_MS);
+    };
     stage.addEventListener('pointerdown', (ev) => {
       if (drag || animating || desktop.matches || ev.pointerType === 'mouse') return;
+      if (api.isSwapping && api.isSwapping()) return;
       if (ev.target.tagName !== 'VIDEO' || ev.target.closest(EXCLUDE)) return;
       const endCard = document.getElementById('endCard');
       if (api.isSheetOpen() || (endCard && !endCard.hidden)) return;
@@ -172,22 +215,31 @@
         const dir = dy < 0 ? 'next' : 'prev';
         const href = neighbourHref(dir);
         const active = api.getVideo();
-        const standby = otherVideo();
         const H = stage.getBoundingClientRect().height;
-        if (!href || !active || !standby || !H) { drag = null; return; }
+        if (!href || !active || !H) { drag = null; return; }
         drag.locked = true;
-        drag.dir = dir; drag.href = href; drag.active = active; drag.standby = standby; drag.H = H;
-        if (api.warm) { try { api.warm(href); } catch {} }
+        drag.dir = dir; drag.href = href; drag.active = active; drag.H = H;
+        drag.standby = neighbourVideo(dir);
+        // Slide the real neighbour in only when it is the warmed episode; otherwise
+        // the active video still follows the finger and the spinner covers the gap.
+        drag.reveal = !!(drag.standby && neighbourReady(dir));
+        styled = [active];
+        if (drag.reveal) styled.push(drag.standby);
+        // Only a next swipe warms the next standby; prev is warmed by the third slot.
+        if (dir === 'next' && api.warm) { try { api.warm(href); } catch {} }
         // Park the neighbour one screen out in the drag direction, then follow.
         active.style.transition = 'none';
-        standby.style.transition = 'none';
-        standby.style.transform = 'translateY(' + (dir === 'next' ? H : -H) + 'px)';
-        standby.style.opacity = '1';
-        standby.style.zIndex = '1';
         active.style.zIndex = '2';
+        if (drag.reveal) {
+          drag.standby.style.transition = 'none';
+          drag.standby.style.transform = 'translateY(' + (dir === 'next' ? H : -H) + 'px)';
+          drag.standby.style.opacity = '1';
+          drag.standby.style.zIndex = '1';
+        }
         stage.classList.add('swiping');
-        // The touch-swipe gesture would re-fire on the same release; swallow it.
-        root.addEventListener('touchend', (e) => e.stopPropagation(), { capture: true, once: true });
+        // The touch-next gesture shares this drag: mark it so its touchend cannot
+        // also advance (or advance on a spring-back) while the pointer swipe owns it.
+        root.dataset.swiping = '1';
         try { stage.setPointerCapture(ev.pointerId); } catch {}
       }
       const H = drag.H;
@@ -196,7 +248,7 @@
       drag.vel = (ev.clientY - drag.lastY) / Math.max(1, now - drag.lastT);
       drag.lastY = ev.clientY; drag.lastT = now;
       drag.active.style.transform = 'translateY(' + clamped + 'px)';
-      drag.standby.style.transform = 'translateY(' + ((drag.dir === 'next' ? H : -H) + clamped) + 'px)';
+      if (drag.reveal) drag.standby.style.transform = 'translateY(' + ((drag.dir === 'next' ? H : -H) + clamped) + 'px)';
     });
     const endDrag = (ev) => {
       if (!drag || ev.pointerId !== drag.id) return;
@@ -211,24 +263,24 @@
       const commit = (Math.abs(dy) >= H * SWIPE_THRESHOLD || flick) && Math.sign(dy) === (d.dir === 'next' ? -1 : 1);
       const TRANS = 'transform .38s cubic-bezier(.32,.72,0,1)';
       d.active.style.transition = TRANS;
-      d.standby.style.transition = TRANS;
+      if (d.reveal) d.standby.style.transition = TRANS;
       if (commit) {
-        d.standby.style.zIndex = '3';
-        d.active.style.zIndex = '1';
+        if (d.reveal) {
+          d.standby.style.zIndex = '3';
+          d.active.style.zIndex = '1';
+          d.standby.style.transform = 'translateY(0px)';
+        }
         d.active.style.transform = 'translateY(' + (d.dir === 'next' ? -H : H) + 'px)';
-        d.standby.style.transform = 'translateY(0px)';
         setTimeout(() => {
-          // Keep opacity/z-index inline through the swap: the neighbour already
-          // covers the stage, so clearing its transform cannot flash.
-          clearInline(d.active, ['opacity', 'zIndex']);
-          clearInline(d.standby, ['opacity', 'zIndex']);
+          // go() takes the continuous path when it can, else the in-place swap; both
+          // announce toklib:swapped when settled.
           api.go(d.href);
-          setTimeout(() => { clearInline(api.getVideo()); clearInline(otherVideo()); animating = false; }, 500);
+          waitForSettle();
         }, 390);
       } else {
         d.active.style.transform = 'translateY(0px)';
-        d.standby.style.transform = 'translateY(' + (d.dir === 'next' ? H : -H) + 'px)';
-        setTimeout(() => { clearInline(d.active); clearInline(d.standby); animating = false; }, 390);
+        if (d.reveal) d.standby.style.transform = 'translateY(' + (d.dir === 'next' ? H : -H) + 'px)';
+        setTimeout(() => { clearStyled(); delete root.dataset.swiping; animating = false; }, 390);
       }
     };
     stage.addEventListener('pointerup', endDrag);
@@ -284,16 +336,7 @@
     }
     setImmersive(true);
   });
-  // Heart burst animation on like button click & episode dock pill binding
-  const likeBtn = document.getElementById('watchLikeBtn');
-  const heartBurst = document.getElementById('watchHeartBurst');
-  if (likeBtn && heartBurst) {
-    likeBtn.addEventListener('click', () => {
-      heartBurst.classList.remove('pop');
-      void heartBurst.offsetWidth;
-      heartBurst.classList.add('pop');
-    });
-  }
+  // Episode dock pill binding (the like animation now lives in app.js as tap hearts).
   const epDock = document.getElementById('watchEpDock');
   if (epDock) {
     epDock.addEventListener('click', (ev) => {
@@ -301,5 +344,36 @@
       revealControls();
       if (api.isSheetOpen()) api.closeSheet(); else api.openSheet();
     });
+  }
+  // Save: a tap saves at once through the shared .js-bookmark handler; a 450 ms
+  // press opens the save sheet with My List and the custom lists instead.
+  const saveBtn = document.getElementById('watchSaveBtn');
+  const saveMenu = document.getElementById('watchSaveMenu');
+  if (saveBtn && saveMenu) {
+    const HOLD_MS = 450;
+    let holdTimer = 0;
+    let held = false;
+    const cancelHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; } };
+    saveBtn.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      cancelHold();
+      held = false;
+      holdTimer = setTimeout(() => {
+        holdTimer = 0;
+        held = true;
+        try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
+        saveMenu.click();
+      }, HOLD_MS);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((name) => saveBtn.addEventListener(name, cancelHold));
+    // The release after a hold still produces a click: swallow that one before the
+    // shared bookmark handler toggles the bookmark as well.
+    saveBtn.addEventListener('click', (ev) => {
+      if (!held) return;
+      held = false;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    }, true);
+    saveBtn.addEventListener('contextmenu', (ev) => { if (held) ev.preventDefault(); });
   }
 })();

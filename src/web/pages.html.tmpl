@@ -913,12 +913,11 @@
         {{if .NextHref}}<a class="centerbtn" href="{{.NextHref}}" data-act="next" aria-label="Next episode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5.4 4.6 15 12 5.4 19.4"/><rect x="16.2" y="4.6" width="2.4" height="14.8" rx="1"/></svg></a>{{else if .NextLocked}}<button class="centerbtn" type="button" data-act="next" data-locked-next="{{.NextLocked}}" aria-label="Next episode locked"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5.4 4.6 15 12 5.4 19.4"/><rect x="16.2" y="4.6" width="2.4" height="14.8" rx="1"/></svg></button>{{end}}
       </div>
       <div id="watchPauseFlash" class="pauseflash" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.4" height="16" rx="1.2"/><rect x="14.1" y="4" width="4.4" height="16" rx="1.2"/></svg></div>
-      <div id="watchHeartBurst" class="heartburst" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></div>
       <div class="watchrail" aria-label="Video actions">
-        {{if .BookmarkKey}}<button class="railbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-act="mylist" data-kind="{{.BookmarkKind}}" data-key="{{.BookmarkKey}}" data-label="{{.BookmarkLabel}}" data-subtitle="{{.BookmarkSubtitle}}" aria-pressed="{{.Saved}}" aria-label="My List"><span class="railico" aria-hidden="true">♡</span><span class="raillabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>{{end}}
-        <button class="railbtn" id="watchLikeBtn" type="button" data-act="like" aria-label="Like" aria-pressed="false"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span>Like</span></button>
-        {{if .Episodes}}<button class="railbtn" type="button" data-act="episodes" aria-label="Episodes"><span class="railico" aria-hidden="true">☰</span><span>Episodes</span></button>{{end}}
-        <button class="railbtn js-share" type="button" data-act="share" data-title="{{.Title}}" aria-label="Share"><span class="railico" aria-hidden="true">↗</span><span>Share</span></button>
+        <button class="railbtn" id="watchLikeBtn" type="button" data-act="like" aria-label="Like" aria-pressed="false"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span></button>
+        {{if .Episodes}}<button class="railbtn" type="button" data-act="episodes" aria-label="Episodes"><span class="railico" aria-hidden="true">☰</span></button>{{end}}
+        <button class="railbtn js-share" type="button" data-act="share" data-title="{{.Title}}" aria-label="Share"><span class="railico" aria-hidden="true">↗</span></button>
+        {{if .BookmarkKey}}<button id="watchSaveBtn" class="railbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-act="mylist" data-kind="{{.BookmarkKind}}" data-key="{{.BookmarkKey}}" data-label="{{.BookmarkLabel}}" data-subtitle="{{.BookmarkSubtitle}}" aria-pressed="{{.Saved}}" aria-label="{{if .Saved}}Saved{{else}}Save{{end}}"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></span></button>{{end}}
       </div>
     </section>
     <div class="watchbottom">
@@ -969,15 +968,48 @@
       <button id="closeEpisodes" class="watchsheet-close" type="button" aria-label="Close episodes">✕</button>
     </div>
     <div id="watchRangeTabs" class="epranges watchranges" role="group" aria-label="Episode ranges" hidden></div>
-    <div id="episodeList" class="episodelist watchgrid">
-      {{range .Episodes}}
-      {{if .Paid}}<span class="epbtn paid" aria-disabled="true" aria-label="Episode {{.Number}}, paid episode, skipped" data-episode="{{.Number}}"><span class="epnum">{{.Number}}</span><small class="eppaid">Paid</small></span>
-      {{else}}<a class="epbtn {{if .Current}}current{{end}}{{if .Finished}} done{{end}}" href="{{.Href}}" data-episode="{{.Number}}" {{if .Current}}aria-current="true"{{end}} aria-label="Episode {{.Number}}{{if .Finished}}, watched{{else if .WatchedPct}}, {{.WatchedPct}}% watched{{end}}"><span class="epnum">{{.Number}}</span>{{if .Finished}}<span class="epdone" aria-hidden="true">✓</span>{{end}}{{if .WatchedPct}}<span class="epprog" style="--p:{{.WatchedPct}}%" aria-hidden="true"></span>{{end}}</a>{{end}}
+    <div class="watchsheet-scroll">
+      <div id="episodeList" class="episodelist watchgrid">
+        {{range .Episodes}}
+        {{if .Paid}}<span class="epbtn paid" aria-disabled="true" aria-label="Episode {{.Number}}, paid episode, skipped" data-episode="{{.Number}}"><span class="epnum">{{.Number}}</span><small class="eppaid">Paid</small></span>
+        {{else}}<a class="epbtn {{if .Current}}current{{end}}{{if .Finished}} done{{end}}" href="{{.Href}}" data-episode="{{.Number}}" {{if .Current}}aria-current="true"{{end}} aria-label="Episode {{.Number}}{{if .Finished}}, watched{{else if .WatchedPct}}, {{.WatchedPct}}% watched{{end}}"><span class="epnum">{{.Number}}</span>{{if .Finished}}<span class="epdone" aria-hidden="true">✓</span>{{end}}{{if .WatchedPct}}<span class="epprog" style="--p:{{.WatchedPct}}%" aria-hidden="true"></span>{{end}}</a>{{end}}
+        {{end}}
+      </div>
+      {{if .Suggestions}}
+      <section class="watchsheet-more" aria-labelledby="watchsheetMoreHeading">
+        <h3 id="watchsheetMoreHeading">More like this</h3>
+        <div class="watchsheet-morelist">
+          {{range .Suggestions}}<a class="watchsheet-drama" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{end}}</span><strong>{{.Title}}</strong><small>{{.EPLabel}}</small></a>{{end}}
+        </div>
+      </section>
       {{end}}
     </div>
     <a class="watchsheet-back pillbtn ghost" href="{{.BackHref}}">Open drama page</a>
 
   </section>
+  {{end}}
+  {{if .BookmarkKey}}
+  <div id="saveBackdrop" class="sheetbackdrop savebackdrop" hidden></div>
+  <section id="saveSheet" class="savesheet" hidden role="dialog" aria-modal="true" aria-labelledby="saveSheetTitle">
+    <div class="savesheet-head">
+      <strong id="saveSheetTitle">Save</strong>
+      <button id="closeSave" class="savesheet-close" type="button" aria-label="Close save sheet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <button class="savesheet-mylist js-bookmark {{if .Saved}}saved{{end}}" type="button" data-kind="{{.BookmarkKind}}" data-key="{{.BookmarkKey}}" data-label="{{.BookmarkLabel}}" data-subtitle="{{.BookmarkSubtitle}}" aria-pressed="{{.Saved}}">
+      <span class="actico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></span>
+      <span class="actlabel">{{if .Saved}}Saved to My List{{else}}Save to My List{{end}}</span>
+    </button>
+    <p class="savesheet-sub">Your lists</p>
+    <div id="listPickerRows" class="listpicker-rows"></div>
+    <button id="showNewList" class="savesheet-newtoggle" type="button" aria-expanded="false" aria-controls="newListForm">New list</button>
+    <form id="newListForm" class="listpicker-new" hidden>
+      <input id="newListName" type="text" maxlength="40" placeholder="New list name" aria-label="New list name" required>
+      <button type="submit">Create &amp; add</button>
+    </form>
+    <p class="listpicker-status" id="listPickerStatus" role="status" aria-live="polite"></p>
+  </section>
+  <button id="watchSaveMenu" class="js-save" type="button" data-drama="{{.DramaID}}" aria-haspopup="dialog" aria-controls="saveSheet" hidden></button>
+  <span class="js-like" data-drama="{{.DramaID}}" hidden aria-hidden="true"></span>
   {{end}}
   <p id="watchStatus" class="watchtoast" role="status" aria-live="polite" hidden></p>
   </main>
@@ -985,6 +1017,7 @@
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "episodes.js"}}" defer></script>
   <script src="{{asset "player.js"}}" defer></script>
+  <script src="{{asset "social.js"}}" defer></script>
 </body>
 </html>{{end}}
 
