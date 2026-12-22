@@ -271,17 +271,18 @@
   const renameForm = document.getElementById('renameProfileForm');
   if (renameForm) renameForm.addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const select = document.getElementById('renameProfileSelect');
     const input = document.getElementById('renameProfileName');
     const status = document.getElementById('renameProfileStatus');
-    const id = Number(select && select.value);
+    const idEl = document.getElementById('renameProfileId');
+    const id = Number(idEl && idEl.value);
     const name = input && input.value.trim();
     if (!id || !name) return;
     try {
       const res = await api('/api/profiles/rename', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, name }) });
       if (status) status.textContent = 'Renamed to “' + (res.profile && res.profile.name || name) + '”.';
-      if (select) { const opt = select.querySelector('option[value="' + id + '"]'); if (opt) opt.textContent = name; }
-      input.value = '';
+      const tile = document.querySelector('[data-profile-id="' + id + '"]');
+      if (tile) { tile.dataset.profileName = name; const lbl = tile.querySelector('.profilename'); if (lbl) lbl.textContent = name; }
+      const sheet = document.getElementById('renameSheet'); if (sheet) sheet.hidden = true;
     } catch { if (status) status.textContent = 'Could not rename that profile.'; }
   });
 

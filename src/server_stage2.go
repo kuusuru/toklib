@@ -38,6 +38,7 @@ type DiscoverView struct {
 	SearchMode           bool
 	Items                []DramaItemView
 	Categories           []DramaCategory
+	CategoriesTop        []DramaCategory
 	SelectedCategoryName string
 	Error                string
 	Notice               string
@@ -391,6 +392,11 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 			v.Error = friendlyDramaError(cerr)
 		} else {
 			v.Categories = cats
+			if len(cats) > 12 {
+				v.CategoriesTop = cats[:12]
+			} else {
+				v.CategoriesTop = cats
+			}
 		}
 		for _, c := range cats {
 			if c.ID == cat {
@@ -408,8 +414,18 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 			} else if list != nil {
 				v.Items = dramaItemViews(list.Items, 0)
 			}
-		} else if v.Error == "" {
-			v.Notice = "Pick a category to see its dramas."
+		} else {
+			// All categories: popular feed, no category filter.
+			v.SelectedCategoryName = "All categories"
+			if v.Error == "" {
+				list, err := s.svc.DiscoverDramas(ctx, "popular", "", "", force)
+				if err != nil {
+					log.Printf("discover all categories: %v", err)
+					v.Error = friendlyDramaError(err)
+				} else if list != nil {
+					v.Items = dramaItemViews(list.Items, 0)
+				}
+			}
 		}
 	} else {
 		list, err := s.svc.DiscoverDramas(ctx, tab, cat, "", force)
@@ -428,6 +444,10 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 				v.UpdatedLabel = "Updated " + formatUpdated(list.UpdatedAt)
 			}
 		}
+	}
+	if r.URL.Query().Get("format") == "html" {
+		s.render(w, "discoverItems", v, http.StatusOK)
+		return
 	}
 	s.render(w, "discover", v, http.StatusOK)
 }
@@ -472,7 +492,7 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 		case row.ReleaseAt > 0:
 			v.FirstSeenLabel = "Released " + time.Unix(row.ReleaseAt, 0).UTC().Format("2 Jan 2006")
 		case row.FirstSeen > 0:
-			v.FirstSeenLabel = "First seen " + time.Unix(row.FirstSeen, 0).UTC().Format("2 Jan 2006")
+			v.FirstSeenLabel = "Added " + time.Unix(row.FirstSeen, 0).UTC().Format("2 Jan 2006")
 		}
 	}
 
@@ -885,8 +905,21 @@ func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {
 			}
 			seenDrama[b.Key] = true
 			d, derr := s.svc.DramaByID(ctx, b.Key, false)
-			if derr != nil || d == nil {
+			if derr != nil || d == nil || strings.TrimSpace(d.Title) == "" {
 				d = &Drama{ID: b.Key, Title: b.Label}
+			}
+			// Same drama saved under two keys (e.g. series id and video id): keep first.
+			if d.Title != "" {
+				dup := false
+				for _, sv := range v.Saved {
+					if strings.EqualFold(strings.TrimSpace(sv.Title), strings.TrimSpace(d.Title)) {
+						dup = true
+						break
+					}
+				}
+				if dup {
+					continue
+				}
 			}
 			v.Saved = append(v.Saved, dramaItemView(*d, 0))
 		case "series":

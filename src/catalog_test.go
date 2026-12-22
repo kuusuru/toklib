@@ -538,8 +538,8 @@ func TestDramaPageShowsFirstSeen(t *testing.T) {
 		t.Fatal(err)
 	}
 	status, html := env.get(t, "/drama/"+id)
-	if status != 200 || !strings.Contains(html, "First seen 12 Dec 2026") {
-		t.Fatalf("drama page status=%d has label=%v", status, strings.Contains(html, "First seen 12 Dec 2026"))
+	if status != 200 || !strings.Contains(html, "Added 12 Dec 2026") {
+		t.Fatalf("drama page status=%d has label=%v", status, strings.Contains(html, "Added 12 Dec 2026"))
 	}
 }
 

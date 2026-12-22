@@ -62,7 +62,7 @@ func TestWatchAutoAdvanceWiringAndServedSource(t *testing.T) {
 		`// WATCH_UNLOCK_BEGIN`, `function createWatchUnlock(opts)`,
 		`isAutoplayOn: () => autoplayGate()`,
 		`toklib_profile=`, `SameSite=Lax`, `Max-Age=0`,
-		`createWatchUnlock({ getElements: () => [videoA, videoB] })`,
+		`createWatchUnlock({ getElements: () => [videoA, videoB, videoC].filter(Boolean) })`,
 	} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("served app.js missing %q", want)

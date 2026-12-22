@@ -41,7 +41,7 @@ func TestWatchContinuousWiringAndServedSource(t *testing.T) {
 		`watchContinuous.maybeWarm(video.currentTime / dur, dur - video.currentTime)`,
 		`delayMs: 0,`,
 		`countdownMs: 0,`,
-		`function createWatchUnlock(opts)`, `const watchUnlock = createWatchUnlock({ getElements: () => [videoA, videoB] })`,
+		`function createWatchUnlock(opts)`, `const watchUnlock = createWatchUnlock({ getElements: () => [videoA, videoB, videoC].filter(Boolean) })`,
 		`flipWatchdog`,
 	} {
 		if !strings.Contains(js, want) {

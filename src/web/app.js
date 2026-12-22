@@ -1010,6 +1010,7 @@
     const getPrevControl = opts.getPrevControl || (() => null);
     const isSheetOpen = opts.isSheetOpen || (() => false);
     const isOverlayOpen = opts.isOverlayOpen || (() => false);
+    const onPreview = opts.onPreview || (() => {});
     const armedAt = clock() + ARM_DELAY_MS;
     const state = {
       advancing: false,
@@ -1096,13 +1097,17 @@
       const dx = Math.abs(tr.lastX - tr.startX);
       if (Math.abs(dy) >= SWIPE_CONSUME_PX && Math.abs(dy) > dx * 1.2) {
         if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
-      }
+        // Half swipe: show the neighbour's first frame; releasing early snaps back.
+        if (Math.abs(dy) >= SWIPE_CONSUME_PX * 3 && Math.abs(dy) > dx * SWIPE_DOMINANCE) onPreview(dy > 0 ? 'next' : 'prev', Math.min(1, Math.abs(dy) / SWIPE_MIN_PX));
+      } else if (tr.previewing) { tr.previewing = false; onPreview(null, 0); }
+      if (Math.abs(dy) >= SWIPE_CONSUME_PX * 3 && Math.abs(dy) > dx * SWIPE_DOMINANCE) tr.previewing = true;
     }
 
     function touchEnd(ev) {
       const tr = state.touch;
       if (!tr) return;
       state.touch = null;
+      if (tr.previewing) onPreview(null, 0);
       if (blocked() || clock() < armedAt) return;
       let endX = tr.lastX;
       let endY = tr.lastY;
@@ -1717,6 +1722,9 @@
     const onActive = opts.onActive || (() => {});
     const onFlip = opts.onFlip || (() => {});
     const onFallback = opts.onFallback || (() => {});
+    const getPrevStandby = opts.getPrevStandby || (() => null);
+    const getPrevHref = opts.getPrevHref || (() => '');
+    const onPrevReady = opts.onPrevReady || (() => {});
     const onFail = opts.onFail || (() => {});
     const activeMuted = opts.activeMuted || (() => true);
     const storage = opts.storage !== undefined ? opts.storage : (typeof localStorage !== 'undefined' ? localStorage : null);
@@ -1738,10 +1746,20 @@
     let deadline = 0;
     let token = 0;
     let flipWatchdog = 0;
+    let prevToken = 0;
+    let prevPrep = null; // { href, src, poster, el }
+    let prevReady = false;
     const record = {};
 
     function readEnabled() {
       try {
+        // One-time reset (round 2): an old saved "off" predates the default-on
+        // decision; drop it once so autoplay starts on, then respect the user.
+        if (storage && !storage.getItem(SETTINGS_KEY + ':reset-v1')) {
+          // Only the old "off" is stale; a stored "on" is a real choice.
+          if (storage.getItem(SETTINGS_KEY) === '0') storage.removeItem(SETTINGS_KEY);
+          storage.setItem(SETTINGS_KEY + ':reset-v1', '1');
+        }
         const v = storage && storage.getItem(SETTINGS_KEY);
         if (v !== null && v !== undefined) return v === '1';
         // No stored choice: honour the server-rendered autoplay default.
@@ -1820,7 +1838,7 @@
         const active = getActive();
         b.muted = true; // hidden standby is always muted, so autoplay is allowed
         b.playbackRate = (active && active.playbackRate) || 1;
-        b.removeAttribute('poster');
+        if (page.poster) b.setAttribute('poster', page.poster); // first-frame still for swipe preview
         b.setAttribute('src', page.src); // the one and only src write for this episode
         mark('src_set', true);
         mark('page_ms', now() - t0);
@@ -1837,18 +1855,79 @@
         if (b.readyState >= READY_STATE) markReady(my, readyT0);
         // Warm the server fill while the current episode plays: this resolves the
         // episode metadata when the row is missing, fills the disk cache, and starts
-        // the drama's Telegram cold upload on the same server request.
+        // the drama's Telegram cold upload on the same server request. MP4 warms the
+        // first 64 KiB (faststart moov + first seconds, range requests); HLS warms
+        // the playlist and its first segment.
         try {
-          Promise.resolve(fetchMedia(page.src, { headers: { Range: 'bytes=0-1' }, priority: 'low', credentials: 'same-origin' }))
-            .then((res) => { mark('media_status', res && res.status); if (res && res.body && res.body.cancel) res.body.cancel().catch(() => {}); })
-            .catch((e) => mark('media_error', String((e && e.name) || e)));
+          const src = String(page.src || '');
+          if (/\.m3u8/i.test(src)) {
+            Promise.resolve(fetchMedia(src, { priority: 'low', credentials: 'same-origin' })).then((res) => {
+              mark('media_status', res && res.status);
+              if (!res || !res.ok) return;
+              return res.text().then((text) => {
+                const seg = String(text).split(/\r?\n/).find((l) => l && l[0] !== '#');
+                if (!seg) return;
+                const url = new URL(seg, src).href;
+                return fetchMedia(url, { headers: { Range: 'bytes=0-8191' }, priority: 'low', credentials: 'same-origin' })
+                  .then((r2) => mark('media_seg_status', r2 && r2.status)).catch(() => {});
+              });
+            }).catch((e) => mark('media_error', String((e && e.name) || e)));
+          } else {
+            Promise.resolve(fetchMedia(src, { headers: { Range: 'bytes=0-65535' }, priority: 'low', credentials: 'same-origin' }))
+              .then((res) => { mark('media_status', res && res.status); if (res && res.body && res.body.cancel) res.body.cancel().catch(() => {}); })
+              .catch((e) => mark('media_error', String((e && e.name) || e)));
+          }
         } catch (e) { mark('media_error', String((e && e.name) || e)); }
         return true;
       }).catch((e) => { if (my === token) fail(String((e && e.name) || e)); });
       return true;
     }
+    // Third slot: the previous episode, warmed the same way as next but held
+    // paused at 0:00 so a Back tap or a half swipe shows its first frame.
+    function startPrev(href) {
+      if (!preparePage) return false;
+      const m = String(href || '').match(/^\/watch\/([0-9]{5,25})(?:[?#].*)?$/);
+      if (!m || m[1] === String(getCurrentId() || '')) return false;
+      const target = '/watch/' + m[1];
+      if (prevPrep && prevPrep.href === target) return prevReady;
+      const el = getPrevStandby();
+      if (!el) return false;
+      const my = ++prevToken;
+      prevReady = false;
+      Promise.resolve(preparePage(target)).then((page) => {
+        if (my !== prevToken || !page || !page.src) return;
+        prevPrep = { href: target, src: page.src, poster: page.poster || '', el };
+        el.muted = true;
+        el.playsInline = true;
+        if (page.poster) el.setAttribute('poster', page.poster);
+        try { el.pause(); el.removeAttribute('src'); } catch (e) {}
+        el.setAttribute('src', page.src);
+        try { el.load(); } catch (e) {}
+        try { el.currentTime = 0; } catch (e) {}
+        el.addEventListener('canplay', () => { if (my === prevToken && el.readyState >= READY_STATE) { prevReady = true; onPrevReady(true); } }, { once: true });
+        el.addEventListener('error', () => { if (my === prevToken) { prevReady = false; onPrevReady(false); } }, { once: true });
+        if (el.readyState >= READY_STATE) { prevReady = true; onPrevReady(true); }
+        try { Promise.resolve(fetchMedia(page.src, { headers: { Range: 'bytes=0-8191' }, priority: 'low', credentials: 'same-origin' })).catch(() => {}); } catch (e) {}
+      }).catch(() => {});
+      return false;
+    }
+    function warmNext() {
+      if (!enabled) return false;
+      const href = getNextHref();
+      if (!href) return false;
+      // A warm started before the flip may still target the now-current episode.
+      if (prep && prep.href === '/watch/' + String(getCurrentId() || '')) abort('current');
+      if (phase !== 'idle' && phase !== 'failed') return false;
+      return start(href, { natural: true });
+    }
+    function warmPrev() {
+      const href = getPrevHref();
+      if (!href) return false;
+      return startPrev(href);
+    }
+    function warmBoth() { warmNext(); warmPrev(); }
     function maybeWarm(progress, remaining) {
-      if (!enabled || phase !== 'idle') return false;
+      if (!enabled) return false;
       const active = getActive();
       if (!started && !(active && active.currentTime > 1)) return false;
       const p = Number(progress), rem = Number(remaining);
@@ -1860,6 +1939,7 @@
       if (!m) return false;
       const target = '/watch/' + m[1];
       if (target === failedHref) return false;
+      if (phase !== 'idle' && phase !== 'failed') return warmNext();
       return start(target, { natural: true });
     }
     function promoteNow() {
@@ -1957,6 +2037,7 @@
         pending = null;
         failedHref = '';
         phase = 'idle';
+        warmBoth(); // the new episode is live: buffer its next and previous now
       }, 700);
       onFlip();
       return true;
@@ -1973,7 +2054,7 @@
       return true;
     }
     function isPromoting() { return phase === 'promoting' || phase === 'flipping'; }
-    return { start, maybeWarm, onPlaying, promote, setEnabled, isEnabled: () => enabled, retry, abort, state, isPromoting, constants: { SETTINGS_KEY, START_AT, REMAINING_S, READY_STATE, DEADLINE_MS } };
+    return { start, maybeWarm, onPlaying, promote, setEnabled, isEnabled: () => enabled, retry, abort, state, isPromoting, warmNext, warmPrev, warmBoth, startPrev, prevReady: () => prevReady, prevHref: () => prevPrep ? prevPrep.href : '', constants: { SETTINGS_KEY, START_AT, REMAINING_S, READY_STATE, DEADLINE_MS } };
   }
   // WATCH_CONTINUOUS_END
 
@@ -2204,6 +2285,30 @@
     const videoA = document.getElementById('watchVideo');
     if (!videoA) return;
     const videoB = document.getElementById('watchVideoB');
+    if (!videoB) return;
+    const videoC = document.getElementById('watchVideoC');
+    const previewEl = document.getElementById('watchPreview');
+    function previewNeighbour(dir, ratio) {
+      if (!previewEl) return;
+      if (!dir) { previewEl.hidden = true; previewEl.innerHTML = ''; previewEl.style.transform = ''; return; }
+      const el = dir === 'next' ? standbyEl() : videoC;
+      if (!el) return;
+      previewEl.hidden = false;
+      previewEl.style.opacity = String(Math.min(1, Math.max(0.25, ratio || 0.5)));
+      // Finger-follow: neighbour frame rides the swipe, current video shows
+      // underneath; release under the threshold hides it (snap back).
+      const r = Math.min(1, Math.max(0, ratio || 0));
+      previewEl.style.transform = 'translateY(' + (dir === 'next' ? -35 : 35) * r + '%)';
+      const poster = el.getAttribute('poster') || '';
+      if (poster) { previewEl.innerHTML = '<img alt="" src="' + poster.replace(/"/g, '%22') + '">'; return; }
+      if (el.readyState >= 2 && el.videoWidth) {
+        const c = document.createElement('canvas');
+        c.width = 640; c.height = 360;
+        try { c.getContext('2d').drawImage(el, 0, 0, c.width, c.height); } catch (e) {}
+        previewEl.innerHTML = ''; previewEl.appendChild(c);
+      }
+    }
+    window.addEventListener('touchend', () => { if (previewEl) previewEl.hidden = true; }, { passive: true });
     // The active element changes when continuous playback promotes its standby.
     let video = videoA;
     const standbyEl = () => (video === videoA ? videoB : videoA);
@@ -2563,6 +2668,7 @@
         updateTime();
         watchPreload.reset();
         watchAutoAdv.reset();
+        try { if (typeof watchContinuous !== 'undefined' && watchContinuous.warmBoth) watchContinuous.warmBoth(); } catch (e) {}
         // The post-flip toast belongs to the old page-navigation path only.
         if (!info.continuous) watchAutoAdv.pendingTip();
         if (epNote && sheet && !sheet.hidden) epNote.textContent = episode > 0 ? ('Episode ' + episode + ' · ' + sheet.querySelectorAll('#episodeList .epbtn').length + ' episodes') : '';
@@ -2676,6 +2782,7 @@
       getPrevControl: () => root.querySelector('a[data-act="prev"][href]'),
       isSheetOpen: () => !!((sheet && !sheet.hidden) || (backdrop && !backdrop.hidden)),
       isOverlayOpen: () => !!(endCard && !endCard.hidden),
+      onPreview: previewNeighbour,
     });
     watchGestures.bind();
 
@@ -2724,7 +2831,11 @@
       onFallback: (href, opt) => watchSwap.swap(href, opt),
       onFlip: () => { if (video && video.readyState >= 3) hideLoading(); else showLoading(); },
       activeMuted: () => muted,
+      getPrevStandby: () => videoC,
+      getPrevHref: () => root.dataset.prevHref || (root.querySelector('a[data-act="prev"][href]') || {}).href || '',
+      onPrevReady: () => {},
     });
+    watchContinuous.warmBoth(); // episode start: buffer next and previous immediately
     const contBtn = document.getElementById('watchContinuous');
     function paintContinuous() {
       if (!contBtn) return;
@@ -2737,7 +2848,7 @@
     paintContinuous();
     // iOS PWA autoplay: prime both elements once, on the first user gesture, with a
     // muted play then pause, so a later unmuted play is not blocked.
-    const watchUnlock = createWatchUnlock({ getElements: () => [videoA, videoB] });
+    const watchUnlock = createWatchUnlock({ getElements: () => [videoA, videoB, videoC].filter(Boolean) });
     const unlockOnce = () => watchUnlock.unlock();
     ['pointerdown', 'touchend', 'keydown'].forEach((ev) => document.addEventListener(ev, unlockOnce, { once: true }));
     autoplayGate = () => watchContinuous.isEnabled();
@@ -2910,9 +3021,27 @@
       localStorage.removeItem('toklibProfile');
       clearProfileCookie();
     } else if (picked) setProfileCookie(picked);
+    const manageBtn = document.getElementById('manageProfilesBtn');
+    if (manageBtn) manageBtn.addEventListener('click', () => {
+      const on = document.body.classList.toggle('editing-profiles');
+      manageBtn.setAttribute('aria-pressed', String(on));
+      manageBtn.textContent = on ? 'Done' : 'Manage profiles';
+    });
+    document.querySelectorAll('[data-close-sheet]').forEach((b) => b.addEventListener('click', () => { const s = b.closest('.bottomsheet'); if (s) s.hidden = true; }));
+    const addTile = document.getElementById('addProfileTile');
+    if (addTile) addTile.addEventListener('click', () => { const s = document.getElementById('addSheet'); if (s) s.hidden = false; });
     profileGrid.addEventListener('click', (ev) => {
       const card = ev.target.closest('[data-profile-id]');
       if (!card) return;
+      if (document.body.classList.contains('editing-profiles')) {
+        const idEl = document.getElementById('renameProfileId');
+        const nameEl = document.getElementById('renameProfileName');
+        const sheet = document.getElementById('renameSheet');
+        if (idEl) idEl.value = card.dataset.profileId;
+        if (nameEl) nameEl.value = card.dataset.profileName || '';
+        if (sheet) sheet.hidden = false;
+        return;
+      }
       const rememberBox = document.getElementById('rememberProfile');
       const remember = !!(rememberBox && rememberBox.checked);
       localStorage.setItem('toklibProfile', card.dataset.profileId);
@@ -2981,6 +3110,27 @@
       fetch('/api/onboarding/genres', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ genre_ids: ids }) })
         .then(() => { location.href = '/'; })
         .catch(() => { location.href = '/'; });
+    });
+  }
+
+  // Discover: live results as you type, no Search button. Debounced fetch of the
+  // discoverItems fragment; clearing restores the list that was on the page.
+  const dishInput = document.getElementById('dishSearch');
+  const discResults = document.getElementById('discResults');
+  if (dishInput && discResults) {
+    const initialHTML = discResults.innerHTML;
+    let discTimer = 0, discSeq = 0;
+    dishInput.addEventListener('input', () => {
+      clearTimeout(discTimer);
+      const q = dishInput.value.trim();
+      if (!q) { discResults.innerHTML = initialHTML; return; }
+      discTimer = setTimeout(() => {
+        const seq = ++discSeq;
+        fetch('/discover?q=' + encodeURIComponent(q) + '&format=html', { headers: { Accept: 'text/html' } })
+          .then((r) => r.ok ? r.text() : Promise.reject(new Error(r.status)))
+          .then((html) => { if (seq === discSeq) discResults.innerHTML = html; })
+          .catch(() => {});
+      }, 300);
     });
   }
 

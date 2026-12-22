@@ -16,7 +16,7 @@ const (
 	hubCSSBudget        = 8_192  // 8 KiB
 	appJSBudget         = 40_960 // 40 KiB
 	appCSSBudget        = 12_288 // 12 KiB
-	shellBudget         = 44 * 1024
+	shellBudget         = 47 * 1024 // third video slot + half-swipe preview (round 2)
 )
 
 func gzipSize(b []byte) int {

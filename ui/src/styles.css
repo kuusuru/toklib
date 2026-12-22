@@ -25,7 +25,7 @@
     --input: 300 9% 17%;
     --ring: 350 98% 58%;
     --radius: 0.75rem;
-    --tl-gold: 49 100% 60%;
+    --tl-rose: 354 100% 57%;
     --tl-surface-3: 300 16% 11%;
     --tl-bottom-nav: calc(4rem + env(safe-area-inset-bottom));
   }
@@ -50,9 +50,9 @@
   .hero-fade { background: linear-gradient(180deg, rgba(9, 7, 9, 0.1) 0%, rgba(9, 7, 9, 0.55) 55%, hsl(var(--background)) 100%); }
   .cv-auto { content-visibility: auto; contain-intrinsic-size: 1px 28rem; }
   .seasonal-shelf {
-    border: 1px solid hsl(var(--tl-gold) / .22);
-    background: linear-gradient(135deg, hsl(var(--tl-gold) / .07), hsl(var(--card)) 42%, hsl(var(--background)));
-    box-shadow: inset 0 1px 0 hsl(var(--tl-gold) / .10);
+    border: 1px solid hsl(var(--tl-rose) / .22);
+    background: linear-gradient(135deg, hsl(var(--tl-rose) / .07), hsl(var(--card)) 42%, hsl(var(--background)));
+    box-shadow: inset 0 1px 0 hsl(var(--tl-rose) / .10);
   }
   .poster-shimmer { position: absolute; inset: 0; overflow: hidden; background: hsl(var(--muted) / .35); }
   .poster-shimmer::after {

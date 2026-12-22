@@ -145,7 +145,7 @@ test('warm starts at 10% progress or 15 s remaining, only after playback', async
   assert.strictEqual(env.standby.srcWrites, 1, 'exactly one src write');
   assert.strictEqual(env.standby.muted, true, 'standby muted for autoplay');
   assert.strictEqual(env.standby.loads, 1, 'standby load called');
-  assert.deepStrictEqual(env.media[0], { url: '/s/v/22222', hdr: { Range: 'bytes=0-1' } }, 'media warmed with a tiny range');
+  assert.deepStrictEqual(env.media[0], { url: '/s/v/22222', hdr: { Range: 'bytes=0-65535' } }, 'media warmed with a first-64-KiB range');
 });
 
 test('remaining time alone starts the warm (15 s left)', async () => {

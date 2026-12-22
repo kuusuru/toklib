@@ -38,7 +38,7 @@ export function HeroCarousel({ items }) {
             <img src={withWidth(item.cover, 320)} srcSet={coverSrcset(item.cover, [240, 320, 480])} sizes="192px" width="320" height="480" alt="" loading="lazy" fetchPriority="auto" decoding="async" onError={() => setSideFailed(true)} className="aspect-[2/3] h-full w-full object-cover" />
           </div>
         ) : null}
-        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-4 pb-9 md:p-6 md:pb-11 md:pr-80 lg:pr-96">
+        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-4 pb-16 md:p-6 md:pb-16 md:pr-80 lg:pr-96">
           <span className="w-fit rounded-full bg-black/60 px-3 py-1 text-xs font-bold normal-case text-white backdrop-blur">Featured</span>
           <h2 className="text-shadow-lg max-w-xl text-xl font-black leading-tight md:text-3xl">{item.title}</h2>
           {item.description ? <p className="text-shadow line-clamp-1 max-w-xl text-xs leading-relaxed text-white/75 md:text-sm">{item.description}</p> : null}

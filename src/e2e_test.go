@@ -407,8 +407,8 @@ func TestLiveLikeFlowWithMockUpstream(t *testing.T) {
 			assertNoExternal(t, name, data)
 		}
 	}
-	if gzTotal >= 44*1024 {
-		t.Fatalf("app shell gzip %d >= 44 KB", gzTotal)
+	if gzTotal >= 47*1024 {
+		t.Fatalf("app shell gzip %d >= 47 KB", gzTotal)
 	}
 	var man struct {
 		Display     string `json:"display"`

@@ -22,7 +22,7 @@
 .herobackdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; opacity: .3; filter: blur(14px); transform: scale(1.1); }
 .heroshade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(9,7,11,.15), rgba(9,7,11,.55) 45%, rgba(9,7,11,.97) 94%); }
 .herocontent { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tl-space-3); max-width: 46rem; margin: 0 auto; padding: 4.6rem 1rem 1.25rem; }
-.heroart.posterframe { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--tl-radius-lg); box-shadow: 0 12px 32px rgba(0,0,0,.55); }
+.heroart.posterframe { width: 100%; aspect-ratio: 4 / 3; border-radius: var(--tl-radius-lg); box-shadow: 0 12px 32px rgba(0,0,0,.55); }
 .heroinfo { min-width: 0; display: grid; gap: var(--tl-space-2); grid-template-columns: minmax(0, 1fr); }
 .heroinfo > * { min-width: 0; }
 .heroinfo h1 { margin: 0; font-size: clamp(1.55rem, 6.4vw, 2.35rem); line-height: 1.08; letter-spacing: -.02em; text-shadow: 0 3px 16px rgba(0,0,0,.55); overflow-wrap: anywhere; }
@@ -85,7 +85,7 @@
 .postercard { min-width: 0; display: flex; flex-direction: column; gap: .3rem; text-decoration: none; color: #fff; border-radius: var(--tl-radius-md); }
 .postercard:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 3px; }
 .posterframe { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; border-radius: .85rem; overflow: hidden; background: linear-gradient(160deg, #24131a, #0f090c); border: 1px solid rgba(255,255,255,.07); }
-.posterframe .posterimg { display: block; width: 100%; height: 100%; object-fit: cover; }
+.posterframe .posterimg { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; }
 .posterframe.is-failed .posterimg { display: none; }
 .posterfallback { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.4rem; color: rgba(255,255,255,.5); background: radial-gradient(circle at 50% 35%, rgba(254,44,85,.18), transparent 60%); }
 .posterfallback svg { width: 1.6rem; height: 1.6rem; }
@@ -116,7 +116,7 @@
   .dramawrap { padding: 0 0 4rem; }
   .herocontent { padding: 5.4rem 1.5rem 1.6rem; }
   .dramabody { padding: 1.5rem 1.5rem 0; }
-  .heroart.posterframe { aspect-ratio: 2 / 1; }
+  .heroart.posterframe { aspect-ratio: 4 / 3; max-width: 28rem; margin: 0 auto; }
   .epgrid { grid-template-columns: repeat(auto-fill, minmax(3.6rem, 1fr)); gap: .55rem; }
   .moregrid { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 1.2rem 1rem; }
   .reviewssummary { grid-template-columns: auto 1fr; }

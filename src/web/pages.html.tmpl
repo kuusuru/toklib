@@ -414,48 +414,52 @@
   <header class="topbar">
     <a class="brand" href="/">TokLib</a>
     <span class="spacer"></span>
-    {{if .IsAdmin}}<a class="modeswitch" href="/admin">Admin</a>{{end}}
-    <button id="signOutBtn" class="modeswitch" type="button">Sign out</button>
+    <button id="manageProfilesBtn" class="modeswitch" type="button" aria-pressed="false">Manage profiles</button>
   </header>
   <main class="loginwrap">
-    <h1>Who is watching?</h1>
-    <label class="rememberprofile"><input type="checkbox" id="rememberProfile"> Remember this profile</label>
-    <div class="profilegrid" id="profileGrid">
+    <h1>Who's watching?</h1>
+    <div class="profilegrid who-grid" id="profileGrid">
       {{range .Profiles}}
-      <button class="profilecard{{if eq .ID $.ActiveProfile}} current{{end}}" type="button" data-profile-id="{{.ID}}" aria-pressed="{{if eq .ID $.ActiveProfile}}true{{else}}false{{end}}"{{if eq .ID $.ActiveProfile}} style="border-color:#fe2c55;box-shadow:inset 0 0 0 1px #fe2c55"{{end}}>
+      <button class="profilecard{{if eq .ID $.ActiveProfile}} current{{end}}" type="button" data-profile-id="{{.ID}}" data-profile-name="{{.Name}}" aria-pressed="{{if eq .ID $.ActiveProfile}}true{{else}}false{{end}}">
         <span class="profileavatar" aria-hidden="true">{{.Initial}}</span>
-        <span class="profilename">{{.Name}}{{if eq .ID $.ActiveProfile}} <small style="color:#fe2c55;font-size:.68rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase">Watching</small>{{end}}</span>
+        <span class="profilename">{{.Name}}</span>
+        <span class="profileedit" aria-hidden="true">✎</span>
+      </button>
+      {{end}}
+      {{if lt (len .Profiles) .MaxProfiles}}
+      <button class="profilecard addprofile" type="button" id="addProfileTile" aria-label="Add profile">
+        <span class="profileavatar add" aria-hidden="true">+</span>
+        <span class="profilename">Add profile</span>
       </button>
       {{end}}
     </div>
-    {{if lt (len .Profiles) .MaxProfiles}}
+    <label class="rememberprofile smallremember"><input type="checkbox" id="rememberProfile"> Remember this profile</label>
+    <details class="profilemenu">
+      <summary>⋯</summary>
+      <div class="profilemenu-items">
+        {{if .IsAdmin}}<a class="modeswitch" href="/admin">Admin</a>{{end}}
+        <button id="signOutBtn" class="modeswitch" type="button">Sign out</button>
+      </div>
+    </details>
+  </main>
+  <div id="renameSheet" class="bottomsheet" hidden role="dialog" aria-modal="true" aria-labelledby="renameTitle">
+    <form id="renameProfileForm" class="pwform">
+      <h2 id="renameTitle">Rename profile</h2>
+      <input type="hidden" id="renameProfileId">
+      <input id="renameProfileName" type="text" maxlength="30" placeholder="New name" required aria-label="New profile name">
+      <button type="submit" class="modeswitch">Save name</button>
+      <button type="button" class="modeswitch" data-close-sheet>Cancel</button>
+      <p id="renameProfileStatus" class="sub" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+  <div id="addSheet" class="bottomsheet" hidden role="dialog" aria-modal="true" aria-labelledby="addTitle">
     <form id="newProfileForm" class="pwform">
+      <h2 id="addTitle">Add profile</h2>
       <input id="newProfileName" type="text" maxlength="20" placeholder="New profile name" required aria-label="New profile name">
       <button type="submit" class="modeswitch">Add profile</button>
+      <button type="button" class="modeswitch" data-close-sheet>Cancel</button>
     </form>
-    {{end}}
-    {{if .Profiles}}
-    <form id="renameProfileForm" class="pwform">
-      <label class="sub" for="renameProfileSelect" style="margin:0">Profile to rename</label>
-      <select id="renameProfileSelect" aria-label="Profile to rename">
-        {{range .Profiles}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
-      </select>
-      <input id="renameProfileName" type="text" maxlength="30" placeholder="New name" required aria-label="New profile name">
-      <button type="submit" class="modeswitch">Rename</button>
-    </form>
-    <p id="renameProfileStatus" class="sub" role="status" aria-live="polite"></p>
-    {{end}}
-    <section id="account" style="margin:1.6rem 0 2.4rem;padding:1rem;border:1px solid var(--line,#2a2a33);border-radius:14px;background:var(--card,#14141a)" aria-labelledby="accountTitle">
-      <h2 id="accountTitle" style="margin:0 0 .25rem;font-size:1.05rem">Account</h2>
-      <p class="sub">Tap a profile above to switch. This device stays signed in until you sign out.</p>
-      <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem">
-        <a class="modeswitch" href="/">Back to TokLib</a>
-        <a class="modeswitch" href="/mylist">My List</a>
-        {{if .IsAdmin}}<a class="modeswitch" href="/admin">Admin console</a>{{end}}
-        <button class="modeswitch" type="button" data-signout>Sign out</button>
-      </div>
-    </section>
-  </main>
+  </div>
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "social.js"}}" defer></script>
 </body>
@@ -494,8 +498,7 @@
     </div>
     <form class="dsearch" action="/discover" method="get" autocomplete="off">
       <span class="dsearchicon" aria-hidden="true">⌕</span>
-      <input id="dishSearch" name="q" type="search" value="{{.Query}}" placeholder="Search dramas..." aria-label="Search dramas">
-      <button type="submit">Search</button>
+      <input id="dishSearch" name="q" type="search" value="{{.Query}}" placeholder="Search dramas..." aria-label="Search dramas" autocomplete="off">
     </form>
   </header>
   <main class="discwrap">
@@ -510,21 +513,30 @@
       </nav>
     {{end}}
     {{if .UpdatedLabel}}<p class="discupdated">{{.UpdatedLabel}}</p>{{end}}
-    {{if .Error}}<div class="discnotice error" role="alert"><p>{{.Error}}</p></div>{{end}}
     {{if .Notice}}<p class="discnotice">{{.Notice}}</p>{{end}}
-    {{if and .SearchMode (not .Error) (eq (len .Items) 0)}}<p class="discnotice">No dramas came back for that search. Try another title.</p>{{end}}
     {{if and (eq .Tab "categories") (not .SearchMode)}}
-      {{if .Categories}}
+      {{if .CategoriesTop}}
       <section class="catsec" aria-label="Categories">
-        <h2>Categories</h2>
         <div class="catgrid">
-          {{range .Categories}}<a class="catchip {{if eq .ID $.CategoryID}}active{{end}}" href="/discover?tab=categories&cat={{.ID}}">{{.Name}}</a>{{end}}
+          <a class="catchip {{if not .CategoryID}}active{{end}}" href="/discover?tab=categories">All categories</a>
+          {{range .CategoriesTop}}<a class="catchip {{if eq .ID $.CategoryID}}active{{end}}" href="/discover?tab=categories&cat={{.ID}}">{{.Name}}</a>{{end}}
         </div>
       </section>
       {{end}}
       {{if .SelectedCategoryName}}<h2 class="sechead">{{.SelectedCategoryName}}</h2>{{end}}
     {{end}}
-    {{if .Items}}
+    <div id="discResults">{{template "discoverItems" .}}</div>
+  </main>
+  <nav class="bottomnav" aria-label="Main">
+    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
+    <a class="active" href="/discover" aria-current="page"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a>
+    <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
+  </nav>
+  <script src="{{asset "app.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "discoverItems"}}{{if .Error}}<div class="discnotice error" role="alert"><p>{{.Error}}</p></div>{{end}}{{if .Items}}
     <ol class="dramalist {{if and (eq .Tab "ranking") (not .SearchMode)}}isrank{{end}}">
       {{range .Items}}
       <li class="dramarow">
@@ -541,17 +553,9 @@
       </li>
       {{end}}
     </ol>
-    {{else if and .CategoryID (not .Error) (eq .Tab "categories")}}<p class="discnotice">No dramas came back for that category right now.</p>{{end}}
+    {{else if and .SearchMode (not .Error) (eq (len .Items) 0)}}<p class="discnotice">No dramas came back for that search. Try another title.</p>{{else if and .CategoryID (not .Error) (eq .Tab "categories")}}<p class="discnotice">No dramas came back for that category right now.</p>{{end}}
     {{if and (not .SearchMode) .HasMore}}<p class="discnotice">More results are available; refresh for the latest list.</p>{{end}}
-  </main>
-  <nav class="bottomnav" aria-label="Main">
-    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
-    <a class="active" href="/discover" aria-current="page"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a>
-    <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
-  </nav>
-  <script src="{{asset "app.js"}}" defer></script>
-</body>
-</html>{{end}}
+{{end}}
 
 {{define "trending"}}<!doctype html>
 <html lang="en">
@@ -828,6 +832,8 @@
     <section id="watchStage" class="watchstage">
       <video id="watchVideo" class="watchvideo" src="{{.Video.Play}}" poster="{{.Video.Cover}}" playsinline webkit-playsinline preload="auto" controlslist="nopictureinpicture"></video>
       <video id="watchVideoB" class="watchvideo standby" muted playsinline webkit-playsinline preload="auto" aria-hidden="true" controlslist="nopictureinpicture"></video>
+      <video id="watchVideoC" class="watchvideo standby" muted playsinline webkit-playsinline preload="auto" aria-hidden="true" controlslist="nopictureinpicture"></video>
+      <div id="watchPreview" class="watchpreview" hidden aria-hidden="true"></div>
       <div id="watchLoading" class="watchloading" hidden>{{if .Video.Cover}}<img class="watchloading-poster" src="{{.Video.Cover}}" alt="">{{end}}<div class="watchloading-spinner" aria-hidden="true"></div><p>Loading episode…</p></div>
       <div class="watchcenter" aria-label="Playback">
         {{if .PrevHref}}<a class="centerbtn" href="{{.PrevHref}}" data-act="prev" aria-label="Previous episode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="18.6 4.6 9 12 18.6 19.4"/><rect x="5.4" y="4.6" width="2.4" height="14.8" rx="1"/></svg></a>{{end}}
