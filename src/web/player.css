@@ -126,6 +126,11 @@
   .watchbottom { padding-left: 1.4rem; padding-right: 1.4rem; }
   .watchtop.overlay { padding-left: 1.4rem; padding-right: 1.4rem; }
 
+  /* Rail and progress bar follow the video box, not the whole stage: the 9:16
+     video is centred, so its edges are 50% ± half its width. */
+  .watchrail { right: calc(50% - min(50%, 50dvh * 9 / 16) + .6rem); }
+  .watchscrub, .watchtime { width: min(100%, 100dvh * 9 / 16); margin-left: auto; margin-right: auto; }
+
   /* The bottom sheet becomes a persistent, collapsible right drawer. */
   .watchroot.draweropen .watchmore { right: calc(340px + .75rem); }
   .watchsheet {
