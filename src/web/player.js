@@ -284,8 +284,6 @@
     }
     setImmersive(true);
   });
-})();
-
   // Heart burst animation on like button click & episode dock pill binding
   const likeBtn = document.getElementById('watchLikeBtn');
   const heartBurst = document.getElementById('watchHeartBurst');
@@ -304,3 +302,4 @@
       if (api.isSheetOpen()) api.closeSheet(); else api.openSheet();
     });
   }
+})();
