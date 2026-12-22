@@ -51,7 +51,11 @@
 
   async function api(path, opts) {
     const r = await fetch(path, opts);
-    if (!r.ok) throw new Error('request failed');
+    if (!r.ok) {
+      const e = new Error('request failed');
+      e.status = r.status;
+      throw e;
+    }
     return r.json();
   }
 
@@ -919,22 +923,37 @@
 
   async function shareCurrent(title) {
     const url = location.href;
-    try {
-      if (navigator.share) {
+    if (navigator.share) {
+      try {
         await navigator.share({ title: title || document.title, url });
         return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
       }
-    } catch (e) {
-      if (e && e.name === 'AbortError') return;
     }
+    let copied = false;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(url);
-        flash('Link copied to clipboard');
-        return;
+        copied = true;
       }
     } catch {}
-    flash('Could not share right now.');
+    if (!copied) {
+      // Older or locked-down browsers have no clipboard API: copy through a
+      // throwaway selection so Share still ends in a visible result.
+      try {
+        const ta = el('textarea', '', url);
+        ta.value = url;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.append(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        ta.remove();
+      } catch { copied = false; }
+    }
+    flash(copied ? 'Link copied to clipboard' : 'Could not share right now.');
   }
 
   async function toggleBookmark(btn) {
@@ -953,7 +972,13 @@
       if (label) label.textContent = saved ? 'Saved' : 'My List';
       else btn.textContent = saved ? 'Saved' : 'My List';
       flash(saved ? 'Added to My List' : 'Removed from My List');
-    } catch {
+    } catch (e) {
+      if (e && e.status === 401) {
+        // Signed out: say why, then take them to sign in instead of failing silently.
+        flash('Sign in to use My List');
+        setTimeout(() => { location.href = '/signin'; }, 900);
+        return;
+      }
       flash('Could not update My List right now.');
     }
   }
@@ -1572,6 +1597,9 @@
         [doc.querySelector('.eppilltext'), root.querySelector('.eppilltext')],
       ];
       for (const [f, l] of pairs) if (f && l) l.textContent = f.textContent;
+      // The tab title is part of the page identity: Next, a drawer jump and the
+      // seamless handover all swap the URL and the video, so mirror it too.
+      if (doc.title) document.title = doc.title;
       const freshRail = freshRoot.querySelector('.watchrail');
       const liveRail = root.querySelector('.watchrail');
       if (freshRail && liveRail) liveRail.innerHTML = freshRail.innerHTML;
