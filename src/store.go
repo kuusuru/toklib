@@ -522,7 +522,7 @@ func (s *Store) ProgressList(limit int, profile ...int64) ([]Progress, error) {
 	if limit <= 0 {
 		limit = 20
 	}
-	rows, err := s.reader().Query(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress WHERE profile_id=? ORDER BY updated_at DESC LIMIT ?`, profileArg(profile), limit)
+	rows, err := s.reader().Query(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress WHERE profile_id=? ORDER BY updated_at DESC, part DESC LIMIT ?`, profileArg(profile), limit)
 	if err != nil {
 		return nil, err
 	}

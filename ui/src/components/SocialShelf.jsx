@@ -28,7 +28,7 @@ export function SocialShelf() {
   if (state.status !== 'ready' || (state.likes === 0 && state.lists.length === 0)) return null;
   return (
     <section aria-labelledby="social-heading">
-      <SectionHead title="Your social" subtitle="Likes and custom lists" href="/mylist" icon="♥" id="social-heading" />
+      <SectionHead title="Your social" subtitle="Likes and custom lists" href="/mylist" icon="heart" id="social-heading" />
       <div className="flex flex-wrap gap-2">
         {state.likes > 0 ? (
           <a href="/mylist" className="rounded-full border border-white/10 bg-white/[.06] px-3 py-1.5 text-xs font-semibold no-underline hover:bg-white/10">

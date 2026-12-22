@@ -28,12 +28,40 @@ type CatalogRow struct {
 	TranslateNextAt   int64    `json:"-"`
 }
 
-// DisplayTitle returns the English title when translated, else the scrubbed original.
+// DisplayTitle returns the English title when translated, else the scrubbed original,
+// with stray spacing before punctuation fixed and ALL-CAPS titles sentence-cased.
 func (r CatalogRow) DisplayTitle() string {
 	if strings.TrimSpace(r.TitleEn) != "" {
-		return CleanText(r.TitleEn, 200)
+		return cleanDisplayTitle(CleanText(r.TitleEn, 200))
 	}
-	return CleanText(r.Drama.Title, 200)
+	return cleanDisplayTitle(CleanText(r.Drama.Title, 200))
+}
+
+// cleanDisplayTitle fixes "Title , Subtitle" spacing and turns shouting ALL-CAPS
+// titles into normal case. Mixed-case titles pass through untouched.
+func cleanDisplayTitle(s string) string {
+	s = strings.Join(strings.Fields(strings.ReplaceAll(s, " ,", ",")), " ")
+	hasLetter, allUpper := false, true
+	for _, r := range s {
+		if r >= 'a' && r <= 'z' {
+			allUpper = false
+		}
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			hasLetter = true
+		}
+	}
+	if !hasLetter || !allUpper {
+		return s
+	}
+	words := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return r == ' ' })
+	out := make([]string, len(words))
+	for i, w := range words {
+		if w == "" {
+			continue
+		}
+		out[i] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(out, " ")
 }
 
 // DisplayDescription returns the English description when translated, else the scrubbed original.

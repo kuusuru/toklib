@@ -21,7 +21,7 @@ export function HeroCarousel({ items }) {
   const watchHref = item.href ? item.href + '?play=1' : '/discover';
   return (
     <section aria-label="Featured drama" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }} className="relative overflow-hidden rounded-2xl border border-white/[.07] bg-card md:rounded-3xl">
-      <div className="relative h-[19rem] w-full md:h-[22rem]">
+      <div className="relative h-[13rem] w-full md:h-[17rem]">
         {item.cover && !posterFailed ? (
           <picture>
             {/* Phones never see the 1080 variant: the widest width offered below 640px
@@ -38,19 +38,19 @@ export function HeroCarousel({ items }) {
             <img src={withWidth(item.cover, 320)} srcSet={coverSrcset(item.cover, [240, 320, 480])} sizes="192px" width="320" height="480" alt="" loading="lazy" fetchPriority="auto" decoding="async" onError={() => setSideFailed(true)} className="aspect-[2/3] h-full w-full object-cover" />
           </div>
         ) : null}
-        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-4 md:p-6 md:pr-80 lg:pr-96">
-          <span className="w-fit rounded-full bg-primary/20 px-2 py-0.5 text-[.6rem] font-extrabold uppercase tracking-widest text-rose-200">Featured</span>
-          <h2 className="text-shadow-lg max-w-xl text-2xl font-black leading-tight md:text-3xl">{item.title}</h2>
-          {item.description ? <p className="text-shadow line-clamp-2 max-w-xl text-xs leading-relaxed text-white/75 md:text-sm">{item.description}</p> : null}
+        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-4 pb-9 md:p-6 md:pb-11 md:pr-80 lg:pr-96">
+          <span className="w-fit rounded-full bg-black/60 px-3 py-1 text-xs font-bold normal-case text-white backdrop-blur">Featured</span>
+          <h2 className="text-shadow-lg max-w-xl text-xl font-black leading-tight md:text-3xl">{item.title}</h2>
+          {item.description ? <p className="text-shadow line-clamp-1 max-w-xl text-xs leading-relaxed text-white/75 md:text-sm">{item.description}</p> : null}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <a href={watchHref} className="rounded-full bg-white px-5 py-2 text-sm font-extrabold text-neutral-950 no-underline">Play now</a>
-            <a href={item.href} className="rounded-full border border-white/20 bg-black/30 px-4 py-2 text-sm font-semibold no-underline backdrop-blur">More info</a>
+            <a href={watchHref} className="inline-flex min-h-11 items-center rounded-full bg-white px-5 py-2 text-sm font-extrabold text-neutral-950 no-underline">Play now</a>
+            <a href={item.href} className="inline-flex min-h-11 items-center rounded-full border border-white/20 bg-black/30 px-4 py-2 text-sm font-semibold no-underline backdrop-blur">More info</a>
             {item.ep_label ? <span className="text-[.68rem] font-semibold text-white/60">{item.ep_label}{item.views_label ? ' · ' + item.views_label : ''}</span> : null}
           </div>
         </div>
       </div>
       {count > 1 ? (
-        <div className="absolute right-3 top-3 flex gap-1.5" role="tablist" aria-label="Featured dramas">
+        <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5" role="tablist" aria-label="Featured dramas">
           {items.map((it, i) => (
             <button key={it.id} type="button" role="tab" aria-selected={i === index} aria-label={'Featured ' + (i + 1)} onClick={() => setIndex(i)} className="grid h-11 w-11 place-items-center">
               <span className={cx('block h-1.5 rounded-full transition-all', i === index ? 'w-5 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70')} />

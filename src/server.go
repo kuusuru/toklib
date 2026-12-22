@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -847,18 +848,23 @@ func (s *Server) handleAPILibrary(w http.ResponseWriter, r *http.Request) {
 	for _, key := range order {
 		p := firstByKey[key]
 		if progressFinished(p) {
-			if u, ok := unfinishedByKey[key]; ok {
-				p = u
-			} else if np, ok := s.nextEpisodeProgress(p); ok {
+			// A finished episode hands off to the next episode first; an older
+			// unfinished save must not outrank the episode the viewer just finished.
+			if np, ok := s.nextEpisodeProgress(p); ok {
 				p = np
+			} else if u, ok := unfinishedByKey[key]; ok {
+				p = u
 			} else {
 				continue
 			}
 		}
 		// The creator handle stays in the admin backend; user rows never carry it.
 		p.Handle = ""
-		cont = append(cont, ContinueItem{Progress: p, Title: s.dramaTitleFor(p), EpisodeTotal: s.dramaEpisodeTotal(p.SeriesID)})
+		title := s.continueCardTitle(p)
+		cont = append(cont, ContinueItem{Progress: p, Title: title, EpisodeTotal: s.dramaEpisodeTotal(p.SeriesID)})
 	}
+	// Order by last watched, not by which row the grouping happened to keep.
+	sort.SliceStable(cont, func(i, j int) bool { return cont[i].UpdatedAt > cont[j].UpdatedAt })
 	// Creator bookmarks stay in the admin backend too.
 	userMarks := make([]Bookmark, 0, len(marks))
 	for _, b := range marks {
@@ -868,6 +874,8 @@ func (s *Server) handleAPILibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"continue": cont, "bookmarks": userMarks})
 }
+
+var reEpisodePrefix = regexp.MustCompile(`(?i)^\s*(?:ep\.?|episode|part)\s*\d+\s*(?:of\s+)?`)
 
 // continueKey groups Continue cards: normalised drama title first, then series id, then
 // the video itself.
@@ -929,15 +937,26 @@ func (s *Server) nextEpisodeProgress(p Progress) (Progress, bool) {
 	}, true
 }
 
-// dramaTitleFor names a resumed episode by its drama title, from the cached series only so
-// the library stays a local read. Empty when the series is not cached.
+// continueCardTitle names a Continue card: the cached drama title when known,
+// else the caption minus any "Ep 4 of ..." / "Episode 4 ..." prefix, so a card
+// is never bare "Episode".
+func (s *Server) continueCardTitle(p Progress) string {
+	if title := s.dramaTitleFor(p); title != "" {
+		return title
+	}
+	title := cleanDisplayTitle(reEpisodePrefix.ReplaceAllString(p.Caption, ""))
+	return strings.TrimSpace(strings.Trim(title, "-–—:·"))
+}
+
+// dramaTitleFor reads a drama title from the cached series only, so the library
+// stays a local read. Empty when the series is not cached.
 func (s *Server) dramaTitleFor(p Progress) string {
 	if p.SeriesID == "" {
 		return ""
 	}
 	var ds DramaSeries
 	if _, _, ok, err := s.st.CacheGet("series:"+p.SeriesID, &ds); err == nil && ok {
-		return ds.Title
+		return cleanDisplayTitle(ds.Title)
 	}
 	return ""
 }
