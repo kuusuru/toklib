@@ -518,8 +518,8 @@ func TestHomeDramaDateLabel(t *testing.T) {
 	if hd.DateLabel != "Released 30 Nov 2026" {
 		t.Fatalf("release label = %q", hd.DateLabel)
 	}
-	// First seen is the labelled fallback when the publish time is unknown.
-	if fallback := homeDramaFromRow(CatalogRow{Drama: Drama{ID: "7719000000000000302", Title: "Seen"}, FirstSeen: seen}, 0); fallback.DateLabel != "First seen 12 Dec 2026" {
+	// No publish time: no date at all — First seen dates are dropped from cards.
+	if fallback := homeDramaFromRow(CatalogRow{Drama: Drama{ID: "7719000000000000302", Title: "Seen"}, FirstSeen: seen}, 0); fallback.DateLabel != "" {
 		t.Fatalf("fallback label = %q", fallback.DateLabel)
 	}
 	if bare := homeDramaFromRow(CatalogRow{Drama: Drama{ID: "7719000000000000303", Title: "Undated"}}, 0); bare.DateLabel != "" {

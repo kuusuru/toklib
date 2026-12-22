@@ -120,11 +120,14 @@ type ContinueItem struct {
 
 type ProgressView struct {
 	VideoID       string
+	Title         string
 	Caption       string
 	Cover         string
 	Href          string
 	PositionLabel string
 	Part          int
+	EpisodeTotal  int
+	Pct           int
 }
 
 type BookmarkView struct {
@@ -906,7 +909,13 @@ func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			seenVideo[p.VideoID] = true
-			pv := ProgressView{VideoID: p.VideoID, Caption: CleanText(p.Caption, 120), Cover: LocalCoverRoute(p.VideoID), PositionLabel: formatTimeMs(p.PositionMs), Part: p.Part}
+			pv := ProgressView{VideoID: p.VideoID, Title: s.continueCardTitle(p), Caption: CleanText(p.Caption, 120), Cover: LocalCoverRoute(p.VideoID), PositionLabel: formatTimeMs(p.PositionMs), Part: p.Part, EpisodeTotal: s.dramaEpisodeTotal(p.SeriesID)}
+			if p.DurationMs > 0 && p.PositionMs > 0 {
+				pv.Pct = int(p.PositionMs * 100 / p.DurationMs)
+				if pv.Pct > 100 {
+					pv.Pct = 100
+				}
+			}
 			pv.Href = "/watch/" + p.VideoID
 			if p.PositionMs > 0 {
 				pv.Href += "?t=" + strconv.FormatInt(p.PositionMs, 10)

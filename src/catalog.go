@@ -500,13 +500,11 @@ func homeDramaFromRow(row CatalogRow, rank int) HomeDrama {
 	if d.Views > 0 {
 		hd.ViewsLabel = formatViews(d.Views) + " views"
 	}
-	// Prefer TikTok's own publish time (the earliest episode create_time). First seen is
-	// only a fallback, and it is labelled as such, never as a release date.
+	// Only TikTok's own publish time is shown as a date; "first seen" is an
+	// ingestion artifact, not a release date, so cards carry no date for it.
 	hd.FirstSeen = row.FirstSeen
 	if row.ReleaseAt > 0 {
 		hd.DateLabel = "Released " + time.Unix(row.ReleaseAt, 0).UTC().Format("2 Jan 2006")
-	} else if row.FirstSeen > 0 {
-		hd.DateLabel = "First seen " + time.Unix(row.FirstSeen, 0).UTC().Format("2 Jan 2006")
 	}
 	return hd
 }

@@ -924,7 +924,7 @@
     {{if .Empty}}<div class="listempty"><p class="sub">Nothing saved yet. Open a drama and tap My List, or start watching to keep your place here.</p><a class="pillbtn" href="/discover">Discover dramas</a></div>{{end}}
     {{if .Continue}}
     <section><div class="secheadrow"><h2>Continue watching</h2><span class="sub smallnote">Recently watched</span></div><div class="moregrid savedgrid">
-      {{range .Continue}}<a class="morecard" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span><strong>{{if .Part}}Episode {{.Part}}{{else}}{{.Caption}}{{end}}</strong><span class="dramameta"><span class="pos">Resume at {{.PositionLabel}}</span></span></a>{{end}}
+      {{range .Continue}}<a class="morecard" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span><strong>{{if .Title}}{{.Title}}{{else if .Part}}Episode {{.Part}}{{else}}{{.Caption}}{{end}}</strong><span class="dramameta">{{if .Part}}<span>Ep {{.Part}}{{if .EpisodeTotal}} of {{.EpisodeTotal}}{{end}}</span><span class="dotsep">·</span>{{end}}<span class="pos">Resume at {{.PositionLabel}}</span></span>{{if .Pct}}<span class="contbar" aria-hidden="true"><i style="width:{{.Pct}}%"></i></span>{{end}}</a>{{end}}
     </div></section>{{end}}
     {{if .Saved}}
     <section><div class="secheadrow"><h2>Saved dramas</h2><span class="sub smallnote">{{len .Saved}} saved</span></div><div class="moregrid savedgrid">

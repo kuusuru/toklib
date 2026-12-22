@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Icon } from './icons.jsx';
 import { apiJSON, cx, initialsOf } from '../lib.js';
 
 export const NAV = [
@@ -91,7 +92,6 @@ function ProfileMenu({ session }) {
 
 export function Header({ onSearch, active = 'home' }) {
   const [session, setSession] = useState(null);
-  const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -118,13 +118,6 @@ export function Header({ onSearch, active = 'home' }) {
   }, []);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
-  useEffect(() => {
     const onKey = (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -137,7 +130,7 @@ export function Header({ onSearch, active = 'home' }) {
 
   return (
     <>
-      <header className={cx('sticky top-0 z-30 border-b border-white/5 pt-[env(safe-area-inset-top)] transition-colors', scrolled ? 'bg-background/95 backdrop-blur-xl' : 'bg-background/75 backdrop-blur-xl')}>
+      <header className="sticky top-0 z-30 border-b border-white/5 bg-background pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-2 px-4 md:gap-4 md:px-6">
           <a href="/" className="flex items-center gap-2 no-underline">
             <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-primary to-rose-700 text-[.72rem] font-black text-white">TL</span>
@@ -150,11 +143,11 @@ export function Header({ onSearch, active = 'home' }) {
           </nav>
           <span className="flex-1" />
           <button type="button" onClick={onSearch} className="hidden h-9 w-[clamp(10rem,22vw,17rem)] items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 text-left text-xs text-muted-foreground transition-colors hover:bg-white/10 md:flex" aria-label="Search dramas">
-            <span aria-hidden="true">⌕</span>
+            <Icon name="search" className="h-4 w-4 shrink-0" />
             <span className="flex-1 truncate">Search dramas</span>
             <kbd className="rounded border border-white/10 bg-black/20 px-1.5 py-0.5 text-[.58rem] text-muted-foreground">⌘K</kbd>
           </button>
-          <button type="button" aria-label="Search dramas" onClick={onSearch} className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-white/5 text-base transition-colors hover:bg-white/10 md:hidden">⌕</button>
+          <button type="button" aria-label="Search dramas" onClick={onSearch} className="grid h-11 w-11 place-items-center rounded-full border border-white/10 bg-white/5 transition-colors hover:bg-white/10 md:hidden"><Icon name="search" /></button>
           <ProfileMenu session={session} />
         </div>
       </header>

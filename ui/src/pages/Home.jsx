@@ -34,7 +34,7 @@ function LazyRail({ id, sec, items, force, onNear }) {
     <section ref={ref} id={id} aria-labelledby={id} className="cv-auto" style={near ? undefined : { minHeight: '16rem' }}>
       {near ? (
         <>
-          <SectionHead title={sec.name} subtitle={sec.slug ? 'Genre' : 'Theme'} href={sec.slug ? '/genre/' + sec.slug : '/discover'} icon="▤" id={id} />
+          <SectionHead title={sec.name} subtitle={sec.slug ? 'Genre' : 'Theme'} href={sec.slug ? '/genre/' + sec.slug : '/discover'} icon="grid" id={id} />
           <ScrollRow label={sec.name}>
             {items.map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
           </ScrollRow>
@@ -87,7 +87,7 @@ function ContinueRow({ items }) {
   if (items === null) {
     return (
       <section aria-busy="true" aria-label="Continue watching loading">
-        <SectionHead title="Continue watching" subtitle="Pick up where you left off" href="/mylist" icon="▷" id="continue-heading" />
+        <SectionHead title="Continue watching" subtitle="Pick up where you left off" href="/mylist" icon="play" id="continue-heading" />
         <div className="flex gap-3 overflow-hidden" aria-hidden="true">
           {Array.from({ length: 3 }).map((_, i) => (
             <span key={i} className="block aspect-[16/10] w-[17rem] flex-none animate-pulse rounded-xl bg-card sm:aspect-video sm:w-[26rem]" />
@@ -99,7 +99,7 @@ function ContinueRow({ items }) {
   if (!items.length) return null;
   return (
     <section aria-labelledby="continue-heading">
-      <SectionHead title="Continue watching" subtitle="Pick up where you left off" href="/mylist" icon="▷" id="continue-heading" />
+      <SectionHead title="Continue watching" subtitle="Pick up where you left off" href="/mylist" icon="play" id="continue-heading" />
       <ScrollRow label="Continue watching">
         {items.map((item) => <ContinueCard key={item.video_id} item={item} />)}
       </ScrollRow>
@@ -116,10 +116,9 @@ function SeasonalShelf({ shelf }) {
     <section aria-labelledby="seasonal-heading" className="seasonal-shelf rounded-2xl p-3 md:p-4">
       <div className="mb-3 flex items-end justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-xl bg-amber-200/10 text-base text-amber-200">✦</span>
           <div>
-            <p className="text-[.62rem] font-bold uppercase tracking-[.18em] text-amber-200/80">{shelf.subtitle}</p>
-            <h2 id="seasonal-heading" className="text-base font-black tracking-tight md:text-lg">{shelf.label}</h2>
+            <p className="text-xs normal-case text-amber-200/80">{shelf.subtitle}</p>
+            <h2 id="seasonal-heading" className="text-base font-bold normal-case leading-tight md:text-lg">{shelf.label}</h2>
           </div>
         </div>
         <a href={showAll} className="flex-none rounded-full px-2.5 py-1 text-[.72rem] font-bold text-amber-100 no-underline hover:bg-amber-200/10">Show all</a>
@@ -144,14 +143,16 @@ function CategoryPills({ genres, seasonal, onJump }) {
   };
   const named = genres.filter((g) => g.slug && g.name).slice(0, 12);
   return (
-    <div role="group" aria-label="Filter by genre" className="hide-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:-mx-6 md:px-6">
-      <button type="button" aria-pressed={active === 'all'} onClick={() => { setActive('all'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={active === 'all' ? 'flex-none rounded-full bg-primary px-3 py-1.5 text-xs font-extrabold text-primary-foreground' : 'flex-none rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-muted-foreground'}>All</button>
-      {seasonal ? <button type="button" aria-pressed={active === 'seasonal'} onClick={() => jump('seasonal-heading', 'seasonal')} className={active === 'seasonal' ? 'flex-none rounded-full bg-amber-200 px-3 py-1.5 text-xs font-extrabold text-amber-950' : 'flex-none rounded-full border border-amber-200/20 bg-amber-200/5 px-3 py-1.5 text-xs font-semibold text-amber-100'}>Featured</button> : null}
-      <a href="/trending" className="flex-none rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-muted-foreground no-underline">Trending</a>
-      <a href="/discover?tab=new" className="flex-none rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-muted-foreground no-underline">New releases</a>
-      {named.map((g) => (
-        <button key={g.slug} type="button" aria-pressed={active === g.slug} onClick={() => jump('genre-' + g.slug, g.slug)} className={active === g.slug ? 'flex-none rounded-full bg-primary px-3 py-1.5 text-xs font-extrabold text-primary-foreground' : 'flex-none rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-muted-foreground'}>{g.name}</button>
-      ))}
+    <div role="group" aria-label="Filter by genre" className="sticky top-14 z-20 -mx-4 border-b border-white/[.06] bg-background px-4 py-2 md:-mx-6 md:px-6">
+      <div className="hide-scrollbar flex gap-2 overflow-x-auto pb-1">
+        <button type="button" aria-pressed={active === 'all'} onClick={() => { setActive('all'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={active === 'all' ? 'flex-none rounded-full bg-primary px-3 py-3.5 text-xs font-extrabold text-primary-foreground' : 'flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3.5 text-xs font-semibold text-muted-foreground'}>All</button>
+        {seasonal ? <button type="button" aria-pressed={active === 'seasonal'} onClick={() => jump('seasonal-heading', 'seasonal')} className={active === 'seasonal' ? 'flex-none rounded-full bg-amber-200 px-3 py-3.5 text-xs font-extrabold text-amber-950' : 'flex-none rounded-full border border-amber-200/20 bg-amber-200/5 px-3 py-3.5 text-xs font-semibold text-amber-100'}>Featured</button> : null}
+        <a href="/trending" className="flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3.5 text-xs font-semibold text-muted-foreground no-underline">Trending</a>
+        <a href="/discover?tab=new" className="flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3.5 text-xs font-semibold text-muted-foreground no-underline">New releases</a>
+        {named.map((g) => (
+          <button key={g.slug} type="button" aria-pressed={active === g.slug} onClick={() => jump('genre-' + g.slug, g.slug)} className={active === g.slug ? 'flex-none rounded-full bg-primary px-3 py-3.5 text-xs font-extrabold text-primary-foreground' : 'flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3.5 text-xs font-semibold text-muted-foreground'}>{g.name}</button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -184,7 +185,6 @@ export function Home() {
   const fresh = (data && data.new) || [];
   const century = (data && data.century) || [];
   const keep = (list) => (highOnly ? list.filter((it) => it.quality === 'high') : list);
-  const categories = (data && data.categories) || [];
   const themes = (data && data.themes) || [];
   const genres = (data && data.genres) || [];
   const rails = genres.length ? genres : themes;
@@ -224,40 +224,22 @@ export function Home() {
             {data.notice ? <p role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/[.06] px-3 py-2 text-xs text-amber-100/90">{data.notice}</p> : null}
             {hero.length ? <HeroCarousel items={hero} /> : null}
             <ContinueRow items={cont} />
-            <Suspense fallback={null}><SocialShelf /></Suspense>
-            <SeasonalShelf shelf={seasonal} />
-            {keep(forYou).length ? (
-              <section aria-labelledby="foryou-heading">
-                <SectionHead title="For You" subtitle="From the genres you picked" href="/discover" icon="♥" id="foryou-heading" />
-                <ScrollRow label="For You">
-                  {keep(forYou).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
-                </ScrollRow>
-              </section>
-            ) : null}
             <CategoryPills genres={genres} seasonal={seasonal} onJump={revealRail} />
-            {categories.length ? (
-              <section aria-labelledby="categories-heading">
-                <SectionHead title="Browse by category" subtitle="More ways into the catalog" href="/discover?tab=categories" icon="▦" id="categories-heading" />
-                <div className="flex flex-wrap gap-2">
-                  {categories.slice(0, 12).map((c) => <a key={c.id} href={'/discover?tab=categories&cat=' + c.id} className="rounded-full border border-white/10 bg-white/[.06] px-3 py-1.5 text-xs font-semibold text-muted-foreground no-underline hover:bg-white/10 hover:text-foreground">{c.name}</a>)}
-                </div>
-              </section>
-            ) : null}
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" aria-pressed={highOnly} onClick={() => setHighOnly((v) => !v)} className={highOnly ? 'rounded-full bg-emerald-300 px-3 py-1.5 text-xs font-extrabold text-emerald-950' : 'rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold'}>High quality</button>
+              <button type="button" aria-pressed={highOnly} onClick={() => setHighOnly((v) => !v)} className={highOnly ? 'inline-flex min-h-11 items-center rounded-full bg-emerald-300 px-3 text-xs font-extrabold text-emerald-950' : 'inline-flex min-h-11 items-center rounded-full border border-white/15 bg-white/5 px-3 text-xs font-bold'}>High quality</button>
               {highOnly ? <span className="text-[.68rem] text-muted-foreground">Showing only high-quality dramas</span> : null}
             </div>
             {keep(hot).length ? (
               <section aria-labelledby="hot-heading">
-                <SectionHead title="What's Hot" subtitle="Most-watched right now" href="/discover?tab=ranking" icon="◆" id="hot-heading" />
-                <ScrollRow label="What's Hot">
+                <SectionHead title="What's hot" subtitle="Most-watched right now" href="/discover?tab=ranking" icon="flame" id="hot-heading" />
+                <ScrollRow label="What's hot">
                   {keep(hot).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
                 </ScrollRow>
               </section>
             ) : null}
             {keep(trending).length ? (
               <section aria-labelledby="trending-heading">
-                <SectionHead title="Trending" subtitle={trendingSrc === 'plays_7d' ? 'Most played this week' : 'Most watched right now'} href="/trending" icon="▲" id="trending-heading" />
+                <SectionHead title="Trending" subtitle={trendingSrc === 'plays_7d' ? 'Most played this week' : 'Most watched right now'} href="/trending" icon="trending" id="trending-heading" />
                 <ScrollRow label="Trending">
                   {keep(trending).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
                 </ScrollRow>
@@ -265,15 +247,25 @@ export function Home() {
             ) : null}
             {keep(fresh).length ? (
               <section aria-labelledby="new-heading">
-                <SectionHead title="New dramas" subtitle="Newest first" href="/discover?tab=new" icon="✦" id="new-heading" />
+                <SectionHead title="New dramas" subtitle="Newest first" href="/discover?tab=new" icon="sparkles" id="new-heading" />
                 <ScrollRow label="New dramas">
                   {keep(fresh).map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
                 </ScrollRow>
               </section>
             ) : null}
+            <Suspense fallback={null}><SocialShelf /></Suspense>
+            <SeasonalShelf shelf={seasonal} />
+            {keep(forYou).length ? (
+              <section aria-labelledby="foryou-heading">
+                <SectionHead title="For you" subtitle="From the genres you picked" href="/discover" icon="heart" id="foryou-heading" />
+                <ScrollRow label="For you">
+                  {keep(forYou).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
+                </ScrollRow>
+              </section>
+            ) : null}
             {keep(century).length ? (
               <section aria-labelledby="century-heading">
-                <SectionHead title="Century Club" subtitle="100+ episodes. Bring snacks." icon="💯" id="century-heading" />
+                <SectionHead title="Century Club" subtitle="100+ episodes. Bring snacks." icon="crown" id="century-heading" />
                 <ScrollRow label="Century Club">
                   {keep(century).map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
                 </ScrollRow>

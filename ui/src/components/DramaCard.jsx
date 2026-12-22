@@ -67,15 +67,13 @@ export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
             <span className="absolute bottom-2 right-2 text-[.62rem] font-bold uppercase tracking-widest text-white/35">TokLib</span>
           </span>
         ) : null}
-        {item.quality === 'high' ? (
-          <span className="absolute right-1.5 top-1.5 rounded-full bg-emerald-300/95 px-1.5 py-px text-[.56rem] font-extrabold tracking-wide text-emerald-950" title={'High quality' + (item.quality_score ? ' · score ' + item.quality_score : '')}>HQ</span>
-        ) : null}
-        {rank > 0 ? (
-          <span className="absolute left-1.5 top-1.5 grid h-6 min-w-6 place-items-center rounded-md bg-black/70 px-1 text-[.72rem] font-black text-white" aria-label={'Rank ' + rank}>{rank}</span>
-        ) : null}
-        {badges.length > 0 ? (
-          <span className="absolute inset-x-1.5 bottom-1.5 flex flex-wrap gap-1">
-            {badges.map(([text, cls]) => <span key={text} className={cx('rounded-full px-1.5 py-px text-[.56rem] font-extrabold tracking-wide', cls)}>{text}</span>)}
+        {/* One badge cluster, top-left only: rank first, then the single strongest label beneath it. */}
+        {(rank > 0 || badges.length > 0) ? (
+          <span className="absolute left-1.5 top-1.5 flex flex-col items-start gap-1">
+            {rank > 0 ? (
+              <span className="grid h-6 min-w-6 place-items-center rounded-md bg-black/70 px-1 text-[.72rem] font-black text-white" aria-label={'Rank ' + rank}>{rank}</span>
+            ) : null}
+            {badges[0] ? <span className={cx('rounded-full px-1.5 py-px text-[.56rem] font-extrabold tracking-wide', badges[0][1])}>{badges[0][0]}</span> : null}
           </span>
         ) : null}
       </span>
@@ -85,7 +83,7 @@ export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
         {item.views_label ? <><span aria-hidden="true">·</span><span>{item.views_label}</span></> : null}
       </span>
       {item.date_label ? (
-        <span className="text-[.62rem] text-muted-foreground/80" title={item.date_label.startsWith('Released') ? 'Release date of the first episode' : 'First seen by TokLib; no publish date was given yet'}>{item.date_label}</span>
+        <span className="text-[.62rem] text-muted-foreground/80" title="Release date of the first episode">{item.date_label}</span>
       ) : null}
     </a>
   );

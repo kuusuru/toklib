@@ -86,11 +86,18 @@
       img.alt = '';
       img.loading = 'lazy';
       const box = el('span', 't');
-      const part = r.part ? ` · Part ${Number(r.part)}` : '';
+      const total = r.episode_total || 0;
+      const epLabel = r.part ? `Ep ${r.part}${total ? ` of ${total}` : ''}` : 'Resume episode';
+      const pct = r.duration_ms && r.position_ms ? Math.min(100, Math.round(r.position_ms * 100 / r.duration_ms)) : 0;
       box.append(
-        el('strong', '', 'Episode' + part),
-        el('small', '', `${fmtTime(Number(r.position_ms) || 0)}${r.caption ? ' · ' + r.caption : ''}`)
+        el('strong', '', r.title || 'Episode'),
+        el('small', '', `${epLabel} · ${fmtTime(r.position_ms)}${r.caption ? ' · ' + r.caption : ''}`)
       );
+      const fill = el('i');
+      fill.style.width = pct + '%';
+      const bar = el('span', 'contbar');
+      bar.append(fill);
+      box.append(bar);
       a.append(img, box);
       li.append(a);
       cont.append(li);
