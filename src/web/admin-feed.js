@@ -2,6 +2,8 @@
 // never download or parse ~640 lines of admin feed code.
 (() => {
   'use strict';
+  // app.js keeps its ADMIN const inside its own IIFE, so read the same flag here.
+  const ADMIN = document.body.dataset.admin === '1';
   const core = window.__toklibCore;
   if (!core) return;
   const { $, $$, api, el, fmtTime, flash, shareCurrent, loadLibrary } = core;
