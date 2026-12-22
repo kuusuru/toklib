@@ -116,7 +116,11 @@ func (s *Server) Handler() http.Handler {
 		}
 		w.Header().Set("Content-Security-Policy", s.csp())
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Referrer-Policy", "no-referrer")
+		// same-origin, not no-referrer: Chromium sends "Origin: null" on classic form
+		// posts under no-referrer, which the cross-site guard below then refuses. With
+		// same-origin no referrer leaves this origin, and same-origin posts keep a real
+		// Origin header.
+		w.Header().Set("Referrer-Policy", "same-origin")
 		s.mux.ServeHTTP(w, withViewerCache(r))
 	})
 }
@@ -269,6 +273,7 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		"player.js":   "text/javascript; charset=utf-8",
 		"social.js":   "text/javascript; charset=utf-8",
 		"hq.js":       "text/javascript; charset=utf-8",
+		"admin.js":    "text/javascript; charset=utf-8",
 	}
 	if ct, ok := types[r.PathValue("name")]; ok {
 		s.serveEmbedded(w, r, r.PathValue("name"), ct)

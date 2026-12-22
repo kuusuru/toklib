@@ -277,6 +277,8 @@
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => setImmersive(false)); return; }
     if (root.classList.contains('uihidden')) { setImmersive(false); return; }
     if (typeof root.requestFullscreen === 'function') {
+      // Element fullscreen on the player root (never the native video player). The
+      // episode drawer lives inside #watchRoot, so it stays visible and clickable here.
       root.requestFullscreen({ navigationUI: 'hide' }).catch(() => setImmersive(true));
       return;
     }

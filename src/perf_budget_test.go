@@ -12,10 +12,10 @@ import (
 // scripts/perf-budget.sh parses the `perf-budget` lines below for a one-screen report.
 // Sizes are gzip -9 bytes, the same compression the browser gets.
 const (
-	hubFirstPaintBudget = 86_016 // 84 KiB: hub.js plus every chunk it statically imports
-	hubCSSBudget        = 8_192  // 8 KiB
-	appJSBudget         = 40_960 // 40 KiB
-	appCSSBudget        = 12_288 // 12 KiB
+	hubFirstPaintBudget = 86_016    // 84 KiB: hub.js plus every chunk it statically imports
+	hubCSSBudget        = 8_192     // 8 KiB
+	appJSBudget         = 40_960    // 40 KiB
+	appCSSBudget        = 12_288    // 12 KiB
 	shellBudget         = 47 * 1024 // third video slot + half-swipe preview (round 2)
 )
 

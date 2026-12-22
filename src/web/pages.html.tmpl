@@ -195,7 +195,7 @@
         <form action="/admin/settings" method="post"><input type="hidden" name="key" value="translator_paused"><input type="hidden" name="value" value="1"><button type="submit">Pause translator</button></form>
         <form action="/admin/settings" method="post"><input type="hidden" name="key" value="translator_paused"><input type="hidden" name="value" value="0"><button type="submit">Resume translator</button></form>
         <form action="/admin/translations/translate" method="post"><button type="submit">Translate next batch</button></form>
-        <p class="sub">Translator API: <code data-copy-text="/admin/api/translations">/admin/api/translations</code> <button type="button" data-copy="/admin/api/translations" onclick="if(navigator.clipboard){navigator.clipboard.writeText(this.dataset.copy)}">Copy</button></p>
+        <p class="sub">Translator API: <code data-copy-text="/admin/api/translations">/admin/api/translations</code> <button type="button" data-copy="/admin/api/translations">Copy</button></p>
       </section>
       <section aria-label="Genres"><h3>Genres &amp; collections</h3>
         <p class="sub">{{.Center.GenreCount}} genres · {{.Center.GenreLinks}} drama-genre links · <a href="/admin/genres">Open genre admin</a> · <a href="/admin/hq">Open HQ gate</a></p>
@@ -234,6 +234,7 @@
     </section>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
@@ -262,7 +263,7 @@
           <input name="name" type="text" value="{{.Name}}" maxlength="60" required aria-label="New name for {{.Name}}">
           <button type="submit">Rename</button>
         </form>
-        <form class="pwform" action="/admin/genres/merge" method="post" onsubmit="return confirm('Merge this genre into the selected one? Merged slugs keep resolving to the target.')">
+        <form class="pwform" action="/admin/genres/merge" method="post" data-confirm="Merge this genre into the selected one? Merged slugs keep resolving to the target.">
           <input type="hidden" name="from" value="{{.Slug}}">
           <select name="into" aria-label="Merge {{.Name}} into">
             {{$g := .}}{{range $.Genres}}{{if ne .Slug $g.Slug}}<option value="{{.Slug}}">{{.Name}}</option>{{end}}{{end}}
@@ -306,6 +307,7 @@
     </section>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
@@ -884,7 +886,6 @@
         </div>
       </div>
     </section>
-  </main>
   {{if .Episodes}}
   <div id="episodeBackdrop" class="sheetbackdrop" hidden></div>
   <section id="episodeSheet" class="episodesheet watchsheet" hidden role="dialog" aria-modal="true" aria-labelledby="episodeSheetTitle">
@@ -908,6 +909,7 @@
   </section>
   {{end}}
   <p id="watchStatus" class="watchtoast" role="status" aria-live="polite" hidden></p>
+  </main>
   {{end}}
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "episodes.js"}}" defer></script>

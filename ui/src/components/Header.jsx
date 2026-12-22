@@ -3,7 +3,7 @@ import { Icon } from './icons.jsx';
 import { apiJSON, cx, initialsOf } from '../lib.js';
 
 export const NAV = [
-  ['/', 'Discover', 'home'],
+  ['/discover', 'Discover', 'home'],
   ['/discover?tab=categories', 'Browse', 'browse'],
   ['/mylist', 'My List', 'mylist'],
 ];

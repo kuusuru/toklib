@@ -1491,6 +1491,7 @@
   function createWatchUnlock(opts) {
     const getElements = opts.getElements || (() => []);
     let unlocked = false;
+    const priming = new Set();
     function unlock() {
       if (unlocked) return false;
       unlocked = true;
@@ -1499,15 +1500,24 @@
         const wasMuted = el.muted;
         try {
           el.muted = true;
+          priming.add(el);
           const p = el.play();
-          const done = () => { try { el.pause(); } catch (e) {} el.muted = wasMuted; };
-          if (p && p.then) p.then(done).catch(() => { el.muted = wasMuted; });
+          // A real (unmuted) play can start from the same gesture, after this prime.
+          // Pausing it in done() would swallow the user's first tap on Play, so leave
+          // it alone once something has taken the element over.
+          const done = () => {
+            priming.delete(el);
+            if (!el.muted) return;
+            try { el.pause(); } catch (e) {}
+            el.muted = wasMuted;
+          };
+          if (p && p.then) p.then(done).catch(() => { priming.delete(el); el.muted = wasMuted; });
           else done();
-        } catch (e) { el.muted = wasMuted; }
+        } catch (e) { priming.delete(el); el.muted = wasMuted; }
       }
       return true;
     }
-    return { unlock, isUnlocked: () => unlocked };
+    return { unlock, isUnlocked: () => unlocked, isPriming: (el) => priming.has(el) };
   }
   // WATCH_UNLOCK_END
 
@@ -2499,9 +2509,13 @@
       },
     });
     function togglePlay() {
-      if (video.paused || video.ended) {
+      // The iOS autoplay prime can leave the element muted-playing under this same
+      // gesture: treat that as "not playing yet" so the first tap starts real playback
+      // instead of pausing the prime.
+      const priming = !!(watchUnlock.isPriming && watchUnlock.isPriming(video));
+      if (video.paused || video.ended || priming) {
         if (video.ended) { video.currentTime = 0; if (endCard) endCard.hidden = true; }
-        if (!unlocked) { unlocked = true; video.muted = muted; }
+        if (!unlocked || priming) { unlocked = true; video.muted = muted; }
         const p = video.play();
         if (p && p.catch) p.catch(() => { setPlayIcon(false); });
       } else {

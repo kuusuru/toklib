@@ -26,7 +26,7 @@ export async function apiJSON(path, opts) {
 }
 
 export function coverPlaceholderClass(i) {
-  const styles = ['from-rose-900/60 to-fuchsia-950/80', 'from-teal-900/50 to-slate-950/80', 'from-amber-900/40 to-rose-950/80', 'from-violet-900/50 to-slate-950/80', 'from-red-900/50 to-neutral-950/80', 'from-cyan-900/40 to-indigo-950/80'];
+  const styles = ['from-rose-900/60 to-fuchsia-950/80', 'from-rose-950/70 to-neutral-900/80', 'from-red-900/40 to-rose-950/80', 'from-fuchsia-950/60 to-neutral-950/80', 'from-red-900/50 to-neutral-950/80', 'from-rose-800/40 to-neutral-950/80'];
   return styles[Math.abs(Number(i) || 0) % styles.length];
 }
 
@@ -69,7 +69,7 @@ export function labelsOf(item) {
   const out = [];
   if (item.label_hot) out.push(['HOT', 'bg-primary text-primary-foreground']);
   if (item.label_new) out.push(['NEW', 'bg-accent text-accent-foreground']);
-  if (item.is_limited_free) out.push(['LIMITED FREE', 'border border-amber-300/40 bg-amber-300/10 text-amber-200']);
+  if (item.is_limited_free) out.push(['LIMITED FREE', 'border border-white/25 bg-white/10 text-white/85']);
   return out;
 }
 

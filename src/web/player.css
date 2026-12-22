@@ -127,6 +127,7 @@
   .watchtop.overlay { padding-left: 1.4rem; padding-right: 1.4rem; }
 
   /* The bottom sheet becomes a persistent, collapsible right drawer. */
+  .watchroot.draweropen .watchmore { right: calc(340px + .75rem); }
   .watchsheet {
     position: fixed; top: 0; right: 0; bottom: 0; left: auto;
     width: 340px; max-width: 340px; max-height: none; height: 100dvh;
