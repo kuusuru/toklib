@@ -384,7 +384,7 @@ func TestStage2DramaDetailPlayerAndPaidGuard(t *testing.T) {
 	}
 	for _, want := range []string{
 		`id="watchRoot"`, `id="watchVideo"`, `src="/s/v/` + fakeEpisodeID(1) + `"`,
-		`id="watchPlayBtn"`, `id="watchScrub"`, `id="watchSpeed"`, `id="watchMute"`,
+		`id="watchPlayBtn"`, `id="watchScrub"`, `id="watchSpeed"`, `id="watchContinuous"`, `id="watchFullscreen"`,
 		`data-act="episodes"`, `data-act="share"`, `data-act="mylist"`,
 		`Share`, `My List`,
 		`data-locked-next="2"`, `id="endCard"`, `The Billionaire&#39;s Runaway Bride`,
@@ -474,7 +474,7 @@ func TestStage2PastedLinkOpensWatchPlayerAndPaidGuard(t *testing.T) {
 	for _, want := range []string{
 		`id="watchRoot"`, `data-id="` + fakeEpisodeID(1) + `"`, `data-start-ms="42000"`,
 		`src="/s/v/` + fakeEpisodeID(1) + `"`, `data-act="episodes"`, `id="episodeSheet"`,
-		`id="episodeList"`, `id="watchMoreMenu"`, `data-locked-next="2"`, `id="endCard"`,
+		`id="episodeList"`, `id="watchContinuous"`, `data-locked-next="2"`, `id="endCard"`,
 		`Episode 1 · 116 episodes`,
 	} {
 		if !strings.Contains(watch, want) {
@@ -558,7 +558,7 @@ func TestStage2MyListProgressAndBookmark(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("/mylist status=%d", status)
 	}
-	for _, want := range []string{`My GOD Only Says Yes`, `href="/drama/7715233405928641556"`, `Continue watching`, `Resume at 0:42`, `href="/watch/` + fakeEpisodeID(3) + `?t=42000"`, `Saved dramas`} {
+	for _, want := range []string{`My GOD Only Says Yes`, `href="/drama/7715233405928641556"`, `Continue watching`, `Resume at 0:42`, `href="/watch/` + fakeEpisodeID(3) + `?t=42000"`, `Saved for later`} {
 		if !strings.Contains(list, want) {
 			t.Fatalf("/mylist missing %q", want)
 		}

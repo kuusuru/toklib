@@ -130,7 +130,7 @@ func TestUserPagesCarryNoCreatorOrAccountSurface(t *testing.T) {
 func TestAdminPanelOverview(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
 	_, page := env.get(t, "/admin")
-	for _, want := range []string{"Dashboard overview", "Configuration (display-only)", "total views", "plays (7 days)"} {
+	for _, want := range []string{"Dashboard overview", "Catalog Dramas", "views", "plays (7d)", "Player UX &amp; Custom Lists Limit", "Auth, Worker &amp; Security"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("/admin missing %q", want)
 		}

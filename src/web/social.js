@@ -187,13 +187,15 @@
     const wrap = el('div', ''); wrap.style.cssText = 'display:grid;gap:.6rem;margin-top:.7rem';
     for (const e of items) {
       const a = el('a', ''); a.style.cssText = 'display:flex;gap:.7rem;align-items:center;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.04);padding:.5rem;text-decoration:none;color:inherit';
-      a.href = /^s_[a-f0-9]{10}$/.test(e.series_id || '') ? '/series/' + encodeURIComponent(e.series_id)
-        : /^[0-9]{5,25}$/.test(e.video_id || '') ? '/resolve?url=' + encodeURIComponent(e.video_id) : '/';
-      if (/^[0-9]{5,25}$/.test(e.video_id || '')) {
-        const img = el('img'); img.style.cssText = 'width:2.6rem;height:3.9rem;object-fit:cover;border-radius:8px;flex:none'; img.src = '/s/c/' + e.video_id; img.alt = ''; img.loading = 'lazy'; a.append(img);
+      a.href = /^[0-9]{5,25}$/.test(e.video_id || '') ? '/watch/' + encodeURIComponent(e.video_id)
+        : /^[0-9]{5,25}$/.test(e.drama_id || '') ? '/drama/' + encodeURIComponent(e.drama_id) : '/';
+      if (/^[0-9]{5,25}$/.test(e.drama_id || '') || /^[0-9]{5,25}$/.test(e.video_id || '')) {
+        const img = el('img'); img.style.cssText = 'width:2.8rem;height:4.2rem;object-fit:cover;border-radius:8px;flex:none;background:#1a1a24';
+        img.src = e.cover || (e.drama_id ? '/s/d/' + e.drama_id : '/s/c/' + e.video_id); img.alt = ''; img.loading = 'lazy'; a.append(img);
       }
-      const body = el('span', ''); body.style.cssText = 'min-width:0;display:grid;gap:.15rem';
-      const label = e.episode ? 'Episode ' + Number(e.episode) : (e.caption || 'Watched');
+      const body = el('span', ''); body.style.cssText = 'min-width:0;display:grid;gap:.2rem;flex:1';
+      const dramaTitle = e.title || e.caption || (e.episode ? 'Episode ' + Number(e.episode) : 'Watched drama');
+      const label = e.episode ? dramaTitle + ' · Ep ' + Number(e.episode) : dramaTitle;
       const meta = el('small', 'sub', (e.finished ? 'Finished' : 'Resume') + (e.episodes > 1 ? ' · ' + e.episodes + ' episodes watched' : '') + (e.watched_at ? ' · ' + new Date(Number(e.watched_at) * 1000).toLocaleDateString() : ''));
       meta.style.margin = '0';
       body.append(el('strong', '', String(label)), meta);
@@ -216,8 +218,30 @@
     let data;
     try { data = await api('/api/lists'); } catch { box.textContent = ''; box.append(el('p', 'muted', 'Sign in to see your lists.')); return; }
     const lists = Array.isArray(data.lists) ? data.lists : [];
+    const maxLists = Number(data.max) || 20;
     box.textContent = '';
-    if (!lists.length) { box.append(el('p', 'muted', 'No lists yet. Open a drama and tap “Add to list”.')); return; }
+    const createBar = el('form', '');
+    createBar.style.cssText = 'display:flex;gap:.5rem;margin:.6rem 0 .85rem;align-items:center;flex-wrap:wrap';
+    const inp = el('input'); inp.type = 'text'; inp.maxLength = 40; inp.required = true;
+    inp.placeholder = 'New custom list name…'; inp.setAttribute('aria-label', 'New custom list name');
+    inp.style.cssText = 'flex:1;min-width:12rem;min-height:42px;padding:.45rem .8rem;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#1a1a24;color:#fff';
+    const cbtn = el('button', 'modeswitch', '+ Create list'); cbtn.type = 'submit';
+    cbtn.disabled = lists.length >= maxLists;
+    const cap = el('small', 'sub', lists.length + ' / ' + maxLists + ' lists'); cap.style.margin = '0';
+    createBar.append(inp, cbtn, cap);
+    createBar.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const nm = inp.value.trim();
+      if (!nm) return;
+      cbtn.disabled = true;
+      try {
+        await api('/api/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nm }) });
+        flash('List created');
+        loadListsPanel();
+      } catch { flash('Could not create list (limit reached?)'); cbtn.disabled = false; }
+    });
+    box.append(createBar);
+    if (!lists.length) { box.append(el('p', 'muted', 'No custom lists yet. Create one above or tap Save on any drama.')); return; }
     const wrap = el('div', ''); wrap.style.cssText = 'display:grid;gap:.6rem;margin-top:.7rem';
     for (const l of lists) {
       const row = el('div', ''); row.style.cssText = 'border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:.7rem;background:rgba(255,255,255,.04);display:grid;gap:.5rem';
@@ -259,6 +283,18 @@
     box.append(wrap);
   }
 
+  const activateListTab = (which) => {
+    document.querySelectorAll('.listtab').forEach((t) => {
+      const on = (t.dataset.listtab || 'saved') === which;
+      t.classList.toggle('active', on); t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    const panels = { saved: 'savedPanel', history: 'historyPanel', lists: 'listsPanel' };
+    Object.entries(panels).forEach(([key, id]) => { const p = document.getElementById(id); if (p) p.hidden = key !== which; });
+    if (which === 'history' && !loadedTabs.history) { loadedTabs.history = true; loadHistory(); }
+    if (which === 'lists' && !loadedTabs.lists) { loadedTabs.lists = true; loadListsPanel(); }
+  };
+  if (location.hash === '#history') activateListTab('history');
+  else if (location.hash === '#lists') activateListTab('lists');
   document.querySelectorAll('.listtab').forEach((tab) => tab.addEventListener('click', () => {
     const which = tab.dataset.listtab || 'saved';
     document.querySelectorAll('.listtab').forEach((t) => { t.classList.toggle('active', t === tab); t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });

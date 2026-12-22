@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -89,13 +90,24 @@ func (s *Store) PlaylistsForProfile(profileID int64) ([]Playlist, error) {
 	return out, rows.Err()
 }
 
+// MaxPlaylistsLimit returns the admin-configured per-profile custom list cap.
+func (s *Store) MaxPlaylistsLimit() int {
+	limit := maxPlaylistsPerProfile
+	if settings, err := s.AdminSettings(); err == nil {
+		if n, err := strconv.Atoi(strings.TrimSpace(settings[customListsLimitKey])); err == nil && n >= 1 && n <= 100 {
+			limit = n
+		}
+	}
+	return limit
+}
+
 // CreatePlaylist adds one named list, refusing past the per-profile cap.
 func (s *Store) CreatePlaylist(profileID int64, name string) (Playlist, bool, error) {
 	var n int
 	if err := s.reader().QueryRow(`SELECT COUNT(*) FROM playlists WHERE profile_id=?`, profileID).Scan(&n); err != nil {
 		return Playlist{}, false, err
 	}
-	if n >= maxPlaylistsPerProfile {
+	if n >= s.MaxPlaylistsLimit() {
 		return Playlist{}, false, nil
 	}
 	now := time.Now().Unix()
@@ -207,6 +219,8 @@ type HistoryEntry struct {
 	SeriesID   string `json:"series_id"`
 	VideoID    string `json:"video_id"`
 	Caption    string `json:"caption"`
+	DramaID    string `json:"drama_id,omitempty"`
+	Title      string `json:"title,omitempty"`
 	Cover      string `json:"cover"`
 	Episode    int    `json:"episode"`
 	PositionMs int64  `json:"position_ms"`
@@ -248,12 +262,35 @@ func (s *Store) HistoryForProfile(profileID int64, limit int) ([]HistoryEntry, e
 		if len(out) >= limit {
 			continue
 		}
+		if did := strings.TrimPrefix(series, "drama:"); did != series && did != "" {
+			e.DramaID = did
+		}
 		e.Finished = e.DurationMs > 0 && e.PositionMs >= e.DurationMs*9/10
 		e.Episodes = 1
 		seen[group] = len(out)
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].DramaID != "" {
+			if row, ok, err := s.CatalogGet(out[i].DramaID); err == nil && ok {
+				if row.TitleEn != "" {
+					out[i].Title = row.TitleEn
+				} else if row.Drama.Title != "" {
+					out[i].Title = row.Drama.Title
+				}
+				if out[i].Cover == "" && row.Drama.Cover != "" {
+					out[i].Cover = row.Drama.Cover
+				}
+			}
+		}
+		if out[i].Title == "" {
+			out[i].Title = out[i].Caption
+		}
+	}
+	return out, nil
 }
 
 // RenameProfile changes the name of one of the user's own profiles and returns it.
@@ -333,7 +370,7 @@ func (s *Server) handleGetLists(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "lists unavailable"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"lists": lists, "max": maxPlaylistsPerProfile})
+	writeJSON(w, http.StatusOK, map[string]any{"lists": lists, "max": s.st.MaxPlaylistsLimit()})
 }
 
 func (s *Server) handlePostList(w http.ResponseWriter, r *http.Request) {

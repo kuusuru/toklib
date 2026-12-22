@@ -285,3 +285,22 @@
     setImmersive(true);
   });
 })();
+
+  // Heart burst animation on like button click & episode dock pill binding
+  const likeBtn = document.getElementById('watchLikeBtn');
+  const heartBurst = document.getElementById('watchHeartBurst');
+  if (likeBtn && heartBurst) {
+    likeBtn.addEventListener('click', () => {
+      heartBurst.classList.remove('pop');
+      void heartBurst.offsetWidth;
+      heartBurst.classList.add('pop');
+    });
+  }
+  const epDock = document.getElementById('watchEpDock');
+  if (epDock) {
+    epDock.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      revealControls();
+      if (api.isSheetOpen()) api.closeSheet(); else api.openSheet();
+    });
+  }

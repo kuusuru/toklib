@@ -54,8 +54,8 @@ func TestWatchPlayerFirefoxPiPToggleIsolation(t *testing.T) {
 	for _, want := range []string{
 		`id="watchPauseFlash" class="pauseflash"`,
 		`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>`,
-		`id="watchFullscreen" class="wctl wctl-icon"`,
-		`id="watchMoreMenu" class="watchmore"`,
+		`id="watchFullscreen" class="dockbtn dockbtn-icon"`,
+		`id="watchContinuous" class="dockbtn dockbtn-icon on"`,
 		`id="watchLikeBtn"`,
 		// The glyph-only button must carry intrinsic size too, so it never renders as
 		// an empty pill when a engine drops the CSS rule (Mikaeel's phone, 18 Dec).

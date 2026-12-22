@@ -132,7 +132,7 @@ function ProfileMenu({ session }) {
         <div
           role="menu"
           aria-label="Account and profile menu"
-          className="absolute right-0 top-[calc(100%+8px)] z-50 w-64 overflow-hidden rounded-2xl border border-white/12 bg-popover/98 p-1.5 shadow-2xl backdrop-blur-xl"
+          className="absolute right-0 top-[calc(100%+8px)] z-[70] w-64 overflow-hidden rounded-2xl border border-white/15 bg-[#14141d] p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.88)] ring-1 ring-white/10"
         >
           <p className="px-2.5 pb-1 pt-1.5 text-[.66rem] font-bold uppercase tracking-[.12em] text-muted-foreground">
             Active profile

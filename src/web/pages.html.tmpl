@@ -17,6 +17,19 @@
 <title>{{.Title}} · TokLib</title>
 {{end}}
 
+{{define "sitenav"}}
+  <header class="sitenav">
+    <a class="sitenav-brand" href="/"><span class="sitenav-mark" aria-hidden="true">TL</span><span>TokLib</span></a>
+    <nav class="sitenav-links" aria-label="Main">
+      <a href="/">Discover</a>
+      <a href="/discover?tab=categories">Browse</a>
+      <a href="/mylist">My List</a>
+    </nav>
+    <span class="spacer"></span>
+    <div id="siteProfileSlot"></div>
+  </header>
+{{end}}
+
 {{define "drawer"}}
 <aside id="drawer" class="drawer" hidden aria-label="Library">
   <div class="drawer-head"><strong>Library</strong><button id="closeDrawer" class="iconbtn" type="button" aria-label="Close">Close</button></div>
@@ -174,65 +187,114 @@
     </section>
     {{end}}
     {{if .Center.Flash}}<p class="sub" role="status">{{.Center.Flash}}</p>{{end}}
-    <section aria-label="Admin Center">
-      <h2>Admin Center</h2>
-      <section aria-label="Dashboard overview"><h3>Dashboard overview</h3>
-        <p class="sub">Users: {{.Center.UserCount}} · profiles: {{.Center.ProfileCount}} · active sessions: {{.Center.SessionCount}} · dramas: {{.Catalog.Total}} · total views: {{.Catalog.ViewsTotal}} · plays (7 days): {{.Center.Plays7d}}</p>
-        <p class="sub">Cache: {{if .Center.CacheEnabled}}enabled, {{.Center.CacheHits}} hits / {{.Center.CacheMisses}} misses, {{.Center.CacheUsedBytes}} of {{.Center.CacheCapacity}} bytes{{else}}not enabled{{end}} · database: {{.Center.DBBytes}} bytes</p>
-        <p class="sub">Genres: {{.Center.GenreCount}} ({{.Center.GenreLinks}} drama-genre links) · reviews: {{.Center.ReviewPending}} pending / {{.Center.ReviewApproved}} approved / {{.Center.ReviewRejected}} rejected · translations: {{.Translations.Pending}} pending / {{.Translations.Translated}} translated</p>
-      </section>
-      <section aria-label="Configuration (display-only)"><h3>Configuration (display-only)</h3>
-        <p class="sub">Clerk configured: {{if .Center.ClerkConfigured}}yes{{else}}no{{end}} · admin gate: {{.Center.AdminGateMode}}{{if .Center.PublicOrigin}} · public origin: {{.Center.PublicOrigin}}{{end}} · worker: {{if .Center.WorkerEnabled}}enabled{{else}}disabled{{end}} ({{.Center.WorkerState}}) · translator paused: {{if eq .Center.TranslatorPaused "1"}}yes{{else}}no{{end}} · trending source: {{.Center.TrendingSource}}</p>
-        <p class="sub">Settings below are editable from this page (admin_settings); everything else here is read-only from existing config, no secrets shown.</p>
-      </section>
-      <nav aria-label="Admin sections">
-        <a href="/admin">Dashboard</a> · <a href="/admin/genres">Genres</a> · <a href="/admin/reviews">Reviews</a> · <a href="/admin/feed">Feed</a> · <a href="/admin/api/translations">Translator API</a>
+    <div class="admin-hero">
+      <div>
+        <h1>TokLib Admin Dashboard</h1>
+        <p class="sub" style="margin:.25rem 0 0">Live catalog, cache, worker health, and runtime controls</p>
+      </div>
+      <nav class="admin-nav" aria-label="Admin sections">
+        <a href="/admin" aria-current="page">Dashboard</a>
+        <a href="/admin/genres">Genres</a>
+        <a href="/admin/reviews">Reviews</a>
+        <a href="/admin/hq">HQ Gate</a>
+        <a href="/admin/feed">Feed</a>
+        <a href="/">Open App ↗</a>
       </nav>
-      <section aria-label="Auth and Access"><h3>Auth &amp; Access</h3>
-        <p class="sub">Clerk configured: {{if .Center.ClerkConfigured}}yes{{else}}no{{end}} · gate: {{.Center.AdminGateMode}} · {{.Center.UserCount}} signed-in users · {{.Center.ProfileCount}} profiles · {{.Center.SessionCount}} active sessions{{if .Center.PublicOrigin}} · public origin {{.Center.PublicOrigin}}{{end}}</p>
+    </div>
+
+    <div class="admin-kpis" aria-label="Dashboard overview">
+      <div class="admin-kpi">
+        <span class="admin-kpi-label">Catalog Dramas</span>
+        <span class="admin-kpi-val">{{.Catalog.Total}}</span>
+        <span class="admin-kpi-sub">{{.Catalog.Ranked}} ranked · {{.Catalog.Hot}} HOT · {{.Catalog.New}} NEW · {{.Catalog.ViewsTotal}} views</span>
+      </div>
+      <div class="admin-kpi">
+        <span class="admin-kpi-label">Users &amp; Profiles</span>
+        <span class="admin-kpi-val">{{.Center.UserCount}} / {{.Center.ProfileCount}}</span>
+        <span class="admin-kpi-sub">{{.Center.SessionCount}} active sessions · {{.Center.Plays7d}} plays (7d)</span>
+      </div>
+      <div class="admin-kpi">
+        <span class="admin-kpi-label">Hot Cache &amp; Telegram S3</span>
+        <span class="admin-kpi-val">{{if .Center.CacheEnabled}}{{.Center.CacheHits}} hits{{else}}Off{{end}}</span>
+        <span class="admin-kpi-sub">{{if .Center.CacheEnabled}}{{.Center.CacheMisses}} misses · Cold hits: {{.Center.ColdHits}} · DB: {{.Center.DBBytes}} B{{else}}Cache disabled{{end}}</span>
+      </div>
+      <div class="admin-kpi">
+        <span class="admin-kpi-label">Moderation &amp; Genres</span>
+        <span class="admin-kpi-val">{{.Center.ReviewPending}} pending</span>
+        <span class="admin-kpi-sub">{{.Center.GenreCount}} genres ({{.Center.GenreLinks}} links) · {{.Translations.Pending}} translations pending</span>
+      </div>
+    </div>
+
+    <div class="admin-grid">
+      <section class="admin-card" aria-label="Featured and seasonal shelf">
+        <h3>Featured / Seasonal Shelf</h3>
+        <p class="sub">Status: <span class="admin-badge{{if ne (index .Center.Settings "featured_shelf_enabled") "1"}} warn{{end}}">{{if eq (index .Center.Settings "featured_shelf_enabled") "1"}}Enabled{{else}}Disabled{{end}}</span> · Genre: <strong>{{if index .Center.Settings "featured_shelf_genre"}}{{index .Center.Settings "featured_shelf_genre"}}{{else}}none{{end}}</strong> · Label: <strong>{{if index .Center.Settings "featured_shelf_label"}}{{index .Center.Settings "featured_shelf_label"}}{{else}}genre name{{end}}</strong></p>
+        <div class="admin-actions">
+          <form action="/admin/settings" method="post"><input type="hidden" name="key" value="featured_shelf_enabled"><input type="hidden" name="value" value="1"><button type="submit">Enable shelf</button></form>
+          <form action="/admin/settings" method="post"><input type="hidden" name="key" value="featured_shelf_enabled"><input type="hidden" name="value" value="0"><button type="submit">Disable shelf</button></form>
+        </div>
+        <form class="admin-form-row" action="/admin/settings" method="post">
+          <input type="hidden" name="key" value="featured_shelf_genre">
+          <select name="value" aria-label="Featured shelf genre"><option value="">None</option>{{range .Center.Genres}}<option value="{{.Slug}}"{{if eq .Slug (index $.Center.Settings "featured_shelf_genre")}} selected{{end}}>{{.Name}} ({{.Count}})</option>{{end}}</select>
+          <button type="submit">Save genre</button>
+        </form>
+        <form class="admin-form-row" action="/admin/settings" method="post">
+          <input type="hidden" name="key" value="featured_shelf_label">
+          <input name="value" type="text" maxlength="40" placeholder="Custom shelf label" value="{{index .Center.Settings "featured_shelf_label"}}" aria-label="Featured shelf label">
+          <button type="submit">Save label</button>
+        </form>
       </section>
-      <section aria-label="Auto-translator"><h3>Auto-translator</h3>
-        <p class="sub">Translator paused: {{if eq .Center.TranslatorPaused "1"}}yes{{else}}no{{end}} · model {{.Translations.Model}} · {{.Translations.KeyCount}} key(s) · {{.Translations.Pending}} pending · {{.Translations.Translated}} translated · {{.Translations.EnglishSkipped}} English-skipped</p>
-        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="translator_paused"><input type="hidden" name="value" value="1"><button type="submit">Pause translator</button></form>
-        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="translator_paused"><input type="hidden" name="value" value="0"><button type="submit">Resume translator</button></form>
-        <form action="/admin/translations/translate" method="post"><button type="submit">Translate next batch</button></form>
-        <p class="sub">Translator API: <code data-copy-text="/admin/api/translations">/admin/api/translations</code> <button type="button" data-copy="/admin/api/translations">Copy</button></p>
+
+      <section class="admin-card" aria-label="Player UX settings">
+        <h3>Player UX &amp; Custom Lists Limit</h3>
+        <p class="sub">Up-next: <strong>{{index .Center.Settings "player_up_next_enabled"}}</strong> ({{index .Center.Settings "player_up_next_seconds"}}s) · Autoplay default: <strong>{{index .Center.Settings "player_autoplay_default"}}</strong> · Custom lists cap: <strong>{{index .Center.Settings "custom_lists_limit"}}</strong>/profile</p>
+        <div class="admin-actions">
+          <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_up_next_enabled"><input type="hidden" name="value" value="1"><button type="submit">Enable up-next</button></form>
+          <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_up_next_enabled"><input type="hidden" name="value" value="0"><button type="submit">Disable up-next</button></form>
+          <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_autoplay_default"><input type="hidden" name="value" value="1"><button type="submit">Autoplay on</button></form>
+          <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_autoplay_default"><input type="hidden" name="value" value="0"><button type="submit">Autoplay off</button></form>
+        </div>
+        <form class="admin-form-row" action="/admin/settings" method="post">
+          <input type="hidden" name="key" value="player_up_next_seconds">
+          <label>Up-next (3–10s) <input name="value" type="number" min="3" max="10" value="{{index .Center.Settings "player_up_next_seconds"}}" style="width:4.5rem"></label>
+          <button type="submit">Save</button>
+        </form>
+        <form class="admin-form-row" action="/admin/settings" method="post">
+          <input type="hidden" name="key" value="custom_lists_limit">
+          <label>Custom lists limit (1–100) <input name="value" type="number" min="1" max="100" value="{{index .Center.Settings "custom_lists_limit"}}" style="width:5rem"></label>
+          <button type="submit">Save limit</button>
+        </form>
       </section>
-      <section aria-label="Genres"><h3>Genres &amp; collections</h3>
-        <p class="sub">{{.Center.GenreCount}} genres · {{.Center.GenreLinks}} drama-genre links · <a href="/admin/genres">Open genre admin</a> · <a href="/admin/hq">Open HQ gate</a></p>
+
+      <section class="admin-card" aria-label="Media cache">
+        <h3>Media Cache &amp; Telegram S3</h3>
+        <p class="sub">{{if .Center.CacheEnabled}}Hot cache: <strong>{{.Center.CacheHits}}</strong> hits / <strong>{{.Center.CacheMisses}}</strong> misses · Used: {{.Center.CacheUsedBytes}} / {{.Center.CacheCapacity}} B · Fill failures: {{.Center.CacheFillFailures}}{{else}}Cache disabled{{end}}</p>
+        <p class="sub">{{if .Center.ColdEnabled}}Telegram cold tier: <strong>{{.Center.ColdHits}}</strong> hits / {{.Center.ColdMisses}} misses · {{.Center.ColdBytes}} B · Queued: {{.Center.UploadQueue}} up / {{.Center.PromoteQueue}} promote · Failures: {{.Center.UploadsFailed}} up / {{.Center.PromotesFailed}} promote{{else}}Telegram cold tier off{{end}}</p>
+        <div class="admin-actions"><a class="modeswitch" href="/api/cache/stats">View JSON Cache Stats</a></div>
       </section>
-      <section aria-label="Search and Trending"><h3>Search &amp; Trending</h3>
-        <p class="sub">{{.Catalog.Total}} dramas · {{.Center.Plays7d}} plays in the last 7 days · trending source: {{.Center.TrendingSource}}</p>
+
+      <section class="admin-card" aria-label="Auto-translator">
+        <h3>Auto-Translator</h3>
+        <p class="sub">Status: <span class="admin-badge{{if eq .Center.TranslatorPaused "1"}} warn{{end}}">{{if eq .Center.TranslatorPaused "1"}}Paused{{else}}Active{{end}}</span> · Model: {{.Translations.Model}} · {{.Translations.Pending}} pending / {{.Translations.Translated}} translated</p>
+        <div class="admin-actions">
+          <form action="/admin/settings" method="post"><input type="hidden" name="key" value="translator_paused"><input type="hidden" name="value" value="0"><button type="submit">Resume</button></form>
+          <form action="/admin/settings" method="post"><input type="hidden" name="key" value="translator_paused"><input type="hidden" name="value" value="1"><button type="submit">Pause</button></form>
+          <form action="/admin/translations/translate" method="post"><button type="submit">Translate next batch</button></form>
+        </div>
+        <p class="sub" style="margin-top:.65rem">API: <code data-copy-text="/admin/api/translations">/admin/api/translations</code> <button type="button" data-copy="/admin/api/translations">Copy</button></p>
       </section>
-      <section aria-label="Reviews"><h3>Reviews moderation</h3>
-        <p class="sub">{{.Center.ReviewPending}} pending · {{.Center.ReviewApproved}} approved · {{.Center.ReviewRejected}} rejected · <a href="/admin/reviews">Open moderation queue</a></p>
+
+      <section class="admin-card" aria-label="Auth and Access">
+        <h3>Auth, Worker &amp; Security</h3>
+        <p class="sub">Clerk: {{if .Center.ClerkConfigured}}configured{{else}}off{{end}} · Admin gate: <strong>{{.Center.AdminGateMode}}</strong> · Worker: <strong>{{.Center.WorkerState}}</strong> ({{if .Center.WorkerEnabled}}enabled{{else}}disabled{{end}}){{if .Center.PublicOrigin}} · Origin: {{.Center.PublicOrigin}}{{end}}</p>
+        <p class="sub">Trending source: {{.Center.TrendingSource}} · Headers: no-store, noindex, frame-ancestors none</p>
+        <div class="admin-actions">
+          <a class="modeswitch" href="/admin/genres">Manage Genres</a>
+          <a class="modeswitch" href="/admin/reviews">Moderate Reviews ({{.Center.ReviewPending}})</a>
+          <a class="modeswitch" href="/admin/hq">HQ Quality Gate</a>
+        </div>
       </section>
-      <section aria-label="Media cache"><h3>Media cache / Telegram offload &amp; playback failures</h3>
-        <p class="sub">{{if .Center.CacheEnabled}}Cache enabled · {{.Center.CacheHits}} hits · {{.Center.CacheMisses}} misses · {{.Center.CacheUsedBytes}} of {{.Center.CacheCapacity}} bytes used · media fill failures: {{.Center.CacheFillFailures}}{{if .Center.ColdEnabled}} · Telegram cold tier on: {{.Center.ColdHits}} cold hits · {{.Center.ColdMisses}} cold misses · {{.Center.ColdBytes}} cold bytes · {{.Center.UploadsFailed}} upload failure(s), {{.Center.PromotesFailed}} promote failure(s), {{.Center.PromoteQueue}} promote(s) queued, {{.Center.UploadQueue}} upload(s) queued{{else}} · Telegram cold tier off{{end}} · <a href="/api/cache/stats">full cache stats</a>{{else}}Cache not enabled{{end}}</p>
-      </section>
-      <section aria-label="TikTok worker"><h3>TikTok worker</h3>
-        <p class="sub">Enabled: {{if .Center.WorkerEnabled}}yes{{else}}no{{end}} · state: {{.Center.WorkerState}} · password login saved: {{if .Center.WorkerPasswordSet}}yes{{else}}no{{end}}</p>
-      </section>
-      <section aria-label="Storage and Security"><h3>Storage &amp; Security</h3>
-        <p class="sub">Database: {{.Center.DBBytes}} bytes · cache used: {{.Center.CacheUsedBytes}} bytes · gate: {{.Center.AdminGateMode}} · headers: no-store, noindex, frame-ancestors none</p>
-      </section>
-      <section aria-label="Player UX settings"><h3>Player UX settings</h3>
-        <p class="sub">Current: up-next enabled {{index .Center.Settings "player_up_next_enabled"}} ({{index .Center.Settings "player_up_next_seconds"}}s), autoplay default {{index .Center.Settings "player_autoplay_default"}}.</p>
-        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_up_next_enabled"><input type="hidden" name="value" value="0"><button type="submit">Disable up-next</button></form>
-        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_up_next_enabled"><input type="hidden" name="value" value="1"><button type="submit">Enable up-next</button></form>
-        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_up_next_seconds"><label>Up-next seconds (3-10) <input name="value" type="number" min="3" max="10" value="{{index .Center.Settings "player_up_next_seconds"}}"></label><button type="submit">Save up-next seconds</button></form>
-        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_autoplay_default"><input type="hidden" name="value" value="0"><button type="submit">Autoplay default off</button></form>
-        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="player_autoplay_default"><input type="hidden" name="value" value="1"><button type="submit">Autoplay default on</button></form>
-      </section>
-      <section aria-label="Featured and seasonal shelf"><h3>Featured / seasonal shelf</h3>
-        <p class="sub">Current: {{if eq (index .Center.Settings "featured_shelf_enabled") "1"}}enabled{{else}}disabled{{end}} · genre {{if index .Center.Settings "featured_shelf_genre"}}{{index .Center.Settings "featured_shelf_genre"}}{{else}}none{{end}} · label {{if index .Center.Settings "featured_shelf_label"}}{{index .Center.Settings "featured_shelf_label"}}{{else}}genre name{{end}}.</p>
-        <p class="sub">Shown on the home hub as its own rail when enabled and the genre has dramas with posters. Swap the genre or label any time; no deploy needed.</p>
-        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="featured_shelf_enabled"><input type="hidden" name="value" value="1"><button type="submit">Enable shelf</button></form>
-        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="featured_shelf_enabled"><input type="hidden" name="value" value="0"><button type="submit">Disable shelf</button></form>
-        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="featured_shelf_genre"><label>Genre <select name="value" aria-label="Featured shelf genre"><option value="">None</option>{{range .Center.Genres}}<option value="{{.Slug}}"{{if eq .Slug (index $.Center.Settings "featured_shelf_genre")}} selected{{end}}>{{.Name}} ({{.Count}})</option>{{end}}</select></label><button type="submit">Save genre</button></form>
-        <form action="/admin/settings" method="post"><input type="hidden" name="key" value="featured_shelf_label"><label>Label (up to 40 characters) <input name="value" type="text" maxlength="40" value="{{index .Center.Settings "featured_shelf_label"}}" aria-label="Featured shelf label"></label><button type="submit">Save label</button></form>
-      </section>
-    </section>
+    </div>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "admin.js"}}" defer></script>
@@ -414,11 +476,8 @@
 <html lang="en">
 <head>{{template "head" .}}</head>
 <body class="loginpage"{{if .PublishableKey}} data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}"{{end}}>
-  <header class="topbar">
-    <a class="brand" href="/">TokLib</a>
-    <span class="spacer"></span>
-    <button id="manageProfilesBtn" class="modeswitch" type="button" aria-pressed="false">Manage profiles</button>
-  </header>
+{{template "sitenav" .}}
+  <div style="max-width:34rem;margin:.75rem auto 0;padding:0 1rem;display:flex;justify-content:flex-end"><button id="manageProfilesBtn" class="modeswitch" type="button" aria-pressed="false">Manage profiles</button></div>
   <main class="loginwrap">
     <h1>Who's watching?</h1>
     <div class="profilegrid who-grid" id="profileGrid">
@@ -484,11 +543,7 @@
 <html lang="en">
 <head>{{template "head" .}}</head>
 <body class="loginpage">
-  <header class="topbar">
-    <a class="brand" href="/">TokLib</a>
-    <span class="spacer"></span>
-    <button id="signOutBtn" class="modeswitch" type="button">Sign out</button>
-  </header>
+{{template "sitenav" .}}
   <main class="loginwrap">
     <h1>What do you like to watch?</h1>
     <p class="sub">Pick genres and we will build your For You shelf. You can skip this and change it later.</p>
@@ -508,8 +563,9 @@
 <body class="discoverpage">
   <header class="dischead">
     <div class="discheadrow">
-      <a class="brand discbrand" href="/discover"><span class="brandmark" aria-hidden="true">▶</span>TokLib</a>
+      <a class="sitenav-brand" href="/"><span class="sitenav-mark" aria-hidden="true">TL</span><span>TokLib</span></a>
       <span class="spacer"></span>
+      <div id="siteProfileSlot"></div>
     </div>
     <form class="dsearch" action="/discover" method="get" autocomplete="off">
       <span class="dsearchicon" aria-hidden="true">⌕</span>
@@ -857,6 +913,7 @@
         {{if .NextHref}}<a class="centerbtn" href="{{.NextHref}}" data-act="next" aria-label="Next episode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5.4 4.6 15 12 5.4 19.4"/><rect x="16.2" y="4.6" width="2.4" height="14.8" rx="1"/></svg></a>{{else if .NextLocked}}<button class="centerbtn" type="button" data-act="next" data-locked-next="{{.NextLocked}}" aria-label="Next episode locked"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5.4 4.6 15 12 5.4 19.4"/><rect x="16.2" y="4.6" width="2.4" height="14.8" rx="1"/></svg></button>{{end}}
       </div>
       <div id="watchPauseFlash" class="pauseflash" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.4" height="16" rx="1.2"/><rect x="14.1" y="4" width="4.4" height="16" rx="1.2"/></svg></div>
+      <div id="watchHeartBurst" class="heartburst" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></div>
       <div class="watchrail" aria-label="Video actions">
         {{if .BookmarkKey}}<button class="railbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-act="mylist" data-kind="{{.BookmarkKind}}" data-key="{{.BookmarkKey}}" data-label="{{.BookmarkLabel}}" data-subtitle="{{.BookmarkSubtitle}}" aria-pressed="{{.Saved}}" aria-label="My List"><span class="railico" aria-hidden="true">♡</span><span class="raillabel">{{if .Saved}}Saved{{else}}My List{{end}}</span></button>{{end}}
         <button class="railbtn" id="watchLikeBtn" type="button" data-act="like" aria-label="Like" aria-pressed="false"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span>Like</span></button>
@@ -866,13 +923,13 @@
     </section>
     <div class="watchbottom">
       <input id="watchScrub" class="watchscrub" type="range" min="0" max="1000" value="0" aria-label="Seek">
-      <div class="watchtime"><span id="watchTimeCur">00:00</span><button id="watchMoreBtn" class="watchmorebtn" type="button" aria-label="More options" aria-expanded="false" aria-controls="watchMoreMenu">•••</button><span id="watchTimeTotal">{{if .DurationLabel}}{{.DurationLabel}}{{else}}00:00{{end}}</span></div>
-    </div>
-    <div id="watchMoreMenu" class="watchmore" hidden role="group" aria-label="Playback options">
-      <button id="watchSpeed" class="wctl" type="button" data-act="speed" aria-label="Playback speed">1x</button>
-      <button id="watchMute" class="wctl" type="button" data-act="mute" aria-label="Mute">Mute</button>
-      <button id="watchContinuous" class="wctl on" type="button" data-act="continuous" aria-pressed="true" aria-label="Autoplay next episode">Autoplay</button>
-      <button id="watchFullscreen" class="wctl wctl-icon" type="button" data-act="fullscreen" aria-label="Fullscreen, hide controls"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+      <div class="watchtime"><span id="watchTimeCur">00:00</span><span id="watchTimeTotal">{{if .DurationLabel}}{{.DurationLabel}}{{else}}00:00{{end}}</span></div>
+      <div class="watchdock" role="group" aria-label="Playback controls">
+        {{if .Episodes}}<button id="watchEpDock" class="watcheppill" type="button" data-act="episodes" aria-label="Open episodes"><span class="eppillico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><polygon points="10 9 15 12 10 15" fill="currentColor" stroke="none"/></svg></span><span class="eppilltext">Episode {{.Episode}}{{if .EpisodeTotal}}/{{.EpisodeTotal}}{{end}}</span><span class="eppillchev" aria-hidden="true">⌃</span></button>{{else}}<span class="spacer"></span>{{end}}
+        <button id="watchSpeed" class="dockbtn" type="button" data-act="speed" aria-label="Playback speed">1x</button>
+        <button id="watchContinuous" class="dockbtn dockbtn-icon on" type="button" data-act="continuous" aria-pressed="true" aria-label="Autoplay next episode" title="Autoplay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>
+        <button id="watchFullscreen" class="dockbtn dockbtn-icon" type="button" data-act="fullscreen" aria-label="Fullscreen" title="Fullscreen"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+      </div>
     </div>
     <section id="endCard" class="endcard" hidden aria-label="Up next">
       <div class="endcardbox">
@@ -935,7 +992,7 @@
 <html lang="en">
 <head>{{template "head" .}}</head>
 <body class="mylistpage">
-  <header class="dramatop simple"><a class="brand" href="/discover">TokLib</a><span class="spacer"></span></header>
+{{template "sitenav" .}}
   <main class="listwrap">
     <div class="listhead"><h1>My List</h1><a class="pillbtn ghost" href="/discover">Discover</a></div>
     <div role="tablist" aria-label="My List views" style="display:flex;gap:.45rem;flex-wrap:wrap">
@@ -944,13 +1001,9 @@
       <button type="button" role="tab" class="tag listtab" data-listtab="lists" aria-selected="false">My lists</button>
     </div>
     <div id="savedPanel">
-    {{if .Empty}}<div class="listempty"><p class="sub">Nothing saved yet. Open a drama and tap My List, or start watching to keep your place here.</p><a class="pillbtn" href="/discover">Discover dramas</a></div>{{end}}
-    {{if .Continue}}
-    <section><div class="secheadrow"><h2>Continue watching</h2><span class="sub smallnote">Recently watched</span></div><div class="moregrid savedgrid">
-      {{range .Continue}}<a class="morecard" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span><strong>{{if .Title}}{{.Title}}{{else if .Part}}Episode {{.Part}}{{else}}{{.Caption}}{{end}}</strong><span class="dramameta">{{if .Part}}<span>Ep {{.Part}}{{if .EpisodeTotal}} of {{.EpisodeTotal}}{{end}}</span><span class="dotsep">·</span>{{end}}<span class="pos">Resume at {{.PositionLabel}}</span></span>{{if .Pct}}<span class="contbar" aria-hidden="true"><i style="width:{{.Pct}}%"></i></span>{{end}}</a>{{end}}
-    </div></section>{{end}}
+    {{if and (not .Saved) (not .Other)}}<div class="listempty"><p class="sub">Nothing saved for later yet. Open any drama and tap Save to add it to your watchlist.</p><a class="pillbtn" href="/">Discover dramas</a></div>{{end}}
     {{if .Saved}}
-    <section><div class="secheadrow"><h2>Saved dramas</h2><span class="sub smallnote">{{len .Saved}} saved</span></div><div class="moregrid savedgrid">
+    <section><div class="secheadrow"><h2>Saved for later</h2><span class="sub smallnote">{{len .Saved}} saved</span></div><div class="moregrid savedgrid">
       {{range .Saved}}<a class="morecard" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span><strong>{{.Title}}</strong><span class="dramameta">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}</span></a>{{end}}
     </div></section>{{end}}
     {{if .Other}}
@@ -958,7 +1011,15 @@
       {{range .Other}}<li><a href="{{.Href}}"><strong>{{.Label}}</strong><small>{{if .Subtitle}}{{.Subtitle}}{{else}}{{.Kind}}{{end}}</small></a></li>{{end}}
     </ul></section>{{end}}
     </div>
-    <section id="historyPanel" hidden aria-label="Watch history"><div class="secheadrow"><h2>History</h2><span class="sub smallnote">What you have watched, most recent first</span></div><div id="historyRows"></div></section>
+    <section id="historyPanel" hidden aria-label="Watch history">
+      {{if .Continue}}
+      <div style="margin-bottom:1.5rem"><div class="secheadrow"><h2>Continue watching</h2><span class="sub smallnote">Pick up where you left off</span></div><div class="moregrid savedgrid">
+        {{range .Continue}}<a class="morecard" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span><strong>{{if .Title}}{{.Title}}{{else if .Part}}Episode {{.Part}}{{else}}{{.Caption}}{{end}}</strong><span class="dramameta">{{if .Part}}<span>Ep {{.Part}}{{if .EpisodeTotal}} of {{.EpisodeTotal}}{{end}}</span><span class="dotsep">·</span>{{end}}<span class="pos">Resume at {{.PositionLabel}}</span></span>{{if .Pct}}<span class="contbar" aria-hidden="true"><i style="width:{{.Pct}}%"></i></span>{{end}}</a>{{end}}
+      </div></div>
+      {{end}}
+      <div class="secheadrow"><h2>Full watch history</h2><span class="sub smallnote">Most recent first</span></div>
+      <div id="historyRows"></div>
+    </section>
     <section id="listsPanel" hidden aria-label="Your lists"><div class="secheadrow"><h2>My lists</h2><span class="sub smallnote">Your custom lists</span></div><div id="listsRows"></div></section>
   </main>
   <nav class="bottomnav" aria-label="Main"><a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a><a href="/discover?tab=categories"><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a><a class="active" href="/mylist" aria-current="page"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a><a href="/profiles"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a></nav>

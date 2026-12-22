@@ -177,3 +177,85 @@
 .watchtop .roundback { background: rgba(9,9,13,.62); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(10px); }
 .watchrail .railico { background: rgba(9,9,13,.56); border: 1px solid rgba(255,255,255,.15); backdrop-filter: blur(10px); transition: transform 140ms ease, background 140ms ease; }
 .watchrail .railbtn:active .railico { transform: scale(.92); }
+
+/* TikTok + Netflix Player v3: clean center play only, heart-burst like animation,
+   and sleek bottom dock (Episode tray pill + speed + autoplay icon + fullscreen icon) */
+.watchcenter { gap: 0; pointer-events: none; }
+.watchcenter .centerplay {
+  pointer-events: auto;
+  width: 4.5rem; height: 4.5rem; border-radius: 50%;
+  background: rgba(9,9,13,.45); border: 1px solid rgba(255,255,255,.18);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 34px rgba(0,0,0,.45);
+  transition: opacity .22s ease, transform .22s cubic-bezier(.22,1,.36,1);
+}
+.watchcenter .centerplay:active { transform: scale(.9); }
+.watchstage.playing .watchcenter .centerplay { opacity: 0; transform: scale(.86); pointer-events: none; }
+.watchcenter .centerbtn { display: none !important; }
+.pauseflash { pointer-events: none; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+
+/* TikTok-style floating heart pop animation */
+.heartburst {
+  position: absolute; left: 50%; top: 50%; z-index: 20;
+  width: 5.5rem; height: 5.5rem; pointer-events: none;
+  color: #fe2c55; opacity: 0; transform: translate(-50%, -50%) scale(.3);
+  filter: drop-shadow(0 8px 24px rgba(254,44,85,.6));
+}
+.heartburst.pop { animation: tl-heart-pop .72s cubic-bezier(.22,1,.36,1) forwards; }
+@keyframes tl-heart-pop {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(-10deg); }
+  25%  { opacity: 1; transform: translate(-50%, -56%) scale(1.18) rotate(6deg); }
+  55%  { opacity: .95; transform: translate(-50%, -62%) scale(1) rotate(-2deg); }
+  100% { opacity: 0; transform: translate(-50%, -95%) scale(1.35) rotate(0deg); }
+}
+
+/* TikTok right action rail: crisp icon-first stack without bulky dark circles */
+.watchrail { gap: .75rem; bottom: calc(5.8rem + env(safe-area-inset-bottom, 0px)); }
+.watchrail .railico {
+  width: 2.75rem; height: 2.75rem;
+  background: rgba(9,9,13,.38); border: 1px solid rgba(255,255,255,.14);
+  backdrop-filter: blur(8px);
+}
+.watchrail .railbtn.liked .railico {
+  background: rgba(254,44,85,.25); border-color: #fe2c55; color: #fe2c55;
+  animation: tl-like-bounce .34s cubic-bezier(.22,1,.36,1);
+}
+@keyframes tl-like-bounce {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.26); }
+  100% { transform: scale(1); }
+}
+
+/* TikTok bottom dock: slim progress bar + [Episode X/Y ^] [1x] [Autoplay] [Fullscreen] */
+.watchbottom {
+  padding: .35rem .75rem calc(env(safe-area-inset-bottom, 0px) + .55rem);
+  background: linear-gradient(transparent, rgba(0,0,0,.88) 42%);
+  gap: .45rem;
+}
+.watchdock {
+  display: flex; align-items: center; gap: .45rem; width: 100%;
+  max-width: min(100%, calc(100dvh * 9 / 16)); margin: 0 auto;
+}
+.watchdock .watcheppill {
+  flex: 1 1 auto; min-width: 0; min-height: 2.55rem; padding: 0 .85rem;
+  background: rgba(255,255,255,.11); border: 1px solid rgba(255,255,255,.14);
+  backdrop-filter: blur(12px); border-radius: 999px;
+  display: inline-flex; align-items: center; gap: .5rem; color: #fff;
+  font-size: .8rem; font-weight: 700; cursor: pointer;
+}
+.watchdock .watcheppill:active { transform: scale(.985); }
+.watchdock .eppilltext { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.watchdock .dockbtn {
+  flex: none; min-width: 2.55rem; height: 2.55rem; padding: 0 .65rem;
+  border-radius: 999px; border: 1px solid rgba(255,255,255,.14);
+  background: rgba(255,255,255,.11); backdrop-filter: blur(12px);
+  color: #fff; font-size: .76rem; font-weight: 800; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: background .16s ease, border-color .16s ease, transform .14s ease;
+}
+.watchdock .dockbtn:active { transform: scale(.92); }
+.watchdock .dockbtn.on {
+  background: rgba(254,44,85,.22); border-color: rgba(254,44,85,.6); color: #ff9eb0;
+}
+.watchdock .dockbtn-icon { width: 2.55rem; padding: 0; }
+.watchdock .dockbtn-icon svg { width: 1.05rem; height: 1.05rem; display: block; }

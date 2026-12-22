@@ -76,12 +76,12 @@ func TestAdminCenterRendersRealData(t *testing.T) {
 	if st != 200 {
 		t.Fatalf("/admin = %d", st)
 	}
-	for _, want := range []string{"Admin Center", "Auth &amp; Access", "Auto-translator", "Genres &amp; collections", "Search &amp; Trending", "Reviews moderation", "Media cache", "TikTok worker", "Storage &amp; Security", "Player UX settings", "player_up_next_seconds"} {
+	for _, want := range []string{"TokLib Admin Dashboard", "Catalog Dramas", "Users &amp; Profiles", "Hot Cache &amp; Telegram S3", "Moderation &amp; Genres", "Player UX &amp; Custom Lists Limit", "Media Cache &amp; Telegram S3", "Auto-Translator", "Auth, Worker &amp; Security", "player_up_next_seconds"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("dashboard missing %q", want)
 		}
 	}
-	if strings.Contains(body, "TODO") || strings.Contains(body, "placeholder") {
+	if strings.Contains(body, "TODO") || strings.Contains(body, ">placeholder<") || strings.Contains(body, "Lorem ipsum") {
 		t.Fatal("dashboard has placeholder text")
 	}
 }

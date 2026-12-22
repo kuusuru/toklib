@@ -2536,4 +2536,76 @@
 
   const watchRootEl = document.getElementById('watchRoot');
   if (watchRootEl) initWatch(watchRootEl);
+
+  // Site-wide consistent profile menu on every Go SSR page (/onboarding, /mylist, /discover, /profiles, /drama, etc.)
+  const profileSlot = document.getElementById('siteProfileSlot');
+  if (profileSlot) {
+    api('/api/session').then((s) => {
+      if (!s || !s.clerk_enabled) return;
+      if (!s.signed_in) {
+        const a = el('a', 'modeswitch', 'Sign in'); a.href = '/signin';
+        profileSlot.append(a); return;
+      }
+      const name = s.profile_name || 'Profile';
+      const init = name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase() || 'TL';
+      const wrap = el('div', 'siteprofile');
+      const btn = el('button', 'siteprofile-btn'); btn.type = 'button';
+      btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false');
+      const av = el('span', 'siteprofile-av', init); av.setAttribute('aria-hidden', 'true');
+      const nm = el('span', '', name); nm.style.cssText = 'max-width:6.5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+      const ch = el('span', '', '▾'); ch.style.opacity = '.7';
+      btn.append(av, nm, ch);
+      const menu = el('div', 'siteprofile-menu'); menu.setAttribute('role', 'menu'); menu.hidden = true;
+      const lbl = el('p', 'siteprofile-lbl', 'Active profile');
+      const cur = el('p', '', name); cur.style.cssText = 'margin:0;padding:.2rem .7rem .45rem;font-weight:800;font-size:.9rem';
+      const swBox = el('div', '');
+      menu.append(lbl, cur, swBox, el('div', 'siteprofile-sep'));
+      const addLink = (href, text, color) => {
+        const a = el('a', '', text); a.href = href; a.setAttribute('role', 'menuitem');
+        if (color) a.style.color = color;
+        menu.append(a);
+      };
+      addLink('/profiles', 'Profile & settings');
+      addLink('/mylist', 'Watch history & My List');
+      addLink('/onboarding', 'Taste preferences');
+      if (s.is_admin) addLink('/admin', 'Admin console', '#fde68a');
+      menu.append(el('div', 'siteprofile-sep'));
+      const out = el('button', '', 'Sign out'); out.type = 'button'; out.style.color = '#fda4af';
+      out.addEventListener('click', async () => { try { await fetch('/api/auth/signout', { method: 'POST' }); } catch {} location.href = '/'; });
+      menu.append(out);
+      let loadedP = false;
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        menu.hidden = !menu.hidden;
+        btn.setAttribute('aria-expanded', String(!menu.hidden));
+        if (!menu.hidden && !loadedP) {
+          loadedP = true;
+          api('/api/profiles').then((d) => {
+            const list = (d && d.profiles) || [];
+            if (list.length <= 1) return;
+            cur.hidden = true;
+            list.forEach((p) => {
+              const active = String(p.id) === String(s.profile_id);
+              const b = el('button', '', (active ? '✓ ' : '') + (p.name || 'Profile'));
+              b.type = 'button';
+              if (active) b.style.background = 'rgba(254,44,85,.16)';
+              b.addEventListener('click', async () => {
+                if (active) { menu.hidden = true; return; }
+                await fetch('/api/profiles/select', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ profile_id: Number(p.id) }) });
+                try { localStorage.setItem('toklibProfile', String(p.id)); } catch {}
+                setProfileCookie(String(p.id));
+                location.reload();
+              });
+              swBox.append(b);
+            });
+          }).catch(() => {});
+        }
+      });
+      document.addEventListener('pointerdown', (ev) => { if (!menu.hidden && !wrap.contains(ev.target)) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+      document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !menu.hidden) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+      wrap.append(btn, menu);
+      profileSlot.append(wrap);
+    }).catch(() => {});
+  }
+
 })();

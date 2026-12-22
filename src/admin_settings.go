@@ -16,6 +16,7 @@ const (
 	featuredShelfLabelKey   = "featured_shelf_label"
 	featuredShelfLabelMax   = 40
 	featuredShelfItemsMax   = 12
+	customListsLimitKey     = "custom_lists_limit"
 )
 
 // adminSettingSpec is the single allow-list for admin_settings: key, kind, default
@@ -32,6 +33,7 @@ var adminSettingSpecs = []adminSettingSpec{
 	{key: "player_up_next_seconds", kind: "int", def: "5", min: 3, max: 10},
 	{key: "player_autoplay_default", kind: "bool", def: "1"},
 	{key: "translator_paused", kind: "bool", def: "0"},
+	{key: customListsLimitKey, kind: "int", def: "20", min: 1, max: 100},
 	// Seasonal shelf: off by default. The genre must be an existing canonical slug,
 	// and the label is short text (empty falls back to the genre name on render).
 	{key: featuredShelfEnabledKey, kind: "bool", def: "0"},
