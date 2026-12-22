@@ -584,6 +584,12 @@ func (s *Server) handleAPIPasswordLogin(w http.ResponseWriter, r *http.Request) 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
 	defer cancel()
+	// Durable who-did-what row for the one admin POST that changes the collector
+	// session. Only the outcome: never the username, password, code or new password.
+	action := "login.password"
+	if body.Reset {
+		action = "login.password_reset"
+	}
 	var res PasswordLoginResult
 	var err error
 	if body.Reset {
@@ -593,11 +599,19 @@ func (s *Server) handleAPIPasswordLogin(w http.ResponseWriter, r *http.Request) 
 	}
 	if err != nil {
 		log.Printf("login password: worker unavailable: %v", err)
+		s.auditAdmin(r, action, "tiktok-web", "", "worker-error")
 		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "step": "error", "state": s.svc.up.LoginState(), "message": "Could not reach TikTok sign-in right now. Try again or use the QR code."})
 		return
 	}
 	st := s.svc.up.LoginState()
 	log.Printf("login password: ok=%v logged_in=%v step=%q state=%s", res.OK, res.LoggedIn, res.Step, st)
+	outcome := "failed"
+	if res.OK || res.LoggedIn {
+		outcome = "ok"
+	} else if res.Step != "" {
+		outcome = "step:" + res.Step
+	}
+	s.auditAdmin(r, action, "tiktok-web", "", outcome)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":        res.OK || res.LoggedIn,
 		"logged_in": res.LoggedIn,
