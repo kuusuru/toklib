@@ -1,0 +1,96 @@
+/* TokLib design tokens (tl-). Source of truth for the Go templates and the
+   React hub mirror in ui/src/styles.css. Values are read from the 76 redesign
+   images: near-black plum canvas, rose primary, airy type, pill actions. */
+:root {
+  color-scheme: dark;
+
+  /* Canvas and surfaces */
+  --tl-bg: #0d080c;
+  --tl-surface-1: #181218;
+  --tl-surface-2: #19141a;
+  --tl-surface-3: #241c23;
+  --tl-surface: var(--tl-surface-1);
+  --tl-surface-strong: var(--tl-surface-3);
+  --tl-raised: var(--tl-surface-3);
+
+  /* Text */
+  --tl-fg: #ffffff;
+  --tl-fg-secondary: #c9bcc2;
+  --tl-fg-muted: #a79aa2;
+  --tl-muted: var(--tl-fg-muted);
+
+  /* Brand */
+  --tl-accent: #fe2c55;
+  --tl-primary: var(--tl-accent);
+  --tl-accent-hover: #ff4d6d;
+  --tl-accent-soft: rgba(254, 44, 85, .16);
+  --tl-accent-text: #ff9eb0;
+  --tl-festive-gold: #f5c26b;
+
+  /* Semantic */
+  --tl-ok: #34d399;
+  --tl-success: var(--tl-ok);
+  --tl-warn: #fbbf24;
+  --tl-warning: var(--tl-warn);
+  --tl-danger: #fb7185;
+  --tl-info: #60a5fa;
+
+  /* Lines */
+  --tl-border: rgba(255, 255, 255, .08);
+  --tl-border-strong: rgba(255, 255, 255, .16);
+
+  /* Radius */
+  --tl-radius-sm: 8px;
+  --tl-radius-md: 12px;
+  --tl-radius-lg: 16px;
+  --tl-radius-card: 16px;
+  --tl-radius-hero: 24px;
+  --tl-radius-pill: 999px;
+
+  /* Spacing: 8px rhythm with a 4px half step */
+  --tl-space-1: 4px;
+  --tl-space-2: 8px;
+  --tl-space-3: 12px;
+  --tl-space-4: 16px;
+  --tl-space-5: 20px;
+  --tl-space-6: 24px;
+  --tl-space-8: 32px;
+  --tl-space-10: 40px;
+  --tl-space-12: 48px;
+  --tl-space-16: 64px;
+
+  /* Type scale */
+  --tl-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --tl-text-2xs: 10px;
+  --tl-text-xs: 12px;
+  --tl-text-sm: 14px;
+  --tl-text-base: 16px;
+  --tl-text-lg: 18px;
+  --tl-text-xl: 20px;
+  --tl-text-2xl: 24px;
+  --tl-text-3xl: 30px;
+  --tl-text-4xl: 36px;
+  --tl-text-5xl: 48px;
+  --tl-leading: 1.5;
+  --tl-leading-tight: 1.15;
+
+  /* Layout */
+  --tl-gutter: 16px;
+  --tl-header-h: 56px;
+  --tl-bottom-nav-h: 64px;
+  --tl-bottom-nav: calc(var(--tl-bottom-nav-h) + env(safe-area-inset-bottom));
+  --tl-content-max: 1280px;
+  --tl-page-max: 1440px;
+  --tl-tap: 44px;
+
+  /* Elevation, motion and stacking */
+  --tl-shadow-card: 0 8px 24px rgba(0, 0, 0, .35);
+  --tl-shadow-pop: 0 16px 48px rgba(0, 0, 0, .5);
+  --tl-ease: cubic-bezier(.22, 1, .36, 1);
+  --tl-duration: 180ms;
+  --tl-z-header: 40;
+  --tl-z-nav: 30;
+  --tl-z-sheet: 60;
+  --tl-z-dialog: 70;
+  --tl-z-toast: 80;
+}

@@ -2,45 +2,67 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Unified TokLib Design System — mirrored 1:1 with src/web/app.css (--tl-* tokens) */
+/* Unified TokLib Design System — mirrored 1:1 with src/web/tokens.css */
 @layer base {
   :root {
-    --tl-bg: #09090d;
-    --tl-surface-1: #121218;
-    --tl-surface-2: #1a1a24;
-    --tl-surface-3: #242433;
-    --tl-fg: #f6f6f9;
-    --tl-fg-secondary: #b4b4c4;
-    --tl-fg-muted: #7e7e92;
+    --tl-bg: #0d080c;
+    --tl-surface-1: #181218;
+    --tl-surface-2: #19141a;
+    --tl-surface-3: #241c23;
+    --tl-surface: var(--tl-surface-1);
+    --tl-fg: #ffffff;
+    --tl-fg-secondary: #c9bcc2;
+    --tl-fg-muted: #a79aa2;
+    --tl-muted: var(--tl-fg-muted);
     --tl-accent: #fe2c55;
+    --tl-accent-hover: #ff4d6d;
+    --tl-accent-soft: rgba(254, 44, 85, 0.16);
     --tl-festive-gold: #f5c26b;
+    --tl-ok: #34d399;
+    --tl-warn: #fbbf24;
+    --tl-danger: #fb7185;
     --tl-border: rgba(255, 255, 255, 0.08);
     --tl-border-strong: rgba(255, 255, 255, 0.16);
+    --tl-radius-card: 16px;
+    --tl-radius-hero: 24px;
+    --tl-shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35);
+    --tl-shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.5);
+    --tl-text-2xs: 10px;
+    --tl-text-xs: 12px;
+    --tl-text-sm: 14px;
+    --tl-text-base: 16px;
+    --tl-text-lg: 18px;
+    --tl-text-2xl: 24px;
+    --tl-text-3xl: 30px;
+    --tl-space-2: 8px;
+    --tl-space-3: 12px;
+    --tl-space-4: 16px;
+    --tl-space-6: 24px;
     --tl-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-    --background: 240 18% 4%;
-    --foreground: 240 20% 97%;
-    --card: 240 14% 8%;
-    --card-foreground: 240 20% 97%;
-    --popover: 240 16% 11%;
-    --popover-foreground: 240 20% 97%;
+    --background: 312 24% 4%;
+    --foreground: 0 0% 100%;
+    --card: 300 14% 8%;
+    --card-foreground: 0 0% 100%;
+    --popover: 290 13% 9%;
+    --popover-foreground: 0 0% 100%;
     --primary: 348 99% 58%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 240 15% 14%;
-    --secondary-foreground: 240 20% 97%;
-    --muted: 240 15% 14%;
-    --muted-foreground: 240 11% 62%;
+    --secondary: 308 12% 13%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 308 12% 13%;
+    --muted-foreground: 323 7% 63%;
     --accent: 348 99% 58%;
     --accent-foreground: 0 0% 100%;
-    --destructive: 0 72% 48%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 12% 16%;
-    --input: 240 12% 16%;
+    --destructive: 354 84% 64%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 315 7% 12%;
+    --input: 315 7% 12%;
     --ring: 348 99% 58%;
     --radius: 0.75rem;
     --tl-rose: 348 99% 58%;
-    --tl-surface-3-hsl: 240 16% 17%;
-    --tl-bottom-nav: calc(3.6rem + env(safe-area-inset-bottom));
+    --tl-surface-3-hsl: 308 12% 13%;
+    --tl-bottom-nav: calc(3.7rem + env(safe-area-inset-bottom));
   }
 
   * { @apply border-border; }
