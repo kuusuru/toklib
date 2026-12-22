@@ -145,12 +145,12 @@ function CategoryPills({ genres, seasonal, onJump }) {
   return (
     <div role="group" aria-label="Filter by genre" className="sticky top-14 z-20 -mx-4 border-b border-white/[.06] bg-background px-4 py-2 md:-mx-6 md:px-6">
       <div className="hide-scrollbar flex gap-2 overflow-x-auto pb-1">
-        <button type="button" aria-pressed={active === 'all'} onClick={() => { setActive('all'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={active === 'all' ? 'flex-none rounded-full bg-primary px-3 py-3 text-xs font-extrabold text-primary-foreground' : 'flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3 text-xs font-semibold text-muted-foreground'}>All</button>
-        {seasonal ? <button type="button" aria-pressed={active === 'seasonal'} onClick={() => jump('seasonal-heading', 'seasonal')} className={active === 'seasonal' ? 'flex-none rounded-full bg-amber-200 px-3 py-3 text-xs font-extrabold text-amber-950' : 'flex-none rounded-full border border-amber-200/20 bg-amber-200/5 px-3 py-3 text-xs font-semibold text-amber-100'}>Featured</button> : null}
-        <a href="/trending" className="flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3 text-xs font-semibold text-muted-foreground no-underline">Trending</a>
-        <a href="/discover?tab=new" className="flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3 text-xs font-semibold text-muted-foreground no-underline">New releases</a>
+        <button type="button" aria-pressed={active === 'all'} onClick={() => { setActive('all'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={active === 'all' ? 'flex-none rounded-full bg-primary px-3 py-3.5 text-xs font-extrabold text-primary-foreground' : 'flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3.5 text-xs font-semibold text-muted-foreground'}>All</button>
+        {seasonal ? <button type="button" aria-pressed={active === 'seasonal'} onClick={() => jump('seasonal-heading', 'seasonal')} className={active === 'seasonal' ? 'flex-none rounded-full bg-amber-200 px-3 py-3.5 text-xs font-extrabold text-amber-950' : 'flex-none rounded-full border border-amber-200/20 bg-amber-200/5 px-3 py-3.5 text-xs font-semibold text-amber-100'}>Featured</button> : null}
+        <a href="/trending" className="flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3.5 text-xs font-semibold text-muted-foreground no-underline">Trending</a>
+        <a href="/discover?tab=new" className="flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3.5 text-xs font-semibold text-muted-foreground no-underline">New releases</a>
         {named.map((g) => (
-          <button key={g.slug} type="button" aria-pressed={active === g.slug} onClick={() => jump('genre-' + g.slug, g.slug)} className={active === g.slug ? 'flex-none rounded-full bg-primary px-3 py-3 text-xs font-extrabold text-primary-foreground' : 'flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3 text-xs font-semibold text-muted-foreground'}>{g.name}</button>
+          <button key={g.slug} type="button" aria-pressed={active === g.slug} onClick={() => jump('genre-' + g.slug, g.slug)} className={active === g.slug ? 'flex-none rounded-full bg-primary px-3 py-3.5 text-xs font-extrabold text-primary-foreground' : 'flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3.5 text-xs font-semibold text-muted-foreground'}>{g.name}</button>
         ))}
       </div>
     </div>
