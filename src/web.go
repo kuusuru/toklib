@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -118,6 +119,12 @@ func loadTemplates() (*template.Template, error) {
 		"add":         func(a, b int) int { return a + b },
 		"urlquery":    func(s string) string { return url.QueryEscape(s) },
 		"listPeriods": func() []string { return planBillingPeriods },
+		// moneyMajor renders a stored minor-unit amount back into the major-unit
+		// text the admin price field parses ("79" for 7900), so resaving an
+		// unchanged plan can never multiply its price.
+		"moneyMajor": func(minor int64) string {
+			return strconv.FormatFloat(float64(minor)/100, 'f', -1, 64)
+		},
 		"hubasset": func(name string) string {
 			v := hub[name]
 			if v == "" {
