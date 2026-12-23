@@ -367,6 +367,31 @@ func (s *Store) CatalogSetReleaseAt(id string, ts int64) error {
 }
 
 func (s *Store) CatalogPage(offset, limit int) ([]CatalogRow, error) {
+	return s.CatalogPageSorted(offset, limit, "")
+}
+
+// catalogSortOrder is the allow-list of public sort names and their fixed SQL.
+// A request can only pick a key here: user input never becomes SQL.
+var catalogSortOrder = map[string]string{
+	"views":    `views DESC, id ASC`,
+	"newest":   `(CASE WHEN release_at>0 THEN release_at ELSE first_seen END) DESC, id DESC`,
+	"episodes": `episodes DESC, views DESC, id ASC`,
+	"rank":     `(CASE WHEN rank>0 THEN 0 ELSE 1 END), rank ASC, views DESC, id ASC`,
+	"title":    `title COLLATE NOCASE ASC, id ASC`,
+}
+
+// NormalizeCatalogSort returns the effective sort name: the requested one when
+// allowed, else the default "views".
+func NormalizeCatalogSort(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if _, ok := catalogSortOrder[v]; ok {
+		return v
+	}
+	return "views"
+}
+
+// CatalogPageSorted pages the published catalog in one allow-listed order.
+func (s *Store) CatalogPageSorted(offset, limit int, sort string) ([]CatalogRow, error) {
 	if offset < 0 {
 		offset = 0
 	}
@@ -376,8 +401,33 @@ func (s *Store) CatalogPage(offset, limit int) ([]CatalogRow, error) {
 	if limit > 100 {
 		limit = 100
 	}
+	order := catalogSortOrder[NormalizeCatalogSort(sort)]
 	return s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
-		WHERE hq_status='published' ORDER BY views DESC, id ASC LIMIT ? OFFSET ?`, limit, offset)
+		WHERE hq_status='published' ORDER BY `+order+` LIMIT ? OFFSET ?`, limit, offset)
+}
+
+// CatalogByIDs loads published catalog rows for a set of ids, keyed by id. It
+// never goes upstream: a missing drama is simply absent from the map.
+func (s *Store) CatalogByIDs(ids []string) (map[string]CatalogRow, error) {
+	out := map[string]CatalogRow{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	rows, err := s.catalogRowsQuery(`SELECT data,sources,rank,first_seen,release_at,last_seen,updated_at,title_en,description_en,source_lang,translated_hash,translated_at,translate_attempts,translate_next_at FROM drama_catalog
+		WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID] = row
+	}
+	return out, nil
 }
 
 func (s *Store) CatalogSearch(q string, offset, limit int) ([]CatalogRow, int, error) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -228,6 +229,60 @@ func (s *Server) handleAPIProfilesRename(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "profile": profileJSON(p)})
 }
 
+// handleAPIProfilesUpdate edits one of the viewer's own profiles: its name and
+// the kids flag. The store WHERE clause is owner-scoped, and a real change is
+// written to the audit log with the Clerk user as actor.
+func (s *Server) handleAPIProfilesUpdate(w http.ResponseWriter, r *http.Request) {
+	pv := s.viewer(r)
+	if !pv.SignedIn() {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in first"})
+		return
+	}
+	var body struct {
+		ID     int64  `json:"id"`
+		Name   string `json:"name"`
+		IsKids *bool  `json:"is_kids"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil || body.ID <= 0 {
+		writeJSONError(w, ErrBadInput)
+		return
+	}
+	before, ok, err := s.st.ProfileForUser(pv.UserID, body.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "profiles unavailable"})
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "profile not found"})
+		return
+	}
+	name := CleanText(body.Name, 20)
+	if name == "" {
+		name = before.Name
+	}
+	kids := before.IsKids
+	if body.IsKids != nil {
+		kids = *body.IsKids
+	}
+	after, ok, err := s.st.UpdateProfile(pv.UserID, body.ID, name, kids)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not update profile"})
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "profile not found"})
+		return
+	}
+	if before.Name != after.Name || before.IsKids != after.IsKids {
+		oldV := fmt.Sprintf("%s/kids=%t", before.Name, before.IsKids)
+		newV := fmt.Sprintf("%s/kids=%t", after.Name, after.IsKids)
+		if err := s.st.LogAdminAction(pv.ClerkID, "profile.update", strconv.FormatInt(after.ID, 10), oldV, newV, adminClientIP(r)); err != nil {
+			log.Printf("profile update audit %d: %v", after.ID, err)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "profile": profileJSON(after)})
+}
+
 // profileRemembered reports whether the request carries a cookie naming one of
 // the viewer's own profiles: the picker's choice survived a sign-in.
 func (s *Server) profileRemembered(r *http.Request, pv Viewer) bool {
@@ -265,7 +320,8 @@ func (s *Server) handleAPIProfilesCreate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var body struct {
-		Name string `json:"name"`
+		Name   string `json:"name"`
+		IsKids bool   `json:"is_kids"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
 		writeJSONError(w, ErrBadInput)
@@ -278,7 +334,7 @@ func (s *Server) handleAPIProfilesCreate(w http.ResponseWriter, r *http.Request)
 	}
 	// The cap is enforced inside the insert, so two parallel requests cannot both pass a
 	// count check and end up with seven profiles.
-	p, ok, err := s.st.CreateProfileIfUnderCap(pv.UserID, name, maxProfilesPerUser)
+	p, ok, err := s.st.CreateProfileWithKidsIfUnderCap(pv.UserID, name, body.IsKids, maxProfilesPerUser)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create profile"})
 		return

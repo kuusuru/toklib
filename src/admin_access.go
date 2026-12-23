@@ -101,6 +101,15 @@ const (
 )
 
 func (s *Server) adminVerdict(r *http.Request) adminVerdict {
+	// A kids profile is refused the admin area even on the local path and even
+	// when the account holds the admin role: the restriction belongs to the
+	// active profile, not the account.
+	if s.viewerIsKids(r) {
+		if adminHTMLView(r) {
+			return adminDeny
+		}
+		return adminHide
+	}
 	if !adminRequestForwarded(r) && loopbackRequest(r) {
 		if adminTokenConfigured() && !adminTokenValid(r) {
 			return adminHide

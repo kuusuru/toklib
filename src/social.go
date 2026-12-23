@@ -357,7 +357,26 @@ func (s *Server) handleGetLikes(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "likes unavailable"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	// items keeps the original id-only shape; dramas adds what a Likes tab
+	// needs to render (title, cover, href) from the local catalog, no upstream.
+	rows, err := s.st.CatalogByIDs(items)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "likes unavailable"})
+		return
+	}
+	dramas := make([]HomeDrama, 0, len(items))
+	for _, id := range items {
+		row, ok := rows[id]
+		if !ok {
+			continue
+		}
+		d := homeDramaFromRow(row, row.Rank)
+		if d.Cover == "" {
+			d.Cover = LocalCoverRoute(id)
+		}
+		dramas = append(dramas, d)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "dramas": dramas})
 }
 
 func (s *Server) handleGetLists(w http.ResponseWriter, r *http.Request) {

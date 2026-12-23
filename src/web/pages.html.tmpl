@@ -238,6 +238,9 @@
       </div>
       <nav class="admin-nav" aria-label="Admin sections">
         <a href="/admin" aria-current="page">Dashboard</a>
+        <a href="/admin/help">Help &amp; FAQ</a>
+        <a href="/admin/support">Support</a>
+        <a href="/admin/pages">Pages</a>
         <a href="/admin/genres">Genres</a>
         <a href="/admin/reviews">Reviews</a>
         <a href="/admin/hq">HQ Gate</a>
@@ -469,18 +472,22 @@
         <form class="pwform" action="/admin/reviews/moderate" method="post">
           <input type="hidden" name="id" value="{{.ID}}">
           <input type="hidden" name="filter" value="{{$.Status}}">
+          <input type="hidden" name="offset" value="{{$.Offset}}">
           <input type="hidden" name="status" value="approved">
           <button type="submit">Approve</button>
         </form>
         <form class="pwform" action="/admin/reviews/moderate" method="post">
           <input type="hidden" name="id" value="{{.ID}}">
           <input type="hidden" name="filter" value="{{$.Status}}">
+          <input type="hidden" name="offset" value="{{$.Offset}}">
           <input type="hidden" name="status" value="rejected">
           <button type="submit">Reject</button>
         </form>
       </div>
       {{end}}
       <p class="sub">Showing {{len .Reviews}} of {{.Total}} {{.Status}} reviews.</p>
+      <p>{{if gt .Offset 0}}<a href="/admin/reviews?status={{.Status}}&amp;offset={{add .Offset -50}}">Previous</a>{{end}}
+        {{if gt .Total (add .Offset 50)}}<a href="/admin/reviews?status={{.Status}}&amp;offset={{add .Offset 50}}">Next</a>{{end}}</p>
     </section>
     {{else}}<p class="sub">No {{.Status}} reviews yet.</p>{{end}}
   </main>
@@ -562,6 +569,7 @@
       <button class="profilecard{{if eq .ID $.ActiveProfile}} current{{end}}" type="button" data-profile-id="{{.ID}}" data-profile-name="{{.Name}}" aria-pressed="{{if eq .ID $.ActiveProfile}}true{{else}}false{{end}}">
         <span class="profileavatar" aria-hidden="true">{{.Initial}}</span>
         <span class="profilename">{{.Name}}</span>
+        {{if .IsKids}}<span class="tag" title="Kids profile">Kids</span>{{end}}
         <span class="profileedit" aria-hidden="true">✎</span>
       </button>
       {{end}}
@@ -1215,5 +1223,359 @@
     <noscript><p class="sub">Override buttons need JavaScript; the API is POST /api/admin/hq/override.</p></noscript>
   </main>
   <script src="{{asset "hq.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "legalfooter"}}
+  <footer class="legalfooter" aria-label="Legal">
+    {{range .Pages}}<a href="/pages/{{.Slug}}">{{.Title}}</a>{{end}}
+    <a href="/help">Help &amp; support</a>
+  </footer>
+{{end}}
+
+{{define "help"}}<!doctype html>
+<html lang="en">
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "content.css"}}"></head>
+<body class="contentpage">
+{{template "sitenav" .}}
+  <main class="contentwrap">
+    <a class="backchip" href="/">‹ Back</a>
+    <h1>Help &amp; support</h1>
+    <form class="helpsearch" action="/help" method="get" role="search">
+      <input type="search" name="q" value="{{.Query}}" placeholder="Search help articles…" aria-label="Search help articles" autocomplete="off">
+      <button type="submit">Search</button>
+    </form>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
+    {{if .Query}}
+    <section aria-label="Search results">
+      <h2>Results for “{{.Query}}”</h2>
+      {{if .Results}}
+      {{range .Results}}
+      <details class="faq"><summary>{{.Question}} <span class="sub smallnote">{{.CategoryName}}</span></summary><p>{{.Answer}}</p></details>
+      {{end}}
+      {{else}}<p class="sub">No articles matched. Try another word, or send us a message below.</p>{{end}}
+    </section>
+    {{else}}
+    <section aria-label="Help topics">
+      <h2>Help topics</h2>
+      {{if .Categories}}
+      <div class="helpgrid">
+        {{range .Categories}}
+        <a class="helpcard" href="/help?category={{.Slug}}">
+          <span class="helpicon" aria-hidden="true">{{.Icon}}</span>
+          <strong>{{.Name}}</strong>
+          <span class="sub">{{.Subtitle}}</span>
+          <span class="sub smallnote">{{.FAQCount}} article{{if ne .FAQCount 1}}s{{end}}</span>
+        </a>
+        {{end}}
+      </div>
+      {{else}}<p class="sub">No help topics are published yet.</p>{{end}}
+    </section>
+    {{end}}
+    {{if .Selected}}
+    <section aria-label="Answers in {{.Selected.Name}}">
+      <h2>{{.Selected.Name}}</h2>
+      <p class="sub">{{.Selected.Subtitle}}</p>
+      {{if .FAQs}}
+      {{range .FAQs}}
+      <details class="faq"><summary>{{.Question}}</summary><p>{{.Answer}}</p></details>
+      {{end}}
+      {{else}}<p class="sub">No answers in this topic yet.</p>{{end}}
+    </section>
+    {{end}}
+    <section id="contact" aria-label="Contact support">
+      <h2>Contact support</h2>
+      <p class="sub">Still need help? Send us a message and we will reply soon.</p>
+      <form class="contactform" action="/help/contact" method="post">
+        <label>Your name <input name="name" type="text" maxlength="80" value="{{.FormName}}" autocomplete="name"></label>
+        <label>Email <input name="email" type="email" maxlength="160" value="{{.FormEmail}}" placeholder="you@example.com" autocomplete="email"></label>
+        <label>Order number (optional) <input name="order_number" type="text" maxlength="40" value="{{.FormOrder}}" placeholder="e.g. TL-123456"></label>
+        <label>Subject (optional) <input name="subject" type="text" maxlength="120"></label>
+        <label>How can we help you? <textarea name="message" rows="5" maxlength="4000" required placeholder="Describe your issue…">{{.FormBody}}</textarea></label>
+        <button type="submit" class="pillbtn">Send message</button>
+      </form>
+    </section>
+    {{template "legalfooter" .}}
+  </main>
+</body>
+</html>{{end}}
+
+{{define "sitepage"}}<!doctype html>
+<html lang="en">
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "content.css"}}"></head>
+<body class="contentpage">
+{{template "sitenav" .}}
+  <main class="contentwrap">
+    <a class="backchip" href="/">‹ Back</a>
+    {{if .Missing}}
+    <h1>Page not found</h1>
+    <p class="sub">This page does not exist or is not published. <a href="/help">Help &amp; support</a> lists what is available.</p>
+    {{else}}
+    <h1>{{.Page.Title}}</h1>
+    <p class="sub smallnote">Last updated {{.Page.Updated}}</p>
+    <div class="pagebody">{{.Page.Body}}</div>
+    {{end}}
+    {{template "legalfooter" .}}
+  </main>
+</body>
+</html>{{end}}
+
+{{define "adminnav"}}
+  <nav class="admin-nav" aria-label="Admin sections">
+    <a href="/admin">Dashboard</a>
+    <a href="/admin/help">Help &amp; FAQ</a>
+    <a href="/admin/support">Support</a>
+    <a href="/admin/pages">Pages</a>
+    <a href="/admin/reviews">Reviews</a>
+    <a href="/admin/genres">Genres</a>
+    <a href="/">Open App ↗</a>
+  </nav>
+{{end}}
+
+{{define "admin_help"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<body class="loginpage admin-shell">
+  <header class="topbar">
+    <a class="brand" href="/admin">TokLib admin</a>
+    <span class="spacer"></span>
+    <a class="modeswitch" href="/admin/support">Support</a>
+    <a class="modeswitch" href="/admin/pages">Pages</a>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
+  </header>
+  <main class="loginwrap">
+    {{template "adminnav" .}}
+    <h1>Help topics &amp; FAQ editor</h1>
+    <p class="sub">Manage help categories, questions and answers. Visible items show on the public help page.</p>
+    {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <section aria-label="Add a help topic">
+      <h2>Add topic</h2>
+      <form class="admin-form-row" action="/admin/help/category" method="post">
+        <input name="name" type="text" maxlength="60" placeholder="Topic name" required aria-label="Topic name">
+        <input name="subtitle" type="text" maxlength="80" placeholder="Short subtitle" aria-label="Topic subtitle">
+        <input name="icon" type="text" maxlength="16" placeholder="Icon" aria-label="Topic icon" style="width:4rem">
+        <input name="slug" type="text" maxlength="64" placeholder="slug (optional)" aria-label="Topic slug">
+        <label><input type="checkbox" name="visible" value="1" checked> Visible</label>
+        <button type="submit">Add topic</button>
+      </form>
+    </section>
+    <section aria-label="Help topics">
+      <h2>Help categories</h2>
+      {{if .Categories}}
+      {{range .Categories}}
+      <div class="genreline">
+        <p><strong>{{.Name}}</strong> <span class="sub">/help?category={{.Slug}} · {{.FAQCount}} item{{if ne .FAQCount 1}}s{{end}} · {{if .Visible}}visible{{else}}hidden{{end}}</span>
+          <a class="modeswitch" href="/admin/help?category={{.ID}}">Edit FAQs</a></p>
+        <form class="admin-form-row" action="/admin/help/category" method="post">
+          <input type="hidden" name="id" value="{{.ID}}">
+          <input name="name" type="text" maxlength="60" value="{{.Name}}" required aria-label="Topic name">
+          <input name="subtitle" type="text" maxlength="80" value="{{.Subtitle}}" aria-label="Topic subtitle">
+          <input name="icon" type="text" maxlength="16" value="{{.Icon}}" aria-label="Topic icon" style="width:4rem">
+          <input name="slug" type="text" maxlength="64" value="{{.Slug}}" aria-label="Topic slug">
+          <label><input type="checkbox" name="visible" value="1" {{if .Visible}}checked{{end}}> Visible</label>
+          <button type="submit">Save</button>
+        </form>
+        <div class="admin-actions">
+          <form action="/admin/help/category/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="up"><button type="submit">Move up</button></form>
+          <form action="/admin/help/category/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="down"><button type="submit">Move down</button></form>
+          <form action="/admin/help/category/delete" method="post" data-confirm="Delete this topic and all its FAQs? This cannot be undone."><input type="hidden" name="id" value="{{.ID}}"><button type="submit">Delete</button></form>
+        </div>
+      </div>
+      {{end}}
+      {{else}}<p class="sub">No help topics yet. Add one above.</p>{{end}}
+    </section>
+    {{if .Selected}}
+    <section aria-label="FAQs in {{.Selected.Name}}">
+      <h2>FAQs in {{.Selected.Name}}</h2>
+      {{if .FAQs}}
+      {{range .FAQs}}
+      <div class="genreline">
+        <form class="admin-form-row" action="/admin/help/faq" method="post">
+          <input type="hidden" name="id" value="{{.ID}}">
+          <input type="hidden" name="category_id" value="{{.CategoryID}}">
+          <label><input type="checkbox" name="visible" value="1" {{if .Visible}}checked{{end}}> Visible</label>
+          <input name="question" type="text" maxlength="200" value="{{.Question}}" required aria-label="Question">
+          <textarea name="answer" rows="3" maxlength="6000" aria-label="Answer">{{.Answer}}</textarea>
+          <button type="submit">Save FAQ</button>
+        </form>
+        <div class="admin-actions">
+          <form action="/admin/help/faq/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="category_id" value="{{.CategoryID}}"><input type="hidden" name="dir" value="up"><button type="submit">Move up</button></form>
+          <form action="/admin/help/faq/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="category_id" value="{{.CategoryID}}"><input type="hidden" name="dir" value="down"><button type="submit">Move down</button></form>
+          <form action="/admin/help/faq/delete" method="post" data-confirm="Delete this FAQ? This cannot be undone."><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="category_id" value="{{.CategoryID}}"><button type="submit">Delete</button></form>
+        </div>
+      </div>
+      {{end}}
+      {{else}}<p class="sub">No FAQs in this topic yet.</p>{{end}}
+      <h3>Add FAQ</h3>
+      <form class="admin-form-row" action="/admin/help/faq" method="post">
+        <input type="hidden" name="category_id" value="{{.Selected.ID}}">
+        <label><input type="checkbox" name="visible" value="1" checked> Visible</label>
+        <input name="question" type="text" maxlength="200" placeholder="Question" required aria-label="New question">
+        <textarea name="answer" rows="3" maxlength="6000" placeholder="Answer" aria-label="New answer"></textarea>
+        <button type="submit">Add FAQ</button>
+      </form>
+    </section>
+    {{end}}
+  </main>
+  <script src="{{asset "admin.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "admin_support"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<body class="loginpage admin-shell">
+  <header class="topbar">
+    <a class="brand" href="/admin">TokLib admin</a>
+    <span class="spacer"></span>
+    <a class="modeswitch" href="/admin/help">Help</a>
+    <a class="modeswitch" href="/admin/pages">Pages</a>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
+  </header>
+  <main class="loginwrap">
+    {{template "adminnav" .}}
+    <h1>Support inbox</h1>
+    <p class="sub">Review user support tickets, respond to inquiries, update status and assignment.</p>
+    {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <nav class="disctabs" aria-label="Ticket status filter">
+      <a class="{{if eq .Status ""}}active{{end}}" href="/admin/support">All ({{.AllTickets}})</a>
+      <a class="{{if eq .Status "open"}}active{{end}}" href="/admin/support?status=open">Open ({{index .Counts "open"}})</a>
+      <a class="{{if eq .Status "pending"}}active{{end}}" href="/admin/support?status=pending">Pending ({{index .Counts "pending"}})</a>
+      <a class="{{if eq .Status "resolved"}}active{{end}}" href="/admin/support?status=resolved">Resolved ({{index .Counts "resolved"}})</a>
+      <a class="{{if eq .Status "closed"}}active{{end}}" href="/admin/support?status=closed">Closed ({{index .Counts "closed"}})</a>
+    </nav>
+    <form class="admin-form-row" action="/admin/support" method="get">
+      {{if .Status}}<input type="hidden" name="status" value="{{.Status}}">{{end}}
+      <input name="q" type="search" value="{{.Query}}" placeholder="Search ticket ID, user, subject…" aria-label="Search tickets">
+      <button type="submit">Search</button>
+    </form>
+    {{if .Tickets}}
+    <table>
+      <thead><tr><th>Ticket</th><th>User</th><th>Subject</th><th>Status</th><th>Updated</th></tr></thead>
+      <tbody>
+      {{range .Tickets}}
+      <tr>
+        <td><a href="/admin/support/{{.ID}}">{{.Code}}</a></td>
+        <td>{{if .Name}}{{.Name}}{{else}}A viewer{{end}}{{if .Email}}<br><span class="sub">{{.Email}}</span>{{end}}</td>
+        <td><a href="/admin/support/{{.ID}}">{{.Subject}}</a></td>
+        <td>{{.Status}}</td>
+        <td class="sub">{{.When}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    <p class="sub">Showing {{len .Tickets}} of {{.Total}} tickets.</p>
+    <p>{{if gt .Offset 0}}<a href="/admin/support?status={{.Status}}&amp;q={{urlquery .Query}}&amp;offset={{add .Offset -20}}">Previous</a>{{end}}
+      {{if gt .Total (add .Offset 20)}}<a href="/admin/support?status={{.Status}}&amp;q={{urlquery .Query}}&amp;offset={{add .Offset 20}}">Next</a>{{end}}</p>
+    {{else}}<p class="sub">No tickets yet. Messages from the public help page land here.</p>{{end}}
+  </main>
+  <script src="{{asset "admin.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "admin_support_ticket"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<body class="loginpage admin-shell">
+  <header class="topbar">
+    <a class="brand" href="/admin">TokLib admin</a>
+    <span class="spacer"></span>
+    <a class="modeswitch" href="/admin/support">Inbox</a>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
+  </header>
+  <main class="loginwrap">
+    <a class="backchip" href="/admin/support">‹ Inbox</a>
+    {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <h1>Ticket {{.Ticket.Code}} · {{.Ticket.Subject}}</h1>
+    <p class="sub">{{if .Ticket.Name}}{{.Ticket.Name}}{{else}}A viewer{{end}}{{if .Ticket.Email}} · {{.Ticket.Email}}{{end}}{{if .Ticket.OrderNumber}} · order {{.Ticket.OrderNumber}}{{end}} · {{.Ticket.When}}</p>
+    <section aria-label="Ticket settings">
+      <form class="admin-form-row" action="/admin/support/update" method="post">
+        <input type="hidden" name="id" value="{{.Ticket.ID}}">
+        <label>Status <select name="status"><option value="open"{{if eq .Ticket.Status "open"}} selected{{end}}>Open</option><option value="pending"{{if eq .Ticket.Status "pending"}} selected{{end}}>Pending</option><option value="resolved"{{if eq .Ticket.Status "resolved"}} selected{{end}}>Resolved</option><option value="closed"{{if eq .Ticket.Status "closed"}} selected{{end}}>Closed</option></select></label>
+        <label>Priority <select name="priority"><option value="low"{{if eq .Ticket.Priority "low"}} selected{{end}}>Low</option><option value="medium"{{if eq .Ticket.Priority "medium"}} selected{{end}}>Medium</option><option value="high"{{if eq .Ticket.Priority "high"}} selected{{end}}>High</option><option value="urgent"{{if eq .Ticket.Priority "urgent"}} selected{{end}}>Urgent</option></select></label>
+        <label>Assignee <input name="assignee" type="text" maxlength="80" value="{{.Ticket.Assignee}}"></label>
+        <button type="submit">Save ticket</button>
+      </form>
+    </section>
+    <section aria-label="Conversation">
+      <h2>Conversation</h2>
+      {{range .Messages}}
+      <article class="ticketmsg{{if .Internal}} internal{{end}}">
+        <p class="sub"><strong>{{if .FromAdmin}}Support{{else if eq .AuthorKind "system"}}System{{else}}{{if .Author}}{{.Author}}{{else}}User{{end}}{{end}}</strong> · {{.When}}{{if .Internal}} · internal note{{end}}</p>
+        <p>{{.Body}}</p>
+      </article>
+      {{end}}
+    </section>
+    <section aria-label="Reply">
+      <h2>Reply</h2>
+      <p class="sub">Replies are stored on the ticket. Email delivery is not connected yet, so copy the reply out if the customer needs it now.</p>
+      <form class="admin-form-row" action="/admin/support/reply" method="post">
+        <input type="hidden" name="id" value="{{.Ticket.ID}}">
+        <textarea name="body" rows="5" maxlength="4000" required aria-label="Reply text"></textarea>
+        <label><input type="checkbox" name="internal" value="1"> Internal note (not shown to the customer)</label>
+        <label>Set status <select name="status"><option value="">Keep</option><option value="open">Open</option><option value="pending">Pending</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></label>
+        <button type="submit">Save reply</button>
+      </form>
+    </section>
+  </main>
+  <script src="{{asset "admin.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "admin_pages"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<body class="loginpage admin-shell">
+  <header class="topbar">
+    <a class="brand" href="/admin">TokLib admin</a>
+    <span class="spacer"></span>
+    <a class="modeswitch" href="/admin/help">Help</a>
+    <a class="modeswitch" href="/admin/support">Support</a>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
+  </header>
+  <main class="loginwrap">
+    {{template "adminnav" .}}
+    <h1>Pages editor</h1>
+    <p class="sub">Edit static pages, policies and contact information. Only published and visible pages render on the site.</p>
+    {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <p><a class="modeswitch" href="/admin/pages?new=1">+ Add page</a></p>
+    <section aria-label="Pages">
+      {{if .Pages}}
+      {{range .Pages}}
+      <div class="genreline">
+        <p><strong>{{.Title}}</strong> <span class="sub">/pages/{{.Slug}} · {{.Status}} · {{if .Visible}}visible{{else}}hidden{{end}}</span></p>
+        <div class="admin-actions">
+          <a class="modeswitch" href="/admin/pages?slug={{.Slug}}">Edit</a>
+          <form action="/admin/pages/visible" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="slug" value="{{.Slug}}"><input type="hidden" name="visible" value="{{if .Visible}}0{{else}}1{{end}}"><button type="submit">{{if .Visible}}Hide{{else}}Unhide{{end}}</button></form>
+          <form action="/admin/pages/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="up"><button type="submit">Move up</button></form>
+          <form action="/admin/pages/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="down"><button type="submit">Move down</button></form>
+          <form action="/admin/pages/delete" method="post" data-confirm="Delete this page permanently? This cannot be undone."><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="slug" value="{{.Slug}}"><button type="submit">Delete</button></form>
+        </div>
+      </div>
+      {{end}}
+      {{else}}<p class="sub">No pages yet.</p>{{end}}
+    </section>
+    {{if .Edit}}
+    <section aria-label="Edit page">
+      <h2>{{if .Edit.ID}}Edit page: {{.Edit.Title}}{{else}}New page{{end}}</h2>
+      <form class="admin-form-row" action="/admin/pages/save" method="post">
+        <input type="hidden" name="id" value="{{.Edit.ID}}">
+        <input type="hidden" name="old_slug" value="{{.Edit.Slug}}">
+        <label>Title <input name="title" type="text" maxlength="120" value="{{.Edit.Title}}" required></label>
+        <label>Slug <input name="slug" type="text" maxlength="64" value="{{.Edit.Slug}}" placeholder="refund-policy"></label>
+        <label>Status <select name="status"><option value="published"{{if eq .Edit.Status "published"}} selected{{end}}>Published</option><option value="draft"{{if eq .Edit.Status "draft"}} selected{{end}}>Draft</option></select></label>
+        <label><input type="checkbox" name="visible" value="1" {{if .Edit.Visible}}checked{{end}}> Visible</label>
+        <textarea name="body" rows="16" maxlength="60000" aria-label="Page body">{{.Edit.Body}}</textarea>
+        <button type="submit">Save page</button>
+      </form>
+    </section>
+    {{end}}
+  </main>
+  <script src="{{asset "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
