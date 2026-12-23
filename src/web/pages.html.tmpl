@@ -1918,7 +1918,7 @@
         <label>Slug <input name="slug" type="text" maxlength="64" value="{{.Edit.Slug}}" placeholder="monthly"></label>
         <label>Kind <select name="kind"><option value="subscription"{{if eq .Edit.Kind "subscription"}} selected{{end}}>Subscription</option><option value="pass"{{if eq .Edit.Kind "pass"}} selected{{end}}>Pass</option></select></label>
         <label>Price <input name="price" type="text" inputmode="decimal" value="{{moneyMajor .Edit.PriceMinor}}" required aria-describedby="priceHint"></label>
-        <span id="priceHint" class="sub">Minor units (7900 = R79.00). A decimal like 79.00 also works.</span>
+        <span id="priceHint" class="sub">Price in rand: 79 or 79.00 (stored as 7900 cents).</span>
         <label>Currency <input name="currency" type="text" maxlength="3" value="{{if .Edit.Currency}}{{.Edit.Currency}}{{else}}ZAR{{end}}"></label>
         <label>Billing period <select name="billing_period">{{range $p := listPeriods}}<option value="{{$p}}"{{if eq $.Edit.BillingPeriod $p}} selected{{end}}>{{$p}}</option>{{end}}</select></label>
         <label>Access days <input name="period_days" type="number" min="0" max="3660" value="{{.Edit.PeriodDays}}"></label>
