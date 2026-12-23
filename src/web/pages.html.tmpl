@@ -1692,3 +1692,257 @@
   <script src="{{asset "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
+
+{{/* ============================================================
+   Phase 5: plans, checkout, paywall, membership, payment result.
+
+   These screens have no Go handler on this branch yet (the payment
+   backend lands in parallel). The view contract is:
+
+   PlansView{Title, BackHref, Action, Plans []PlanView, Perks []string,
+             CTALabel, CancelNote, TermsHref, RefundsHref, Error}
+   PlanView{ID, Name, Note, Price, Period, Badge, Selected}
+   CheckoutView{Title, BackHref, PlanName, Price, PriceNote, PromoAction,
+                Promo, PromoNotice, Action, Methods []PaymentMethod,
+                PayLabel, SecureNote, Error}
+   PaymentMethod{ID, Label, Icon, Selected}   // Icon: card|wallet|phone|bank
+   PaymentResultView{Title, Success, Message, PlanLine, RenewLine,
+                     PrimaryHref, PrimaryLabel, SecondaryHref,
+                     SecondaryLabel, CloseHref, BackHref}
+   MembershipView{Title, BackHref, PlanName, Status, Active, PriceLine,
+                  NextPayment, Menu []MembershipMenu, Receipts []Receipt}
+   MembershipMenu{Href, Label, Icon, Danger}
+   Receipt{When, Label, Price, Href}
+   CancelMembershipView{Title, BackHref, KeepTitle, KeepNote, Action,
+                        Reasons []string, KeepHref}
+   PaywallView{Title, Subtitle, Plans []PlanView, CTAHref, CTALabel,
+               RestoreHref}
+
+   Every price, plan name, benefit and label is template data.
+   No card fields exist anywhere: the provider's hosted checkout
+   collects them.
+   ============================================================ */}}
+
+{{define "payicon"}}{{if eq . "card"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/><path d="M6.5 15h4"/></svg>{{else if eq . "wallet"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.2"/></svg>{{else if eq . "phone"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>{{else if eq . "bank"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 4l9 5.5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg>{{else if eq . "change"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3"/><path d="M20 16H7l3 3"/></svg>{{else if eq . "cancel"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6.5 6.5l11 11"/></svg>{{else if eq . "calendar"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17"/><path d="M8 3v4M16 3v4"/><circle cx="15.5" cy="15" r="2.6"/></svg>{{else if eq . "download"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10"/><path d="M8 10.5l4 4 4-4"/><path d="M4.5 17.5v1a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-1"/></svg>{{else if eq . "check"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{{else if eq . "alert"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v6"/><circle cx="12" cy="17" r=".7" fill="currentColor" stroke="none"/></svg>{{else}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/></svg>{{end}}{{end}}
+
+{{define "payhead"}}
+  <header class="tl-pay-top">
+    {{if .BackHref}}<a class="tl-pay-back" href="{{.BackHref}}" aria-label="Back"><span aria-hidden="true">‹</span></a>{{end}}
+    <h1>{{.Title}}</h1>
+  </header>
+{{end}}
+
+{{define "plans"}}<!doctype html>
+<html lang="en">
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "payments.css"}}"></head>
+<body class="loginpage tlpaypage">
+  <main class="tl-pay-wrap">
+    {{template "payhead" .}}
+    {{if .Error}}<p class="tl-pay-error" role="alert">{{.Error}}</p>{{end}}
+    {{if .Plans}}
+    <form class="tl-planlist" action="{{.Action}}" method="post" aria-label="Choose a plan">
+      <div class="tl-plangrid">
+      {{range .Plans}}
+      <label class="tl-plancard">
+        <input class="tl-planradio" type="radio" name="plan" value="{{.ID}}" {{if .Selected}}checked{{end}}>
+        <span class="tl-planmain">
+          <span class="tl-planrow"><strong class="tl-planname">{{.Name}}</strong>{{if .Badge}}<span class="tl-planbadge">{{.Badge}}</span>{{end}}</span>
+          <span class="tl-plannote">{{.Note}}</span>
+        </span>
+        <span class="tl-planprice">{{.Price}}{{if .Period}}<small>{{.Period}}</small>{{end}}</span>
+      </label>
+      {{end}}
+      </div>
+      {{if .Perks}}
+      <ul class="tl-perks" aria-label="Included with every plan">
+        {{range .Perks}}<li><span class="tl-perkcheck" aria-hidden="true">{{template "payicon" "check"}}</span><span>{{.}}</span></li>{{end}}
+      </ul>
+      {{end}}
+      <button type="submit" class="tl-pay-cta">{{if .CTALabel}}{{.CTALabel}}{{else}}Continue{{end}}</button>
+    </form>
+    {{else}}
+    <div class="tl-empty tl-pay-empty">
+      <h2>No plans right now</h2>
+      <p>Plans are not available at the moment. Try again a little later.</p>
+      <a class="tl-btn tl-btn-ghost" href="{{if .BackHref}}{{.BackHref}}{{else}}/{{end}}">Back</a>
+    </div>
+    {{end}}
+    {{if .CancelNote}}<p class="tl-pay-note">{{.CancelNote}}</p>{{end}}
+    {{if or .TermsHref .RefundsHref}}
+    <nav class="tl-pay-links" aria-label="Policies">
+      {{if .TermsHref}}<a href="{{.TermsHref}}">Terms</a>{{end}}
+      {{if and .TermsHref .RefundsHref}}<span aria-hidden="true">·</span>{{end}}
+      {{if .RefundsHref}}<a href="{{.RefundsHref}}">Refunds</a>{{end}}
+    </nav>
+    {{end}}
+  </main>
+</body>
+</html>{{end}}
+
+{{define "checkout"}}<!doctype html>
+<html lang="en">
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "payments.css"}}"></head>
+<body class="loginpage tlpaypage">
+  <main class="tl-pay-wrap tl-checkout">
+    {{template "payhead" .}}
+    <section class="tl-ordersum" aria-label="Order summary">
+      <p class="tl-ordercap">Order summary</p>
+      <div class="tl-orderrow"><strong>{{.PlanName}}</strong><span class="tl-orderprice">{{.Price}}</span></div>
+      <p class="tl-ordernote">{{.PriceNote}}</p>
+    </section>
+    {{if .PromoAction}}
+    <form class="tl-promo" action="{{.PromoAction}}" method="post">
+      <input name="promo" type="text" value="{{.Promo}}" placeholder="Promo code" aria-label="Promo code" autocomplete="off">
+      <button type="submit">Apply</button>
+    </form>
+    {{if .PromoNotice}}<p class="tl-pay-note" role="status">{{.PromoNotice}}</p>{{end}}
+    {{end}}
+    {{if .Error}}<p class="tl-pay-error" role="alert">{{.Error}}</p>{{end}}
+    <form class="tl-checkoutform" action="{{.Action}}" method="post">
+      <fieldset class="tl-methods">
+        <legend>Payment method</legend>
+        {{range .Methods}}
+        <label class="tl-method">
+          <input type="radio" name="method" value="{{.ID}}" {{if .Selected}}checked{{end}}>
+          <span class="tl-methodico" aria-hidden="true">{{template "payicon" .Icon}}</span>
+          <span class="tl-methodname">{{.Label}}</span>
+          <span class="tl-methoddot" aria-hidden="true"></span>
+        </label>
+        {{end}}
+      </fieldset>
+      <button type="submit" class="tl-pay-cta">{{if .PayLabel}}{{.PayLabel}}{{else}}Pay now{{end}}</button>
+    </form>
+    {{if .SecureNote}}<p class="tl-secure"><span class="tl-secureico" aria-hidden="true">{{template "payicon" "card"}}</span>{{.SecureNote}}</p>{{end}}
+  </main>
+</body>
+</html>{{end}}
+
+{{define "paymentresult"}}<!doctype html>
+<html lang="en">
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "payments.css"}}"></head>
+<body class="loginpage tlpaypage tl-resultpage">
+  <main class="tl-pay-wrap tl-result">
+    {{if .CloseHref}}<a class="tl-result-close" href="{{.CloseHref}}" aria-label="Close"><span aria-hidden="true">✕</span></a>{{else if .BackHref}}<a class="tl-pay-back" href="{{.BackHref}}" aria-label="Back"><span aria-hidden="true">‹</span></a>{{end}}
+    <div class="tl-result-art {{if .Success}}is-ok{{else}}is-fail{{end}}" aria-hidden="true">
+      <span class="tl-result-inner">{{if .Success}}{{template "payicon" "check"}}{{else}}{{template "payicon" "alert"}}{{end}}</span>
+    </div>
+    <h1 class="tl-result-title">{{.Title}}</h1>
+    <p class="tl-result-msg">{{.Message}}</p>
+    {{if or .PlanLine .RenewLine}}
+    <dl class="tl-receipt">
+      {{if .PlanLine}}<div><dt>Plan</dt><dd>{{.PlanLine}}</dd></div>{{end}}
+      {{if .RenewLine}}<div><dt>{{if .Success}}Renews on{{else}}Status{{end}}</dt><dd>{{.RenewLine}}</dd></div>{{end}}
+    </dl>
+    {{end}}
+    <div class="tl-result-actions">
+      {{if .PrimaryLabel}}<a class="tl-pay-cta" href="{{.PrimaryHref}}">{{.PrimaryLabel}}</a>{{end}}
+      {{if .SecondaryLabel}}<a class="tl-btn tl-btn-ghost tl-btn-block" href="{{.SecondaryHref}}">{{.SecondaryLabel}}</a>{{end}}
+    </div>
+  </main>
+</body>
+</html>{{end}}
+
+{{define "membership"}}<!doctype html>
+<html lang="en">
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "payments.css"}}"></head>
+<body class="loginpage tlpaypage">
+  <main class="tl-pay-wrap">
+    {{template "payhead" .}}
+    <section class="tl-currentplan" aria-label="Current plan">
+      <p class="tl-ordercap">Current plan</p>
+      <div class="tl-orderrow"><strong>{{.PlanName}}</strong><span class="tl-statusbadge{{if .Active}} is-active{{end}}">{{.Status}}</span></div>
+      <p class="tl-planprice-big">{{.PriceLine}}</p>
+      {{if .NextPayment}}<p class="tl-ordernote">{{.NextPayment}}</p>{{end}}
+    </section>
+    {{if .Menu}}
+    <nav class="tl-menulist" aria-label="Manage membership">
+      {{range .Menu}}
+      <a class="tl-menuro{{if .Danger}} is-danger{{end}}" href="{{.Href}}">
+        <span class="tl-menuico" aria-hidden="true">{{template "payicon" .Icon}}</span>
+        <span class="tl-menulabel">{{.Label}}</span>
+        <span class="tl-menuchev" aria-hidden="true">›</span>
+      </a>
+      {{end}}
+    </nav>
+    {{end}}
+    <section class="tl-receipts" aria-label="Receipts">
+      <h2>Receipts</h2>
+      {{if .Receipts}}
+      <div class="tl-receiptlist">
+        {{range .Receipts}}
+        <div class="tl-receiptrow">
+          <div class="tl-receiptmain"><strong>{{.When}}</strong><small>{{.Label}}</small></div>
+          <span class="tl-receiptprice">{{.Price}}</span>
+          {{if .Href}}<a class="tl-receiptdl" href="{{.Href}}" aria-label="Download receipt for {{.When}}">{{template "payicon" "download"}}</a>{{end}}
+        </div>
+        {{end}}
+      </div>
+      {{else}}<p class="tl-pay-note">No receipts yet.</p>{{end}}
+    </section>
+  </main>
+</body>
+</html>{{end}}
+
+{{define "cancelmembership"}}<!doctype html>
+<html lang="en">
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "payments.css"}}"></head>
+<body class="loginpage tlpaypage tl-cancelpage">
+  <main class="tl-pay-wrap">
+    {{template "payhead" .}}
+    <section class="tl-cancelcard" aria-label="Access until the end of the period">
+      <span class="tl-cancelico" aria-hidden="true">{{template "payicon" "calendar"}}</span>
+      <h2>{{.KeepTitle}}</h2>
+      <p class="tl-cancelnote">{{.KeepNote}}</p>
+    </section>
+    <form class="tl-cancelform" action="{{.Action}}" method="post">
+      {{if .Reasons}}
+      <fieldset class="tl-reasons">
+        <legend>Why are you leaving? (optional)</legend>
+        {{range .Reasons}}
+        <label class="tl-reason"><input type="radio" name="reason" value="{{.}}"><span>{{.}}</span></label>
+        {{end}}
+      </fieldset>
+      {{end}}
+      <div class="tl-cancelactions">
+        <a class="tl-pay-cta" href="{{.KeepHref}}">Keep membership</a>
+        <button type="submit" class="tl-btn tl-btn-ghost tl-btn-block">Cancel membership</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>{{end}}
+
+{{define "paywall"}}
+<div id="paywallSheet" class="tl-paywall" hidden role="dialog" aria-modal="true" aria-labelledby="paywallTitle">
+  <button type="button" class="tl-paywall-scrim" data-paywall-close aria-label="Close"></button>
+  <div class="tl-paywall-panel">
+    <div class="tl-paywall-grip" aria-hidden="true"></div>
+    <h2 id="paywallTitle" class="tl-paywall-title">{{.Title}}</h2>
+    <p class="tl-paywall-sub">{{.Subtitle}}</p>
+    {{if .Plans}}
+    <div class="tl-paywall-plans" role="radiogroup" aria-label="Choose a plan">
+      {{range .Plans}}
+      <label class="tl-planmini">
+        <input type="radio" name="paywall-plan" value="{{.ID}}" {{if .Selected}}checked{{end}}>
+        <span class="tl-planmini-name">{{.Name}}</span>
+        <span class="tl-planmini-price">{{.Price}}</span>
+        <span class="tl-planmini-check" aria-hidden="true">{{template "payicon" "check"}}</span>
+      </label>
+      {{end}}
+    </div>
+    {{end}}
+    <a class="tl-pay-cta" href="{{.CTAHref}}">{{.CTALabel}}</a>
+    <div class="tl-paywall-links">
+      {{if .RestoreHref}}<a href="{{.RestoreHref}}">Restore access</a><span aria-hidden="true">·</span>{{end}}
+      <button type="button" class="tl-paywall-notnow" data-paywall-close>Not now</button>
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "unlockbanner"}}
+<a class="tl-unlockbanner" href="{{.Href}}">
+  <span class="tl-unlocktext">{{.Title}}</span>
+  <span class="tl-unlockbtn">{{.ButtonLabel}}</span>
+</a>
+{{end}}
