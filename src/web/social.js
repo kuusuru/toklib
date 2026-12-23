@@ -172,8 +172,13 @@
     } catch { pickerStatus('Could not create that list.'); }
   });
 
-  // My List tabs: History + custom lists, fetched on first open.
+  // My List tabs: History, Likes + custom lists, fetched on first open.
   const loadedTabs = {};
+  function emptyPanel(title, text) {
+    const d = el('div', 'tl-empty tl-listempty');
+    d.append(el('h2', '', title), el('p', '', text));
+    return d;
+  }
   async function loadHistory() {
     const box = document.getElementById('historyRows');
     if (!box) return;
@@ -183,15 +188,18 @@
     try { data = await api('/api/history'); } catch { box.textContent = ''; box.append(el('p', 'muted', 'Sign in to see your watch history.')); return; }
     const items = Array.isArray(data.items) ? data.items : [];
     box.textContent = '';
-    if (!items.length) { box.append(el('p', 'muted', 'Nothing watched yet.')); return; }
+    if (!items.length) { box.append(emptyPanel('Nothing watched yet', 'Episodes you watch show up here so you can pick them back up.')); return; }
     const wrap = el('div', 'histlist');
     for (const e of items) {
-      const a = el('a', 'histrow');
+      const row = el('div', 'histrow');
+      const a = el('a', 'histlink');
       a.href = /^[0-9]{5,25}$/.test(e.video_id || '') ? '/watch/' + encodeURIComponent(e.video_id)
         : /^[0-9]{5,25}$/.test(e.drama_id || '') ? '/drama/' + encodeURIComponent(e.drama_id) : '/';
       if (/^[0-9]{5,25}$/.test(e.drama_id || '') || /^[0-9]{5,25}$/.test(e.video_id || '')) {
         const img = el('img', 'histposter');
-        img.src = e.cover || (e.drama_id ? '/s/d/' + e.drama_id : '/s/c/' + e.video_id); img.alt = ''; img.loading = 'lazy'; a.append(img);
+        img.src = e.cover || (e.drama_id ? '/s/d/' + e.drama_id : '/s/c/' + e.video_id); img.alt = ''; img.loading = 'lazy';
+        img.addEventListener('error', () => img.remove(), { once: true });
+        a.append(img);
       }
       const body = el('span', 'histbody');
       const dramaTitle = e.title || e.caption || (e.episode ? 'Episode ' + Number(e.episode) : 'Watched drama');
@@ -204,9 +212,48 @@
         fill.style.width = Math.min(100, Math.max(0, (Number(e.position_ms) / Number(e.duration_ms)) * 100)) + '%';
         bar.append(fill); body.append(bar);
       }
-      a.append(body); wrap.append(a);
+      a.append(body); row.append(a);
+      if (/^[0-9]{5,25}$/.test(e.video_id || '')) {
+        const del = el('button', 'histdel', '×');
+        del.type = 'button';
+        del.title = 'Remove from history';
+        del.setAttribute('aria-label', 'Remove ' + label + ' from watch history');
+        del.addEventListener('click', async () => {
+          del.disabled = true;
+          try {
+            await api('/api/history/' + encodeURIComponent(e.video_id), { method: 'DELETE' });
+            row.remove();
+            if (!wrap.querySelector('.histrow')) { box.textContent = ''; box.append(emptyPanel('Nothing watched yet', 'Episodes you watch show up here so you can pick them back up.')); }
+          } catch { del.disabled = false; flash('Could not remove that item.'); }
+        });
+        row.append(del);
+      }
+      wrap.append(row);
     }
     box.append(wrap);
+  }
+
+  async function loadLikes() {
+    const box = document.getElementById('likesRows');
+    if (!box) return;
+    box.textContent = '';
+    box.append(el('p', 'muted', 'Loading liked dramas…'));
+    let data;
+    try { data = await api('/api/likes'); } catch { box.textContent = ''; box.append(el('p', 'muted', 'Sign in to see the dramas you liked.')); return; }
+    const items = Array.isArray(data.dramas) ? data.dramas : [];
+    box.textContent = '';
+    if (!items.length) { box.append(emptyPanel('Nothing liked yet', 'Tap the heart on a drama and it waits here for you.')); return; }
+    const grid = el('div', 'savedgrid likesgrid');
+    for (const d of items) {
+      const a = el('a', 'morecard tl-savedcard');
+      a.href = d.href || ('/drama/' + encodeURIComponent(String(d.id || '')));
+      const poster = el('span', 'moreposter');
+      if (d.cover) { const img = el('img'); img.src = d.cover; img.alt = ''; img.loading = 'lazy'; img.addEventListener('error', () => img.remove(), { once: true }); poster.append(img); }
+      else poster.append(el('span', 'posterfallback', '▶'));
+      a.append(poster, el('strong', '', String(d.title || 'Drama')), el('span', 'dramameta', String(d.ep_label || '')));
+      grid.append(a);
+    }
+    box.append(grid);
   }
 
   async function loadListsPanel() {
@@ -287,38 +334,60 @@
       const on = (t.dataset.listtab || 'saved') === which;
       t.classList.toggle('active', on); t.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    const panels = { saved: 'savedPanel', history: 'historyPanel', lists: 'listsPanel' };
+    const panels = { saved: 'savedPanel', history: 'historyPanel', likes: 'likesPanel', lists: 'listsPanel' };
     Object.entries(panels).forEach(([key, id]) => { const p = document.getElementById(id); if (p) p.hidden = key !== which; });
     if (which === 'history' && !loadedTabs.history) { loadedTabs.history = true; loadHistory(); }
+    if (which === 'likes' && !loadedTabs.likes) { loadedTabs.likes = true; loadLikes(); }
     if (which === 'lists' && !loadedTabs.lists) { loadedTabs.lists = true; loadListsPanel(); }
   };
   if (location.hash === '#history') activateListTab('history');
+  else if (location.hash === '#likes') activateListTab('likes');
   else if (location.hash === '#lists') activateListTab('lists');
-  document.querySelectorAll('.listtab').forEach((tab) => tab.addEventListener('click', () => {
-    const which = tab.dataset.listtab || 'saved';
-    document.querySelectorAll('.listtab').forEach((t) => { t.classList.toggle('active', t === tab); t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
-    const panels = { saved: 'savedPanel', history: 'historyPanel', lists: 'listsPanel' };
-    Object.entries(panels).forEach(([key, id]) => { const p = document.getElementById(id); if (p) p.hidden = key !== which; });
-    if (which === 'history' && !loadedTabs.history) { loadedTabs.history = true; loadHistory(); }
-    if (which === 'lists' && !loadedTabs.lists) { loadedTabs.lists = true; loadListsPanel(); }
-  }));
+  document.querySelectorAll('.listtab').forEach((tab) => tab.addEventListener('click', () => activateListTab(tab.dataset.listtab || 'saved')));
+
+  const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+  if (clearHistoryBtn) clearHistoryBtn.addEventListener('click', async () => {
+    if (!window.confirm('Clear your whole watch history? This cannot be undone.')) return;
+    clearHistoryBtn.disabled = true;
+    try {
+      await api('/api/history', { method: 'DELETE' });
+      const cont = document.querySelector('#historyPanel .tl-contsec');
+      if (cont) cont.remove();
+      loadedTabs.history = true;
+      await loadHistory();
+      flash('Watch history cleared.');
+    } catch { clearHistoryBtn.disabled = false; flash('Could not clear history.'); }
+  });
 
   const renameForm = document.getElementById('renameProfileForm');
   if (renameForm) renameForm.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const input = document.getElementById('renameProfileName');
+    const kidsEl = document.getElementById('renameProfileKids');
     const status = document.getElementById('renameProfileStatus');
     const idEl = document.getElementById('renameProfileId');
     const id = Number(idEl && idEl.value);
     const name = input && input.value.trim();
+    const kids = !!(kidsEl && kidsEl.checked);
     if (!id || !name) return;
     try {
-      const res = await api('/api/profiles/rename', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, name }) });
-      if (status) status.textContent = 'Renamed to “' + (res.profile && res.profile.name || name) + '”.';
+      const res = await api('/api/profiles/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, name, is_kids: kids }) });
+      const savedName = (res.profile && res.profile.name) || name;
+      const savedKids = !!(res.profile && res.profile.is_kids);
+      if (status) status.textContent = 'Saved.';
       const tile = document.querySelector('[data-profile-id="' + id + '"]');
-      if (tile) { tile.dataset.profileName = name; const lbl = tile.querySelector('.profilename'); if (lbl) lbl.textContent = name; }
+      if (tile) {
+        tile.dataset.profileName = savedName;
+        tile.dataset.profileKids = savedKids ? '1' : '0';
+        const lbl = tile.querySelector('.profilename'); if (lbl) lbl.textContent = savedName;
+        let tag = tile.querySelector('.tag');
+        if (savedKids && !tag) {
+          tag = document.createElement('span'); tag.className = 'tag'; tag.title = 'Kids profile'; tag.textContent = 'Kids';
+          tile.insertBefore(tag, tile.querySelector('.profileedit'));
+        } else if (!savedKids && tag) tag.remove();
+      }
       const sheet = document.getElementById('renameSheet'); if (sheet) sheet.hidden = true;
-    } catch { if (status) status.textContent = 'Could not rename that profile.'; }
+    } catch { if (status) status.textContent = 'Could not save that profile.'; }
   });
 
   document.addEventListener('click', (ev) => {

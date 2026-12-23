@@ -215,7 +215,7 @@
       <h2>Users</h2>
       {{range .Users}}
       <div class="admin-userrow">
-        <span class="sub"><strong>{{.MaskedID}}</strong> · {{.Role}}{{if .Profiles}} · {{range $i, $n := .Profiles}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</span>
+        <span class="sub"><strong>{{.MaskedID}}</strong> <span class="admin-badge off">{{.Role}}</span>{{if .Profiles}} · {{range $i, $n := .Profiles}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</span>
         <form class="inlineform" action="/admin/users/role" method="post">
           <input type="hidden" name="user_id" value="{{.ID}}">
           <select name="role" aria-label="Role"><option value="user"{{if eq .Role "user"}} selected{{end}}>user</option><option value="admin"{{if eq .Role "admin"}} selected{{end}}>admin</option></select>
@@ -360,7 +360,9 @@
       <section class="admin-card" aria-label="Admin change log">
         <h3>Recent admin changes <span class="sub">({{.Center.AdminCount}} admin{{if ne .Center.AdminCount 1}}s{{end}})</span></h3>
         {{if .Center.Audit}}
-        {{range .Center.Audit}}<p class="sub"><span>{{.When}}</span> · <strong>{{.MaskedActor}}</strong> · {{.Action}} · <code>{{.Target}}</code>{{if or .OldValue .NewValue}} · {{if .OldValue}}{{.OldValue}}{{else}}(empty){{end}} → {{if .NewValue}}{{.NewValue}}{{else}}(empty){{end}}{{end}}</p>{{end}}
+        <div class="auditlist">
+        {{range .Center.Audit}}<div class="auditrow"><span class="auditwhen">{{.When}}</span><span class="auditmain"><strong>{{.MaskedActor}}</strong> · {{.Action}} · <code>{{.Target}}</code>{{if or .OldValue .NewValue}} · <span class="auditdelta">{{if .OldValue}}{{.OldValue}}{{else}}(empty){{end}} → {{if .NewValue}}{{.NewValue}}{{else}}(empty){{end}}</span>{{end}}</span></div>{{end}}
+        </div>
         {{else}}<p class="sub">No admin changes recorded yet.</p>{{end}}
       </section>
     </div>
@@ -454,10 +456,16 @@
     {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
   </header>
   <main class="loginwrap">
-    <h1>Reviews moderation</h1>
+    {{template "adminnav" .}}
+    <div class="admin-pagehead">
+      <div>
+        <p class="admin-crumbs"><a href="/admin">Admin</a><span aria-hidden="true">›</span><span>Reviews</span></p>
+        <h1>Reviews moderation</h1>
+        <p class="sub">New and edited reviews wait here as pending. Only approved reviews show publicly and count toward the average.</p>
+      </div>
+    </div>
     {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-    <p class="sub">New and edited reviews wait here as pending. Only approved reviews show publicly and count toward the average.</p>
     <nav class="disctabs" aria-label="Review status filter">
       <a class="{{if eq .Status "pending"}}active{{end}}" href="/admin/reviews?status=pending">Pending</a>
       <a class="{{if eq .Status "approved"}}active{{end}}" href="/admin/reviews?status=approved">Approved</a>
@@ -465,31 +473,35 @@
     </nav>
     {{if .Reviews}}
     <section aria-label="Reviews awaiting moderation">
+      <div class="reviewadminlist">
       {{range .Reviews}}
       <div class="genreline">
         <p><strong>{{.Rating}}/5</strong> <span class="sub">{{.Status}} · {{if .ProfileName}}{{.ProfileName}}{{else}}A viewer{{end}} · drama {{.DramaID}}{{if .ModeratedBy}} · moderated by {{.ModeratedBy}}{{end}}</span></p>
         {{if .Body}}<p>{{.Body}}</p>{{else}}<p class="sub">Rating only, no text.</p>{{end}}
-        <form class="pwform" action="/admin/reviews/moderate" method="post">
-          <input type="hidden" name="id" value="{{.ID}}">
-          <input type="hidden" name="filter" value="{{$.Status}}">
-          <input type="hidden" name="offset" value="{{$.Offset}}">
-          <input type="hidden" name="status" value="approved">
-          <button type="submit">Approve</button>
-        </form>
-        <form class="pwform" action="/admin/reviews/moderate" method="post">
-          <input type="hidden" name="id" value="{{.ID}}">
-          <input type="hidden" name="filter" value="{{$.Status}}">
-          <input type="hidden" name="offset" value="{{$.Offset}}">
-          <input type="hidden" name="status" value="rejected">
-          <button type="submit">Reject</button>
-        </form>
+        <div class="admin-actions">
+          <form class="pwform" action="/admin/reviews/moderate" method="post">
+            <input type="hidden" name="id" value="{{.ID}}">
+            <input type="hidden" name="filter" value="{{$.Status}}">
+            <input type="hidden" name="offset" value="{{$.Offset}}">
+            <input type="hidden" name="status" value="approved">
+            <button type="submit">Approve</button>
+          </form>
+          <form class="pwform" action="/admin/reviews/moderate" method="post">
+            <input type="hidden" name="id" value="{{.ID}}">
+            <input type="hidden" name="filter" value="{{$.Status}}">
+            <input type="hidden" name="offset" value="{{$.Offset}}">
+            <input type="hidden" name="status" value="rejected">
+            <button type="submit">Reject</button>
+          </form>
+        </div>
       </div>
       {{end}}
+      </div>
       <p class="sub">Showing {{len .Reviews}} of {{.Total}} {{.Status}} reviews.</p>
-      <p>{{if gt .Offset 0}}<a href="/admin/reviews?status={{.Status}}&amp;offset={{add .Offset -50}}">Previous</a>{{end}}
+      <p class="pager">{{if gt .Offset 0}}<a href="/admin/reviews?status={{.Status}}&amp;offset={{add .Offset -50}}">Previous</a>{{end}}
         {{if gt .Total (add .Offset 50)}}<a href="/admin/reviews?status={{.Status}}&amp;offset={{add .Offset 50}}">Next</a>{{end}}</p>
     </section>
-    {{else}}<p class="sub">No {{.Status}} reviews yet.</p>{{end}}
+    {{else}}<p class="admin-empty">No {{.Status}} reviews yet.</p>{{end}}
   </main>
   <script src="{{asset "app.js"}}" defer></script>
 </body>
@@ -566,7 +578,7 @@
     </header>
     <div class="profilegrid who-grid" id="profileGrid">
       {{range .Profiles}}
-      <button class="profilecard{{if eq .ID $.ActiveProfile}} current{{end}}" type="button" data-profile-id="{{.ID}}" data-profile-name="{{.Name}}" aria-pressed="{{if eq .ID $.ActiveProfile}}true{{else}}false{{end}}">
+      <button class="profilecard{{if eq .ID $.ActiveProfile}} current{{end}}" type="button" data-profile-id="{{.ID}}" data-profile-name="{{.Name}}" data-profile-kids="{{if .IsKids}}1{{else}}0{{end}}" data-profile-active="{{if eq .ID $.ActiveProfile}}1{{else}}0{{end}}" aria-pressed="{{if eq .ID $.ActiveProfile}}true{{else}}false{{end}}">
         <span class="profileavatar" aria-hidden="true">{{.Initial}}</span>
         <span class="profilename">{{.Name}}</span>
         {{if .IsKids}}<span class="tag" title="Kids profile">Kids</span>{{end}}
@@ -593,18 +605,35 @@
   </main>
   <div id="renameSheet" class="bottomsheet tl-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="renameTitle">
     <form id="renameProfileForm" class="pwform tl-sheet-form">
-      <h2 id="renameTitle">Rename profile</h2>
+      <h2 id="renameTitle">Edit profile</h2>
       <input type="hidden" id="renameProfileId">
-      <input id="renameProfileName" class="tl-input" type="text" maxlength="30" placeholder="New name" required aria-label="New profile name">
-      <button type="submit" class="tl-btn tl-btn-primary tl-btn-block">Save name</button>
+      <label class="tl-field">Profile name
+        <input id="renameProfileName" class="tl-input" type="text" maxlength="30" placeholder="Profile name" required aria-label="Profile name">
+      </label>
+      <label class="tl-toggle-row"><span><strong>Kids profile</strong><small>Hides mature dramas and keeps this profile out of the admin area.</small></span><input type="checkbox" id="renameProfileKids"></label>
+      <button type="submit" class="tl-btn tl-btn-primary tl-btn-block">Save changes</button>
       <button type="button" class="tl-btn tl-btn-ghost tl-btn-block" data-close-sheet>Cancel</button>
       <p id="renameProfileStatus" class="sub" role="status" aria-live="polite"></p>
+      <button type="button" id="deleteProfileBtn" class="tl-btn tl-btn-danger tl-btn-block">Delete this profile</button>
+      <p id="deleteProfileHint" class="sub smallnote" hidden>Switch to another profile before deleting this one.</p>
     </form>
+  </div>
+  <div id="deleteProfileSheet" class="bottomsheet tl-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="deleteProfileTitle">
+    <div class="tl-sheet-form">
+      <h2 id="deleteProfileTitle">Delete profile?</h2>
+      <p class="sub">This removes <strong id="deleteProfileName">this profile</strong> and its saved list, likes and watch history for good. This cannot be undone.</p>
+      <button type="button" id="confirmDeleteProfile" class="tl-btn tl-btn-danger tl-btn-block">Yes, delete profile</button>
+      <button type="button" class="tl-btn tl-btn-ghost tl-btn-block" data-close-sheet>Keep profile</button>
+      <p id="deleteProfileStatus" class="sub" role="status" aria-live="polite"></p>
+    </div>
   </div>
   <div id="addSheet" class="bottomsheet tl-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="addTitle">
     <form id="newProfileForm" class="pwform tl-sheet-form">
       <h2 id="addTitle">Add profile</h2>
-      <input id="newProfileName" class="tl-input" type="text" maxlength="20" placeholder="New profile name" required aria-label="New profile name">
+      <label class="tl-field">Profile name
+        <input id="newProfileName" class="tl-input" type="text" maxlength="20" placeholder="New profile name" required aria-label="New profile name">
+      </label>
+      <label class="tl-toggle-row"><span><strong>Kids profile</strong><small>Hides mature dramas and keeps this profile out of the admin area.</small></span><input type="checkbox" id="newProfileKids"></label>
       <button type="submit" class="tl-btn tl-btn-primary tl-btn-block">Add profile</button>
       <button type="button" class="tl-btn tl-btn-ghost tl-btn-block" data-close-sheet>Cancel</button>
     </form>
@@ -662,6 +691,18 @@
     {{end}}
     {{if .UpdatedLabel}}<p class="discupdated">{{.UpdatedLabel}}</p>{{end}}
     {{if .Notice}}<p class="discnotice">{{.Notice}}</p>{{end}}
+    <div class="discsortrow">
+      <label class="discsort" for="discoverSort">
+        <span class="discsortlabel" aria-hidden="true">⇅ Sort</span>
+        <select id="discoverSort" aria-label="Sort dramas">
+          <option value="default">Recommended</option>
+          <option value="views">Most viewed</option>
+          <option value="episodes">Most episodes</option>
+          <option value="newest">Newest</option>
+          <option value="title">Title A–Z</option>
+        </select>
+      </label>
+    </div>
     {{if and (eq .Tab "categories") (not .SearchMode)}}
       {{if .CategoriesTop}}
       <section class="catsec" aria-label="Categories">
@@ -688,7 +729,7 @@
 {{define "discoverItems"}}{{if .Error}}<div class="tl-errorstate" role="alert"><span class="tl-errorstate-icon" aria-hidden="true">!</span><h2>Something went wrong</h2><p>{{.Error}}</p><a class="tl-btn tl-btn-ghost" href="/discover{{if .Query}}?q={{.Query}}{{end}}">Try again</a></div>{{end}}{{if .Items}}
     <ol class="dramalist {{if and (eq .Tab "ranking") (not .SearchMode)}}isrank{{end}}">
       {{range .Items}}
-      <li class="dramarow">
+      <li class="dramarow" data-views="{{.Views}}" data-episodes="{{.NumVideos}}" data-release="{{.ReleaseAt}}" data-title="{{.Title}}">
         {{if .Rank}}<span class="ranknum {{if le .Rank 3}}top{{end}}" aria-label="Rank {{.Rank}}">{{.Rank}}</span>{{end}}
         <a class="dramacard" href="{{.Href}}">
           <span class="dramaposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span>
@@ -1145,6 +1186,7 @@
     <div role="tablist" aria-label="My List views" class="tl-tabs">
       <button type="button" role="tab" class="tag listtab active" data-listtab="saved" aria-selected="true">Saved</button>
       <button type="button" role="tab" class="tag listtab" data-listtab="history" aria-selected="false">History</button>
+      <button type="button" role="tab" class="tag listtab" data-listtab="likes" aria-selected="false">Liked</button>
       <button type="button" role="tab" class="tag listtab" data-listtab="lists" aria-selected="false">My lists</button>
     </div>
     <div id="savedPanel">
@@ -1171,9 +1213,10 @@
         {{range .Continue}}<a class="morecard tl-contcard" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}{{if .Pct}}<span class="contbar" aria-hidden="true"><i style="width:{{.Pct}}%"></i></span>{{end}}</span><strong>{{if .Title}}{{.Title}}{{else if .Part}}Episode {{.Part}}{{else}}{{.Caption}}{{end}}</strong><span class="dramameta">{{if .Part}}<span>Ep {{.Part}}{{if .EpisodeTotal}} of {{.EpisodeTotal}}{{end}}</span><span class="dotsep">·</span>{{end}}<span class="pos">Resume at {{.PositionLabel}}</span></span></a>{{end}}
       </div></div>
       {{end}}
-      <div class="secheadrow"><h2>Full watch history</h2><span class="sub smallnote">Most recent first</span></div>
+      <div class="secheadrow"><h2>Full watch history</h2><button type="button" id="clearHistoryBtn" class="tl-btn tl-btn-ghost tl-btn-sm">Clear all</button></div>
       <div id="historyRows"></div>
     </section>
+    <section id="likesPanel" hidden aria-label="Liked dramas"><div class="secheadrow"><h2>Liked dramas</h2><span class="sub smallnote">Every heart you tapped</span></div><div id="likesRows"></div></section>
     <section id="listsPanel" hidden aria-label="Your lists"><div class="secheadrow"><h2>My lists</h2><span class="sub smallnote">Your custom lists</span></div><div id="listsRows"></div></section>
   </main>
   <nav class="bottomnav" aria-label="Main"><a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a><a href="/discover?tab=categories"><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a><a class="active" href="/mylist" aria-current="page"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a><a href="/profiles"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a></nav>
@@ -1236,34 +1279,39 @@
 {{define "help"}}<!doctype html>
 <html lang="en">
 <head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "content.css"}}"></head>
-<body class="contentpage">
+<body class="contentpage helpcenterpage">
 {{template "sitenav" .}}
   <main class="contentwrap">
-    <a class="backchip" href="/">‹ Back</a>
-    <h1>Help &amp; support</h1>
+    <header class="contenthead">
+      <a class="backchip" href="/"><span aria-hidden="true">‹</span> Back</a>
+      <h1 class="contenttitle">Help &amp; support</h1>
+      <p class="contentlede">Answers to the usual questions, and a direct line to us when they are not enough.</p>
+    </header>
     <form class="helpsearch" action="/help" method="get" role="search">
+      <span class="helpsearchicon" aria-hidden="true">⌕</span>
       <input type="search" name="q" value="{{.Query}}" placeholder="Search help articles…" aria-label="Search help articles" autocomplete="off">
       <button type="submit">Search</button>
     </form>
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
     {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
     {{if .Query}}
-    <section aria-label="Search results">
-      <h2>Results for “{{.Query}}”</h2>
+    <section class="contentsec" aria-label="Search results">
+      <div class="secheadrow"><h2>Results for “{{.Query}}”</h2><a class="secheadlink" href="/help">Clear</a></div>
       {{if .Results}}
       {{range .Results}}
-      <details class="faq"><summary>{{.Question}} <span class="sub smallnote">{{.CategoryName}}</span></summary><p>{{.Answer}}</p></details>
+      <details class="faq"><summary><span>{{.Question}}</span> <span class="sub smallnote">{{.CategoryName}}</span></summary><p>{{.Answer}}</p></details>
       {{end}}
       {{else}}<p class="sub">No articles matched. Try another word, or send us a message below.</p>{{end}}
     </section>
     {{else}}
-    <section aria-label="Help topics">
-      <h2>Help topics</h2>
+    <section class="contentsec" aria-label="Help topics">
+      <div class="secheadrow"><h2>Help topics</h2></div>
       {{if .Categories}}
       <div class="helpgrid">
         {{range .Categories}}
         <a class="helpcard" href="/help?category={{.Slug}}">
           <span class="helpicon" aria-hidden="true">{{.Icon}}</span>
+          <span class="helpcard-chev" aria-hidden="true">›</span>
           <strong>{{.Name}}</strong>
           <span class="sub">{{.Subtitle}}</span>
           <span class="sub smallnote">{{.FAQCount}} article{{if ne .FAQCount 1}}s{{end}}</span>
@@ -1274,24 +1322,26 @@
     </section>
     {{end}}
     {{if .Selected}}
-    <section aria-label="Answers in {{.Selected.Name}}">
-      <h2>{{.Selected.Name}}</h2>
+    <section class="contentsec" aria-label="Answers in {{.Selected.Name}}">
+      <div class="secheadrow"><h2>{{.Selected.Name}}</h2><a class="secheadlink" href="/help">All topics</a></div>
       <p class="sub">{{.Selected.Subtitle}}</p>
       {{if .FAQs}}
       {{range .FAQs}}
-      <details class="faq"><summary>{{.Question}}</summary><p>{{.Answer}}</p></details>
+      <details class="faq"><summary><span>{{.Question}}</span></summary><p>{{.Answer}}</p></details>
       {{end}}
       {{else}}<p class="sub">No answers in this topic yet.</p>{{end}}
     </section>
     {{end}}
-    <section id="contact" aria-label="Contact support">
-      <h2>Contact support</h2>
+    <section id="contact" class="contentsec" aria-label="Contact support">
+      <div class="secheadrow"><h2>Contact support</h2></div>
       <p class="sub">Still need help? Send us a message and we will reply soon.</p>
       <form class="contactform" action="/help/contact" method="post">
-        <label>Your name <input name="name" type="text" maxlength="80" value="{{.FormName}}" autocomplete="name"></label>
-        <label>Email <input name="email" type="email" maxlength="160" value="{{.FormEmail}}" placeholder="you@example.com" autocomplete="email"></label>
+        <div class="contactrow">
+          <label>Your name <input name="name" type="text" maxlength="80" value="{{.FormName}}" autocomplete="name" placeholder="Your name"></label>
+          <label>Email <input name="email" type="email" maxlength="160" value="{{.FormEmail}}" placeholder="you@example.com" autocomplete="email"></label>
+        </div>
         <label>Order number (optional) <input name="order_number" type="text" maxlength="40" value="{{.FormOrder}}" placeholder="e.g. TL-123456"></label>
-        <label>Subject (optional) <input name="subject" type="text" maxlength="120"></label>
+        <label>Subject (optional) <input name="subject" type="text" maxlength="120" placeholder="What is this about?"></label>
         <label>How can we help you? <textarea name="message" rows="5" maxlength="4000" required placeholder="Describe your issue…">{{.FormBody}}</textarea></label>
         <button type="submit" class="pillbtn">Send message</button>
       </form>
@@ -1304,17 +1354,24 @@
 {{define "sitepage"}}<!doctype html>
 <html lang="en">
 <head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "content.css"}}"></head>
-<body class="contentpage">
+<body class="contentpage sitepagepage">
 {{template "sitenav" .}}
   <main class="contentwrap">
-    <a class="backchip" href="/">‹ Back</a>
+    <header class="contenthead">
+      <a class="backchip" href="/"><span aria-hidden="true">‹</span> Back</a>
+      {{if .Missing}}
+      <h1 class="contenttitle">Page not found</h1>
+      {{else}}
+      <h1 class="contenttitle">{{.Page.Title}}</h1>
+      <p class="contentlede smallnote">Last updated {{.Page.Updated}}</p>
+      {{end}}
+    </header>
     {{if .Missing}}
-    <h1>Page not found</h1>
-    <p class="sub">This page does not exist or is not published. <a href="/help">Help &amp; support</a> lists what is available.</p>
+    <section class="contentsec">
+      <p class="sub">This page does not exist or is not published. <a href="/help">Help &amp; support</a> lists what is available.</p>
+    </section>
     {{else}}
-    <h1>{{.Page.Title}}</h1>
-    <p class="sub smallnote">Last updated {{.Page.Updated}}</p>
-    <div class="pagebody">{{.Page.Body}}</div>
+    <article class="pagebody contentsec">{{.Page.Body}}</article>
     {{end}}
     {{template "legalfooter" .}}
   </main>
@@ -1346,78 +1403,93 @@
   </header>
   <main class="loginwrap">
     {{template "adminnav" .}}
-    <h1>Help topics &amp; FAQ editor</h1>
-    <p class="sub">Manage help categories, questions and answers. Visible items show on the public help page.</p>
+    <div class="admin-pagehead">
+      <div>
+        <p class="admin-crumbs"><a href="/admin">Admin</a><span aria-hidden="true">›</span><span>Help &amp; FAQ</span></p>
+        <h1>Help topics &amp; FAQ editor</h1>
+        <p class="sub">Manage help categories, questions and answers. Visible items show on the public help page.</p>
+      </div>
+      <div class="admin-headactions">
+        <a class="modeswitch" href="/help">View public help ↗</a>
+      </div>
+    </div>
     {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-    <section aria-label="Add a help topic">
-      <h2>Add topic</h2>
-      <form class="admin-form-row" action="/admin/help/category" method="post">
-        <input name="name" type="text" maxlength="60" placeholder="Topic name" required aria-label="Topic name">
-        <input name="subtitle" type="text" maxlength="80" placeholder="Short subtitle" aria-label="Topic subtitle">
-        <input name="icon" type="text" maxlength="16" placeholder="Icon" aria-label="Topic icon" style="width:4rem">
-        <input name="slug" type="text" maxlength="64" placeholder="slug (optional)" aria-label="Topic slug">
-        <label><input type="checkbox" name="visible" value="1" checked> Visible</label>
-        <button type="submit">Add topic</button>
-      </form>
-    </section>
-    <section aria-label="Help topics">
-      <h2>Help categories</h2>
-      {{if .Categories}}
-      {{range .Categories}}
-      <div class="genreline">
-        <p><strong>{{.Name}}</strong> <span class="sub">/help?category={{.Slug}} · {{.FAQCount}} item{{if ne .FAQCount 1}}s{{end}} · {{if .Visible}}visible{{else}}hidden{{end}}</span>
-          <a class="modeswitch" href="/admin/help?category={{.ID}}">Edit FAQs</a></p>
-        <form class="admin-form-row" action="/admin/help/category" method="post">
-          <input type="hidden" name="id" value="{{.ID}}">
-          <input name="name" type="text" maxlength="60" value="{{.Name}}" required aria-label="Topic name">
-          <input name="subtitle" type="text" maxlength="80" value="{{.Subtitle}}" aria-label="Topic subtitle">
-          <input name="icon" type="text" maxlength="16" value="{{.Icon}}" aria-label="Topic icon" style="width:4rem">
-          <input name="slug" type="text" maxlength="64" value="{{.Slug}}" aria-label="Topic slug">
-          <label><input type="checkbox" name="visible" value="1" {{if .Visible}}checked{{end}}> Visible</label>
-          <button type="submit">Save</button>
-        </form>
-        <div class="admin-actions">
-          <form action="/admin/help/category/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="up"><button type="submit">Move up</button></form>
-          <form action="/admin/help/category/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="down"><button type="submit">Move down</button></form>
-          <form action="/admin/help/category/delete" method="post" data-confirm="Delete this topic and all its FAQs? This cannot be undone."><input type="hidden" name="id" value="{{.ID}}"><button type="submit">Delete</button></form>
+    <div class="admin-cols">
+      <section class="panel-flush" aria-label="Help topics">
+        <div class="panel-head"><h2>Help categories</h2><span class="spacer"></span><span class="admin-badge off">{{len .Categories}} topic{{if ne (len .Categories) 1}}s{{end}}</span></div>
+        {{if .Categories}}
+        {{range .Categories}}
+        <div class="genreline">
+          <p><strong>{{.Name}}</strong> <span class="sub">/help?category={{.Slug}} · {{.FAQCount}} item{{if ne .FAQCount 1}}s{{end}} · {{if .Visible}}visible{{else}}hidden{{end}}</span>
+            <a class="modeswitch" href="/admin/help?category={{.ID}}">Edit FAQs</a></p>
+          <form class="admin-form-row" action="/admin/help/category" method="post">
+            <input type="hidden" name="id" value="{{.ID}}">
+            <input name="name" type="text" maxlength="60" value="{{.Name}}" required aria-label="Topic name">
+            <input name="subtitle" type="text" maxlength="80" value="{{.Subtitle}}" aria-label="Topic subtitle">
+            <input name="icon" type="text" maxlength="16" value="{{.Icon}}" aria-label="Topic icon" style="width:4rem">
+            <input name="slug" type="text" maxlength="64" value="{{.Slug}}" aria-label="Topic slug">
+            <label><input type="checkbox" name="visible" value="1" {{if .Visible}}checked{{end}}> Visible</label>
+            <button type="submit">Save</button>
+          </form>
+          <div class="admin-actions admin-danger">
+            <form action="/admin/help/category/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="up"><button type="submit">Move up</button></form>
+            <form action="/admin/help/category/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="down"><button type="submit">Move down</button></form>
+            <form action="/admin/help/category/delete" method="post" data-confirm="Delete this topic and all its FAQs? This cannot be undone."><input type="hidden" name="id" value="{{.ID}}"><button type="submit">Delete</button></form>
+          </div>
         </div>
-      </div>
-      {{end}}
-      {{else}}<p class="sub">No help topics yet. Add one above.</p>{{end}}
-    </section>
-    {{if .Selected}}
-    <section aria-label="FAQs in {{.Selected.Name}}">
-      <h2>FAQs in {{.Selected.Name}}</h2>
-      {{if .FAQs}}
-      {{range .FAQs}}
-      <div class="genreline">
-        <form class="admin-form-row" action="/admin/help/faq" method="post">
-          <input type="hidden" name="id" value="{{.ID}}">
-          <input type="hidden" name="category_id" value="{{.CategoryID}}">
-          <label><input type="checkbox" name="visible" value="1" {{if .Visible}}checked{{end}}> Visible</label>
-          <input name="question" type="text" maxlength="200" value="{{.Question}}" required aria-label="Question">
-          <textarea name="answer" rows="3" maxlength="6000" aria-label="Answer">{{.Answer}}</textarea>
-          <button type="submit">Save FAQ</button>
-        </form>
-        <div class="admin-actions">
-          <form action="/admin/help/faq/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="category_id" value="{{.CategoryID}}"><input type="hidden" name="dir" value="up"><button type="submit">Move up</button></form>
-          <form action="/admin/help/faq/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="category_id" value="{{.CategoryID}}"><input type="hidden" name="dir" value="down"><button type="submit">Move down</button></form>
-          <form action="/admin/help/faq/delete" method="post" data-confirm="Delete this FAQ? This cannot be undone."><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="category_id" value="{{.CategoryID}}"><button type="submit">Delete</button></form>
+        {{end}}
+        {{else}}<p class="admin-empty">No help topics yet. Add one below.</p>{{end}}
+        <div class="genreline">
+          <h3>Add topic</h3>
+          <form class="admin-form-row" action="/admin/help/category" method="post">
+            <input name="name" type="text" maxlength="60" placeholder="Topic name" required aria-label="Topic name">
+            <input name="subtitle" type="text" maxlength="80" placeholder="Short subtitle" aria-label="Topic subtitle">
+            <input name="icon" type="text" maxlength="16" placeholder="Icon" aria-label="Topic icon" style="width:4rem">
+            <input name="slug" type="text" maxlength="64" placeholder="slug (optional)" aria-label="Topic slug">
+            <label><input type="checkbox" name="visible" value="1" checked> Visible</label>
+            <button type="submit">Add topic</button>
+          </form>
         </div>
-      </div>
-      {{end}}
-      {{else}}<p class="sub">No FAQs in this topic yet.</p>{{end}}
-      <h3>Add FAQ</h3>
-      <form class="admin-form-row" action="/admin/help/faq" method="post">
-        <input type="hidden" name="category_id" value="{{.Selected.ID}}">
-        <label><input type="checkbox" name="visible" value="1" checked> Visible</label>
-        <input name="question" type="text" maxlength="200" placeholder="Question" required aria-label="New question">
-        <textarea name="answer" rows="3" maxlength="6000" placeholder="Answer" aria-label="New answer"></textarea>
-        <button type="submit">Add FAQ</button>
-      </form>
-    </section>
-    {{end}}
+      </section>
+      <section class="panel-flush" aria-label="FAQs in {{if .Selected}}{{.Selected.Name}}{{else}}the selected topic{{end}}">
+        {{if .Selected}}
+        <div class="panel-head"><h2>FAQs in {{.Selected.Name}}</h2><span class="spacer"></span><span class="admin-badge off">{{len .FAQs}} item{{if ne (len .FAQs) 1}}s{{end}}</span></div>
+        {{if .FAQs}}
+        {{range .FAQs}}
+        <div class="genreline">
+          <form class="admin-form-row" action="/admin/help/faq" method="post">
+            <input type="hidden" name="id" value="{{.ID}}">
+            <input type="hidden" name="category_id" value="{{.CategoryID}}">
+            <label><input type="checkbox" name="visible" value="1" {{if .Visible}}checked{{end}}> Visible</label>
+            <input name="question" type="text" maxlength="200" value="{{.Question}}" required aria-label="Question">
+            <textarea name="answer" rows="3" maxlength="6000" aria-label="Answer">{{.Answer}}</textarea>
+            <button type="submit">Save FAQ</button>
+          </form>
+          <div class="admin-actions admin-danger">
+            <form action="/admin/help/faq/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="category_id" value="{{.CategoryID}}"><input type="hidden" name="dir" value="up"><button type="submit">Move up</button></form>
+            <form action="/admin/help/faq/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="category_id" value="{{.CategoryID}}"><input type="hidden" name="dir" value="down"><button type="submit">Move down</button></form>
+            <form action="/admin/help/faq/delete" method="post" data-confirm="Delete this FAQ? This cannot be undone."><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="category_id" value="{{.CategoryID}}"><button type="submit">Delete</button></form>
+          </div>
+        </div>
+        {{end}}
+        {{else}}<p class="admin-empty">No FAQs in this topic yet.</p>{{end}}
+        <div class="genreline">
+          <h3>Add FAQ</h3>
+          <form class="admin-form-row" action="/admin/help/faq" method="post">
+            <input type="hidden" name="category_id" value="{{.Selected.ID}}">
+            <label><input type="checkbox" name="visible" value="1" checked> Visible</label>
+            <input name="question" type="text" maxlength="200" placeholder="Question" required aria-label="New question">
+            <textarea name="answer" rows="3" maxlength="6000" placeholder="Answer" aria-label="New answer"></textarea>
+            <button type="submit">Add FAQ</button>
+          </form>
+        </div>
+        {{else}}
+        <div class="panel-head"><h2>FAQs</h2></div>
+        <p class="admin-empty">Pick a topic on the left to edit its questions and answers.</p>
+        {{end}}
+      </section>
+    </div>
   </main>
   <script src="{{asset "admin.js"}}" defer></script>
 </body>
@@ -1436,8 +1508,16 @@
   </header>
   <main class="loginwrap">
     {{template "adminnav" .}}
-    <h1>Support inbox</h1>
-    <p class="sub">Review user support tickets, respond to inquiries, update status and assignment.</p>
+    <div class="admin-pagehead">
+      <div>
+        <p class="admin-crumbs"><a href="/admin">Admin</a><span aria-hidden="true">›</span><span>Support</span></p>
+        <h1>Support inbox</h1>
+        <p class="sub">Review user support tickets, respond to inquiries, update status and assignment.</p>
+      </div>
+      <div class="admin-headactions">
+        <a class="modeswitch" href="/help">Open help center ↗</a>
+      </div>
+    </div>
     {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
     <nav class="disctabs" aria-label="Ticket status filter">
@@ -1453,6 +1533,7 @@
       <button type="submit">Search</button>
     </form>
     {{if .Tickets}}
+    <div class="tablewrap">
     <table>
       <thead><tr><th>Ticket</th><th>User</th><th>Subject</th><th>Status</th><th>Updated</th></tr></thead>
       <tbody>
@@ -1461,16 +1542,16 @@
         <td><a href="/admin/support/{{.ID}}">{{.Code}}</a></td>
         <td>{{if .Name}}{{.Name}}{{else}}A viewer{{end}}{{if .Email}}<br><span class="sub">{{.Email}}</span>{{end}}</td>
         <td><a href="/admin/support/{{.ID}}">{{.Subject}}</a></td>
-        <td>{{.Status}}</td>
+        <td><span class="statuspill status-{{.Status}}">{{.Status}}</span></td>
         <td class="sub">{{.When}}</td>
       </tr>
       {{end}}
       </tbody>
     </table>
-    <p class="sub">Showing {{len .Tickets}} of {{.Total}} tickets.</p>
-    <p>{{if gt .Offset 0}}<a href="/admin/support?status={{.Status}}&amp;q={{urlquery .Query}}&amp;offset={{add .Offset -20}}">Previous</a>{{end}}
+    </div>
+    <p class="pager"><span class="pagerinfo">Showing {{len .Tickets}} of {{.Total}} tickets.</span>{{if gt .Offset 0}}<a href="/admin/support?status={{.Status}}&amp;q={{urlquery .Query}}&amp;offset={{add .Offset -20}}">Previous</a>{{end}}
       {{if gt .Total (add .Offset 20)}}<a href="/admin/support?status={{.Status}}&amp;q={{urlquery .Query}}&amp;offset={{add .Offset 20}}">Next</a>{{end}}</p>
-    {{else}}<p class="sub">No tickets yet. Messages from the public help page land here.</p>{{end}}
+    {{else}}<p class="admin-empty">No tickets yet. Messages from the public help page land here.</p>{{end}}
   </main>
   <script src="{{asset "admin.js"}}" defer></script>
 </body>
@@ -1490,9 +1571,14 @@
     <a class="backchip" href="/admin/support">‹ Inbox</a>
     {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-    <h1>Ticket {{.Ticket.Code}} · {{.Ticket.Subject}}</h1>
-    <p class="sub">{{if .Ticket.Name}}{{.Ticket.Name}}{{else}}A viewer{{end}}{{if .Ticket.Email}} · {{.Ticket.Email}}{{end}}{{if .Ticket.OrderNumber}} · order {{.Ticket.OrderNumber}}{{end}} · {{.Ticket.When}}</p>
+    <div class="tickethead">
+      <p class="admin-crumbs"><a href="/admin">Admin</a><span aria-hidden="true">›</span><a href="/admin/support">Support</a><span aria-hidden="true">›</span><span>{{.Ticket.Code}}</span></p>
+      <h1><span class="ticketcode">Ticket {{.Ticket.Code}}</span> · {{.Ticket.Subject}}</h1>
+      <p class="ticketmeta">{{if .Ticket.Name}}{{.Ticket.Name}}{{else}}A viewer{{end}}{{if .Ticket.Email}} · {{.Ticket.Email}}{{end}}{{if .Ticket.OrderNumber}} · order {{.Ticket.OrderNumber}}{{end}} · {{.Ticket.When}}</p>
+      <p class="admin-actions"><span class="statuspill status-{{.Ticket.Status}}">{{.Ticket.Status}}</span><span class="prio prio-{{.Ticket.Priority}}">Priority: {{.Ticket.Priority}}</span>{{if .Ticket.Assignee}}<span class="prio">Assigned to {{.Ticket.Assignee}}</span>{{else}}<span class="prio">Unassigned</span>{{end}}</p>
+    </div>
     <section aria-label="Ticket settings">
+      <h2>Ticket settings</h2>
       <form class="admin-form-row" action="/admin/support/update" method="post">
         <input type="hidden" name="id" value="{{.Ticket.ID}}">
         <label>Status <select name="status"><option value="open"{{if eq .Ticket.Status "open"}} selected{{end}}>Open</option><option value="pending"{{if eq .Ticket.Status "pending"}} selected{{end}}>Pending</option><option value="resolved"{{if eq .Ticket.Status "resolved"}} selected{{end}}>Resolved</option><option value="closed"{{if eq .Ticket.Status "closed"}} selected{{end}}>Closed</option></select></label>
@@ -1503,22 +1589,26 @@
     </section>
     <section aria-label="Conversation">
       <h2>Conversation</h2>
+      <div class="convo">
       {{range .Messages}}
       <article class="ticketmsg{{if .Internal}} internal{{end}}">
-        <p class="sub"><strong>{{if .FromAdmin}}Support{{else if eq .AuthorKind "system"}}System{{else}}{{if .Author}}{{.Author}}{{else}}User{{end}}{{end}}</strong> · {{.When}}{{if .Internal}} · internal note{{end}}</p>
-        <p>{{.Body}}</p>
+        <p class="msghead"><strong>{{if .FromAdmin}}Support{{else if eq .AuthorKind "system"}}System{{else}}{{if .Author}}{{.Author}}{{else}}User{{end}}{{end}}</strong> · {{.When}}{{if .Internal}}<span class="msgbadge">Internal note</span>{{end}}</p>
+        <p class="msgbody">{{.Body}}</p>
       </article>
       {{end}}
+      </div>
     </section>
-    <section aria-label="Reply">
+    <section class="replycard" aria-label="Reply">
       <h2>Reply</h2>
       <p class="sub">Replies are stored on the ticket. Email delivery is not connected yet, so copy the reply out if the customer needs it now.</p>
-      <form class="admin-form-row" action="/admin/support/reply" method="post">
+      <form class="admin-stack" action="/admin/support/reply" method="post">
         <input type="hidden" name="id" value="{{.Ticket.ID}}">
-        <textarea name="body" rows="5" maxlength="4000" required aria-label="Reply text"></textarea>
+        <textarea name="body" rows="5" maxlength="4000" required aria-label="Reply text" placeholder="Write a reply to the customer…"></textarea>
         <label><input type="checkbox" name="internal" value="1"> Internal note (not shown to the customer)</label>
-        <label>Set status <select name="status"><option value="">Keep</option><option value="open">Open</option><option value="pending">Pending</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></label>
-        <button type="submit">Save reply</button>
+        <div class="admin-form-row">
+          <label>Set status <select name="status"><option value="">Keep</option><option value="open">Open</option><option value="pending">Pending</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></label>
+          <button type="submit">Save reply</button>
+        </div>
       </form>
     </section>
   </main>
@@ -1539,42 +1629,65 @@
   </header>
   <main class="loginwrap">
     {{template "adminnav" .}}
-    <h1>Pages editor</h1>
-    <p class="sub">Edit static pages, policies and contact information. Only published and visible pages render on the site.</p>
+    <div class="admin-pagehead">
+      <div>
+        <p class="admin-crumbs"><a href="/admin">Admin</a><span aria-hidden="true">›</span><span>Pages</span></p>
+        <h1>Pages editor</h1>
+        <p class="sub">Edit static pages, policies and contact information. Only published and visible pages render on the site.</p>
+      </div>
+      <div class="admin-headactions">
+        <a class="modeswitch" href="/admin/pages?new=1">+ Add page</a>
+      </div>
+    </div>
     {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-    <p><a class="modeswitch" href="/admin/pages?new=1">+ Add page</a></p>
-    <section aria-label="Pages">
-      {{if .Pages}}
-      {{range .Pages}}
-      <div class="genreline">
-        <p><strong>{{.Title}}</strong> <span class="sub">/pages/{{.Slug}} · {{.Status}} · {{if .Visible}}visible{{else}}hidden{{end}}</span></p>
-        <div class="admin-actions">
-          <a class="modeswitch" href="/admin/pages?slug={{.Slug}}">Edit</a>
-          <form action="/admin/pages/visible" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="slug" value="{{.Slug}}"><input type="hidden" name="visible" value="{{if .Visible}}0{{else}}1{{end}}"><button type="submit">{{if .Visible}}Hide{{else}}Unhide{{end}}</button></form>
-          <form action="/admin/pages/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="up"><button type="submit">Move up</button></form>
-          <form action="/admin/pages/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="down"><button type="submit">Move down</button></form>
-          <form action="/admin/pages/delete" method="post" data-confirm="Delete this page permanently? This cannot be undone."><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="slug" value="{{.Slug}}"><button type="submit">Delete</button></form>
+    <div class="admin-cols">
+      <section class="panel-flush" aria-label="Pages">
+        <div class="panel-head"><h2>Pages &amp; documents</h2><span class="spacer"></span><span class="admin-badge off">{{len .Pages}} page{{if ne (len .Pages) 1}}s{{end}}</span></div>
+        {{if .Pages}}
+        {{range .Pages}}
+        <div class="genreline">
+          <p><strong>{{.Title}}</strong> <span class="pageflag {{if ne .Status "published"}}draft{{end}}">{{.Status}}</span> <span class="pageflag {{if not .Visible}}hidden{{end}}">{{if .Visible}}Visible{{else}}Hidden{{end}}</span> <span class="sub">/pages/{{.Slug}}</span></p>
+          <div class="admin-actions">
+            <a class="modeswitch" href="/admin/pages?slug={{.Slug}}">Edit</a>
+            <form action="/admin/pages/visible" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="slug" value="{{.Slug}}"><input type="hidden" name="visible" value="{{if .Visible}}0{{else}}1{{end}}"><button type="submit">{{if .Visible}}Hide{{else}}Unhide{{end}}</button></form>
+            <form action="/admin/pages/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="up"><button type="submit">Move up</button></form>
+            <form action="/admin/pages/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="down"><button type="submit">Move down</button></form>
+            <form action="/admin/pages/delete" method="post" data-confirm="Delete this page permanently? This cannot be undone."><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="slug" value="{{.Slug}}"><button type="submit" class="danger">Delete</button></form>
+          </div>
         </div>
-      </div>
+        {{end}}
+        {{else}}<p class="admin-empty">No pages yet. Add one to publish a policy or a landing page.</p>{{end}}
+      </section>
+      {{if .Edit}}
+      <section aria-label="Edit page">
+        <div class="editorhead">
+          <h2>{{if .Edit.ID}}Edit page: {{.Edit.Title}}{{else}}New page{{end}}</h2>
+          <span class="spacer"></span>
+          {{if .Edit.Slug}}<a class="modeswitch" href="/pages/{{.Edit.Slug}}">Preview ↗</a>{{end}}
+        </div>
+        <form class="admin-stack" action="/admin/pages/save" method="post">
+          <input type="hidden" name="id" value="{{.Edit.ID}}">
+          <input type="hidden" name="old_slug" value="{{.Edit.Slug}}">
+          <div class="admin-form-row">
+            <label>Title <input name="title" type="text" maxlength="120" value="{{.Edit.Title}}" required></label>
+            <label>Slug <input name="slug" type="text" maxlength="64" value="{{.Edit.Slug}}" placeholder="refund-policy"></label>
+          </div>
+          <div class="admin-form-row">
+            <label>Status <select name="status"><option value="published"{{if eq .Edit.Status "published"}} selected{{end}}>Published</option><option value="draft"{{if eq .Edit.Status "draft"}} selected{{end}}>Draft</option></select></label>
+            <label><input type="checkbox" name="visible" value="1" {{if .Edit.Visible}}checked{{end}}> Visible</label>
+          </div>
+          <label>Page body <textarea name="body" rows="16" maxlength="60000" aria-label="Page body">{{.Edit.Body}}</textarea></label>
+          <div class="admin-actions"><button type="submit">Save page</button></div>
+        </form>
+      </section>
+      {{else}}
+      <section class="panel-flush" aria-label="Edit page">
+        <div class="panel-head"><h2>Editor</h2></div>
+        <p class="admin-empty">Pick a page on the left, or add a new one.</p>
+      </section>
       {{end}}
-      {{else}}<p class="sub">No pages yet.</p>{{end}}
-    </section>
-    {{if .Edit}}
-    <section aria-label="Edit page">
-      <h2>{{if .Edit.ID}}Edit page: {{.Edit.Title}}{{else}}New page{{end}}</h2>
-      <form class="admin-form-row" action="/admin/pages/save" method="post">
-        <input type="hidden" name="id" value="{{.Edit.ID}}">
-        <input type="hidden" name="old_slug" value="{{.Edit.Slug}}">
-        <label>Title <input name="title" type="text" maxlength="120" value="{{.Edit.Title}}" required></label>
-        <label>Slug <input name="slug" type="text" maxlength="64" value="{{.Edit.Slug}}" placeholder="refund-policy"></label>
-        <label>Status <select name="status"><option value="published"{{if eq .Edit.Status "published"}} selected{{end}}>Published</option><option value="draft"{{if eq .Edit.Status "draft"}} selected{{end}}>Draft</option></select></label>
-        <label><input type="checkbox" name="visible" value="1" {{if .Edit.Visible}}checked{{end}}> Visible</label>
-        <textarea name="body" rows="16" maxlength="60000" aria-label="Page body">{{.Edit.Body}}</textarea>
-        <button type="submit">Save page</button>
-      </form>
-    </section>
-    {{end}}
+    </div>
   </main>
   <script src="{{asset "admin.js"}}" defer></script>
 </body>

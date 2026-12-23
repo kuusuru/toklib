@@ -200,12 +200,13 @@ body.editing-profiles .profilecard .profileedit { display: block; }
 .tl-tabs { display: flex; gap: .5rem; overflow-x: auto; scrollbar-width: none; padding-bottom: .2rem; }
 .tl-tabs::-webkit-scrollbar { display: none; }
 .tl-tabs .listtab {
-  flex: none; min-height: 40px; padding: 0 1.1rem;
+  flex: none; min-height: 40px; padding: 0 .9rem;
   border-radius: var(--tl-radius-pill); border: 1px solid var(--tl-border-strong);
   background: var(--tl-surface-1); color: var(--tl-fg-secondary);
-  font: inherit; font-size: .86rem; font-weight: 700; cursor: pointer;
+  font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer;
 }
 .tl-tabs .listtab.active { background: var(--tl-accent); border-color: var(--tl-accent); color: #fff; }
+.tl-tabs .listtab:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 2px; }
 .tl-mylistpage .savedgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem .6rem; margin-top: .7rem; }
 .tl-mylistpage .savedgrid .morecard { min-width: 0; display: flex; flex-direction: column; gap: .3rem; text-decoration: none; color: #fff; }
 .tl-mylistpage .savedgrid .moreposter { aspect-ratio: 3 / 4; border-radius: .9rem; border: 1px solid var(--tl-border); position: relative; }
@@ -260,3 +261,101 @@ body.editing-profiles .profilecard .profileedit { display: block; }
 .histmeta { margin: 0; color: var(--tl-fg-muted); font-size: .72rem; }
 .histbar { display: block; height: 4px; border-radius: 999px; background: rgba(255,255,255,.14); overflow: hidden; }
 .histbar i { display: block; height: 100%; background: var(--tl-accent); }
+
+/* ============================================================
+   Profile sheets: kids toggle and delete confirm
+   ============================================================ */
+.tl-field { display: grid; gap: .4rem; font-size: .8rem; font-weight: 700; color: var(--tl-fg-secondary); }
+.tl-toggle-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: .8rem .9rem;
+  border: 1px solid var(--tl-border); border-radius: var(--tl-radius-md);
+  background: var(--tl-surface-2);
+  cursor: pointer;
+}
+.tl-toggle-row > span { display: grid; gap: .15rem; min-width: 0; }
+.tl-toggle-row strong { font-size: .88rem; }
+.tl-toggle-row small { color: var(--tl-fg-muted); font-size: .72rem; line-height: 1.4; font-weight: 400; }
+.tl-toggle-row input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; flex: none; margin: 0;
+  width: 2.7rem; height: 1.55rem; border-radius: 999px;
+  border: 1px solid var(--tl-border-strong); background: var(--tl-surface-3);
+  position: relative; cursor: pointer;
+  transition: background .18s ease, border-color .18s ease;
+}
+.tl-toggle-row input[type="checkbox"]::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: calc(1.55rem - 6px); height: calc(1.55rem - 6px);
+  border-radius: 50%; background: #fff;
+  transition: transform .18s var(--tl-ease);
+}
+.tl-toggle-row input[type="checkbox"]:checked { background: var(--tl-accent); border-color: var(--tl-accent); }
+.tl-toggle-row input[type="checkbox"]:checked::after { transform: translateX(calc(2.7rem - 1.55rem - 2px)); }
+.tl-toggle-row input[type="checkbox"]:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 2px; }
+.tl-toggle-row:has(input:checked) { border-color: rgba(254, 44, 85, .5); }
+.tl-toggle-row input[type="checkbox"] { max-width: none; }
+
+/* The legacy .pwform rules are more specific than a bare tl- class; keep the
+   tl- look for the sheet buttons and the name field. */
+.tl-sheet-form.pwform .tl-btn {
+  border-radius: var(--tl-radius-pill);
+  border: 1px solid var(--tl-border-strong);
+  background: var(--tl-surface-2); color: var(--tl-fg);
+  padding: 0 var(--tl-space-5); font-weight: 700;
+}
+.tl-sheet-form.pwform .tl-btn-primary { background: var(--tl-accent); border-color: transparent; color: #fff; }
+.tl-sheet-form.pwform .tl-btn-ghost { background: transparent; border-color: var(--tl-border); color: var(--tl-fg); }
+.tl-sheet-form.pwform .tl-btn-danger { background: transparent; border-color: rgba(251, 113, 133, .35); color: var(--tl-danger); }
+.tl-sheet-form.pwform .tl-input { width: 100%; max-width: none; flex: 1 1 100%; border-radius: 14px; }
+.profilecard .tag {
+  padding: .1rem .5rem; border-radius: var(--tl-radius-pill);
+  background: var(--tl-accent-soft); border: 1px solid rgba(254, 44, 85, .32);
+  color: var(--tl-accent-text); font-size: .64rem; font-weight: 800;
+}
+.tl-sheet-form .tl-btn-danger { margin-top: .3rem; }
+.tl-sheet-form .smallnote { margin: 0; text-align: center; }
+
+/* ============================================================
+   My List: history actions and the Likes tab
+   ============================================================ */
+.histrow {
+  display: flex; align-items: center; gap: .35rem;
+  padding: .25rem .35rem .25rem .55rem;
+  border: 1px solid var(--tl-border); border-radius: 14px;
+  background: var(--tl-surface-1);
+}
+.histrow:hover { border-color: var(--tl-border-strong); }
+.histlink {
+  display: flex; align-items: center; gap: .7rem;
+  flex: 1; min-width: 0; padding: .3rem 0;
+  color: inherit; text-decoration: none;
+}
+.histdel {
+  flex: none; width: 2.4rem; height: 2.4rem;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%;
+  background: transparent; color: var(--tl-fg-muted);
+  font-size: 1.15rem; line-height: 1; cursor: pointer;
+}
+.histdel:hover { background: rgba(251, 113, 133, .14); color: var(--tl-danger); }
+.histdel:disabled { opacity: .5; cursor: not-allowed; }
+.secheadrow .tl-btn-sm { flex: none; }
+.likesgrid { margin-top: .7rem; }
+
+/* ============================================================
+   Discover sort
+   ============================================================ */
+.discsortrow { display: flex; align-items: center; gap: .6rem; margin: .1rem 0 .55rem; }
+.discsort { display: inline-flex; align-items: center; gap: .4rem; color: var(--tl-fg-muted); font-size: .76rem; font-weight: 700; }
+.discsort select {
+  appearance: none; -webkit-appearance: none;
+  min-height: 38px; padding: .25rem 2rem .25rem .85rem;
+  border-radius: var(--tl-radius-pill);
+  border: 1px solid var(--tl-border-strong);
+  background: var(--tl-surface-1) url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23a79aa2' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right .8rem center / .7rem;
+  color: var(--tl-fg); font: inherit; font-size: .8rem; font-weight: 700;
+  cursor: pointer;
+}
+.discsort select:hover { border-color: rgba(254, 44, 85, .45); }
+.discsort select:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 2px; }
+.dramalist.is-sorted .ranknum { display: none; }

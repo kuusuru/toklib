@@ -2488,9 +2488,17 @@
       if (document.body.classList.contains('editing-profiles')) {
         const idEl = document.getElementById('renameProfileId');
         const nameEl = document.getElementById('renameProfileName');
+        const kidsEl = document.getElementById('renameProfileKids');
         const sheet = document.getElementById('renameSheet');
+        const status = document.getElementById('renameProfileStatus');
+        const delBtn = document.getElementById('deleteProfileBtn');
+        const hint = document.getElementById('deleteProfileHint');
         if (idEl) idEl.value = card.dataset.profileId;
         if (nameEl) nameEl.value = card.dataset.profileName || '';
+        if (kidsEl) kidsEl.checked = card.dataset.profileKids === '1';
+        if (status) status.textContent = '';
+        if (delBtn) delBtn.disabled = card.dataset.profileActive === '1';
+        if (hint) hint.hidden = card.dataset.profileActive !== '1';
         if (sheet) sheet.hidden = false;
         return;
       }
@@ -2505,10 +2513,39 @@
     if (newForm) newForm.addEventListener('submit', (ev) => {
       ev.preventDefault();
       const name = document.getElementById('newProfileName').value.trim();
+      const kids = document.getElementById('newProfileKids');
       if (!name) return;
-      fetch('/api/profiles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+      fetch('/api/profiles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, is_kids: !!(kids && kids.checked) }) })
         .then((res) => { if (res.ok) location.reload(); else flash('Could not add the profile.'); })
         .catch(() => flash('Could not add the profile.'));
+    });
+    // Delete confirm: a second sheet, because deleting a profile is permanent.
+    const delBtn = document.getElementById('deleteProfileBtn');
+    const delSheet = document.getElementById('deleteProfileSheet');
+    const delConfirm = document.getElementById('confirmDeleteProfile');
+    const delStatus = document.getElementById('deleteProfileStatus');
+    if (delBtn && delSheet) delBtn.addEventListener('click', () => {
+      const idEl = document.getElementById('renameProfileId');
+      const nameEl = document.getElementById('renameProfileName');
+      const nameOut = document.getElementById('deleteProfileName');
+      if (nameOut) nameOut.textContent = (nameEl && nameEl.value.trim()) || 'this profile';
+      if (delStatus) delStatus.textContent = '';
+      delSheet.dataset.profileId = idEl ? idEl.value : '';
+      delSheet.hidden = false;
+    });
+    if (delConfirm) delConfirm.addEventListener('click', async () => {
+      const id = Number(delSheet && delSheet.dataset.profileId);
+      if (!id) return;
+      delConfirm.disabled = true;
+      try {
+        await api('/api/profiles/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, confirm: true }) });
+        location.reload();
+      } catch (e) {
+        if (delStatus) delStatus.textContent = e.status === 409
+          ? 'This profile cannot be deleted right now. Switch to another profile first.'
+          : 'Could not delete the profile. Try again.';
+        delConfirm.disabled = false;
+      }
     });
   }
 
@@ -2581,10 +2618,44 @@
         discResults.setAttribute('aria-busy', 'true');
         fetch('/discover?q=' + encodeURIComponent(q) + '&format=html', { headers: { Accept: 'text/html' } })
           .then((r) => r.ok ? r.text() : Promise.reject(new Error(r.status)))
-          .then((html) => { if (seq === discSeq) discResults.innerHTML = html; })
+          .then((html) => { if (seq === discSeq) { discResults.innerHTML = html; applyDiscoverSort(); } })
           .catch(() => { if (seq === discSeq) discResults.innerHTML = '<div class="tl-errorstate" role="alert"><span class="tl-errorstate-icon" aria-hidden="true">!</span><h2>Search did not load</h2><p>Check your connection and type again.</p></div>'; })
           .finally(() => { if (seq === discSeq) discResults.removeAttribute('aria-busy'); });
       }, 300);
+    });
+  }
+
+  // Discover sort: /discover has no server sort parameter, so the control
+  // reorders the rendered rows by their real numbers. The choice lives in the
+  // URL (?sort=) so it survives a reload and the back button.
+  const sortSelect = document.getElementById('discoverSort');
+  function applyDiscoverSort() {
+    if (!sortSelect) return;
+    const list = document.querySelector('#discResults .dramalist');
+    if (!list) return;
+    const rows = Array.from(list.children).filter((n) => n.classList && n.classList.contains('dramarow'));
+    rows.forEach((row, i) => { if (row.dataset.orig === undefined) row.dataset.orig = String(i); });
+    const num = (row, key) => Number(row.dataset[key]) || 0;
+    const cmp = {
+      views: (a, b) => num(b, 'views') - num(a, 'views'),
+      episodes: (a, b) => num(b, 'episodes') - num(a, 'episodes'),
+      newest: (a, b) => num(b, 'release') - num(a, 'release'),
+      title: (a, b) => String(a.dataset.title || '').localeCompare(String(b.dataset.title || ''), 'en', { sensitivity: 'base' }),
+    }[sortSelect.value];
+    const ordered = rows.slice().sort(cmp || ((a, b) => num(a, 'orig') - num(b, 'orig')));
+    ordered.forEach((row) => list.append(row));
+    list.classList.toggle('is-sorted', !!cmp);
+  }
+  if (sortSelect) {
+    const initialSort = new URLSearchParams(location.search).get('sort');
+    if (initialSort && Array.from(sortSelect.options).some((o) => o.value === initialSort)) sortSelect.value = initialSort;
+    applyDiscoverSort();
+    sortSelect.addEventListener('change', () => {
+      const url = new URL(location.href);
+      if (sortSelect.value === 'default') url.searchParams.delete('sort');
+      else url.searchParams.set('sort', sortSelect.value);
+      history.replaceState(null, '', url);
+      applyDiscoverSort();
     });
   }
 
