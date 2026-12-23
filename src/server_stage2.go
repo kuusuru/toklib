@@ -80,6 +80,8 @@ type DramaPageView struct {
 	Reviews       []Review
 	MyReview      *Review
 	SignedIn      bool
+	// Paywall is the unlock banner data: plans, entitlement state and kids rule.
+	Paywall PaywallView
 }
 
 type WatchView struct {
@@ -114,6 +116,8 @@ type WatchView struct {
 	UpNextMs         int
 	AutoplayDefault  string
 	Suggestions      []DramaItemView
+	// Paywall backs the locked-episode sheet.
+	Paywall PaywallView
 }
 
 // ContinueItem is one Continue watching card: the saved position plus the drama title.
@@ -729,6 +733,11 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	}
 	// Confirmed next-drama play from the player's end card: only after the viewer taps
 	// Play, never silently. It was resolved before the head above.
+	total := v.EpisodeCount
+	if total == 0 {
+		total = v.Drama.NumVideos
+	}
+	v.Paywall = s.paywallFor(r, id, 0, total, v.Drama.Title)
 	s.renderPart(w, "dramaTail", v)
 }
 
@@ -768,6 +777,7 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		v.StartMs = resumePositionMs(Progress{PositionMs: v.StartMs}, video.Duration)
 	}
 	v.DurationLabel = formatDuration(video.Duration)
+	v.Paywall = s.paywallFor(r, video.DramaID, video.EpisodeNumber, video.EpisodeTotal, video.DramaTitle)
 	v.Title = "Watch"
 	if video.Paid {
 		v.Paid = true

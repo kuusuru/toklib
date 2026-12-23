@@ -316,7 +316,7 @@ func (s *Store) SetHelpCategoryVisible(id int64, visible bool) (bool, error) {
 // moveSort swaps one row with its nearest neighbour in the given direction.
 // table is chosen from a fixed set below, never from request input.
 func (s *Store) moveSort(table string, id int64, up bool, scopeCol string, scopeID int64) error {
-	if table != "help_categories" && table != "help_faqs" && table != "site_pages" {
+	if table != "help_categories" && table != "help_faqs" && table != "site_pages" && table != "plans" && table != "coin_packs" {
 		return errors.New("bad reorder target")
 	}
 	tx, err := s.db.Begin()

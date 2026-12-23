@@ -942,6 +942,30 @@
         </div>
         {{else}}<p class="sub smallnote">The episode list is not available right now.</p>{{end}}
       </section>
+      {{if .Paywall.Locked}}
+      <section class="unlockbanner" aria-label="Unlock episodes" data-paywall="1">
+        {{if .Paywall.Kids}}
+        <h2>More episodes need a grown-up</h2>
+        <p class="sub">This is a kids profile. Ask a parent to unlock more episodes.</p>
+        {{else}}
+        <h2>{{.Paywall.UnlockLabel}}</h2>
+        <p class="sub">{{if .Paywall.Plans}}Pick a plan to keep watching every episode.{{else}}Plans are not available right now.{{end}}</p>
+        {{if .Paywall.Plans}}
+        <div class="miniplans">
+          {{range .Paywall.Plans}}
+          <a class="miniplancard{{if .BestValue}} best{{end}}" href="/checkout?plan={{.Slug}}">
+            <strong>{{.Name}}</strong>
+            <span class="miniprice">{{.PriceLabel}}</span>
+            <small>{{.PeriodLabel}}</small>
+            {{if .BestValue}}<span class="minibadge">Best value</span>{{end}}
+          </a>
+          {{end}}
+        </div>
+        <a class="tl-btn tl-btn-primary" href="/checkout?plan={{with index .Paywall.Plans 0}}{{.Slug}}{{end}}">See plans</a>
+        {{end}}
+        {{end}}
+      </section>
+      {{end}}
       <details class="reviews" id="reviews" {{if .Reviews}}open{{end}}>
         <summary class="reviewssummary">
           <h2 id="reviewsHeading">Ratings and reviews</h2>
@@ -1043,6 +1067,29 @@
       <p class="sub">Paid or locked episodes are skipped in TokLib and never streamed.</p>
       <a class="tl-btn tl-btn-primary" href="{{.BackHref}}">Back to {{.BackLabel}}</a>
     </section>
+    {{if .Paywall.Locked}}
+    <section class="paywallsheet" aria-label="Unlock episodes" data-paywall="1">
+      <h2>Keep watching {{.Paywall.DramaTitle}}</h2>
+      <p class="sub">Unlock {{if .Paywall.Episode}}episode {{.Paywall.Episode}} and {{end}}all {{.Paywall.EpisodeTotal}} episodes.</p>
+      {{if .Paywall.Kids}}
+      <p class="sub">This is a kids profile. Ask a parent to unlock more episodes.</p>
+      {{else if .Paywall.Plans}}
+      <div class="paywallplans">
+        {{range .Paywall.Plans}}
+        <a class="paywallplan{{if .BestValue}} best{{end}}" href="/checkout?plan={{.Slug}}">
+          <strong>{{.Name}}</strong>
+          <span class="paywallprice">{{.PriceLabel}}</span>
+          <small>{{.PeriodLabel}}</small>
+        </a>
+        {{end}}
+      </div>
+      <a class="tl-btn tl-btn-primary" href="/checkout?plan={{with index .Paywall.Plans 0}}{{.Slug}}{{end}}">Unlock now</a>
+      {{else}}
+      <p class="sub">Plans are not available right now.</p>
+      {{end}}
+      <p class="sub"><a href="{{.BackHref}}">Not now</a></p>
+    </section>
+    {{end}}
   </main>
   {{else}}
   <main id="watchRoot" class="watchroot" data-id="{{.Video.ID}}" data-drama="{{.DramaID}}" data-series="{{.SeriesID}}" data-episode="{{.Episode}}" data-total="{{.EpisodeTotal}}" data-prev-href="{{.PrevHref}}" data-title="{{.DramaTitle}}" data-caption="{{.Video.Caption}}" data-duration="{{.Video.Duration}}" data-start-ms="{{.StartMs}}" data-saved="{{.Saved}}" data-bookmark-kind="{{.BookmarkKind}}" data-bookmark-key="{{.BookmarkKey}}" data-bookmark-label="{{.BookmarkLabel}}" data-bookmark-subtitle="{{.BookmarkSubtitle}}" data-up-next-ms="{{.UpNextMs}}" data-autoplay-default="{{.AutoplayDefault}}" data-next-play="{{.NextPlay}}">
