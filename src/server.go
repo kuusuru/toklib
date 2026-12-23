@@ -208,6 +208,8 @@ func (s *Server) routes() {
 	f("POST /api/profiles", s.handleAPIProfilesCreate)
 	f("POST /api/profiles/select", s.handleAPIProfilesSelect)
 	f("POST /api/profiles/rename", s.handleAPIProfilesRename)
+	f("POST /api/profiles/update", s.handleAPIProfilesUpdate)
+	f("POST /api/profiles/delete", s.handleAPIProfilesDelete)
 	f("GET /resolve", s.adminOnly(s.handleResolvePage))
 	f("GET /series/{id}", s.adminOnly(s.handleSeriesPage))
 	f("GET /api/prefetch/{id}", s.handleAPIPrefetch)
@@ -240,6 +242,26 @@ func (s *Server) routes() {
 	f("DELETE /api/dramas/{id}/review", s.handleReviewDelete)
 	f("GET /admin/reviews", s.adminOnly(s.handleAdminReviewsPage))
 	f("POST /admin/reviews/moderate", s.adminOnly(s.handleAdminReviewModerate))
+	// Phase 4: help center, support inbox and editable pages.
+	f("GET /help", s.handleHelpPage)
+	f("POST /help/contact", s.handleHelpContact)
+	f("GET /pages/{slug}", s.handleSitePage)
+	f("GET /admin/help", s.adminOnly(s.handleAdminHelpPage))
+	f("POST /admin/help/category", s.adminOnly(s.handleAdminHelpCategorySave))
+	f("POST /admin/help/category/delete", s.adminOnly(s.handleAdminHelpCategoryDelete))
+	f("POST /admin/help/category/move", s.adminOnly(s.handleAdminHelpCategoryMove))
+	f("POST /admin/help/faq", s.adminOnly(s.handleAdminHelpFAQSave))
+	f("POST /admin/help/faq/delete", s.adminOnly(s.handleAdminHelpFAQDelete))
+	f("POST /admin/help/faq/move", s.adminOnly(s.handleAdminHelpFAQMove))
+	f("GET /admin/support", s.adminOnly(s.handleAdminSupportPage))
+	f("GET /admin/support/{id}", s.adminOnly(s.handleAdminSupportTicketPage))
+	f("POST /admin/support/reply", s.adminOnly(s.handleAdminSupportReply))
+	f("POST /admin/support/update", s.adminOnly(s.handleAdminSupportUpdate))
+	f("GET /admin/pages", s.adminOnly(s.handleAdminPagesPage))
+	f("POST /admin/pages/save", s.adminOnly(s.handleAdminPageSave))
+	f("POST /admin/pages/visible", s.adminOnly(s.handleAdminPageVisible))
+	f("POST /admin/pages/move", s.adminOnly(s.handleAdminPageMove))
+	f("POST /admin/pages/delete", s.adminOnly(s.handleAdminPageDelete))
 	f("POST /admin/users/role", s.adminOnly(s.handleAdminUserRole))
 	f("POST /admin/users/revoke", s.adminOnly(s.handleAdminUserRevoke))
 	f("GET /api/library", s.handleAPILibrary)
@@ -258,6 +280,8 @@ func (s *Server) routes() {
 	f("POST /api/lists/{id}/items", s.handlePostListItem)
 	f("DELETE /api/lists/{id}/items/{drama}", s.handleDeleteListItem)
 	f("GET /api/history", s.handleGetHistory)
+	f("DELETE /api/history", s.handleClearHistory)
+	f("DELETE /api/history/{video}", s.handleDeleteHistoryItem)
 	f("GET /s/a/{id}", s.adminOnly(s.handleMedia))
 	f("/s/{kind}/{id}", s.handleMedia)
 	f("GET /static/{name}", s.handleStatic)
@@ -286,6 +310,7 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	types := map[string]string{
 		"app.css":        "text/css; charset=utf-8",
 		"app.js":         "text/javascript; charset=utf-8",
+		"content.css":    "text/css; charset=utf-8",
 		"tokens.css":     "text/css; charset=utf-8",
 		"components.css": "text/css; charset=utf-8",
 		"ui.js":          "text/javascript; charset=utf-8",
@@ -503,7 +528,11 @@ func (s *Server) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 		for _, u := range userPage {
 			av := AdminUserView{ID: u.ID, ClerkID: u.ClerkID, Role: u.Role}
 			for _, prof := range byUser[u.ID] {
-				av.Profiles = append(av.Profiles, prof.Name)
+				name := prof.Name
+				if prof.IsKids {
+					name += " (kids)"
+				}
+				av.Profiles = append(av.Profiles, name)
 			}
 			v.Users = append(v.Users, av)
 		}

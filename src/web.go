@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 )
@@ -92,7 +93,7 @@ func assetVersionValid(name, v string) bool {
 		return false
 	}
 	switch name {
-	case "app.css", "app.js", "tokens.css", "components.css", "ui.js", "drama.css", "drama.js", "install.js", "player.css", "player.js", "social.js", "hq.js":
+	case "app.css", "app.js", "tokens.css", "components.css", "ui.js", "drama.css", "drama.js", "install.js", "player.css", "player.js", "social.js", "hq.js", "content.css":
 		return v == shellVersion
 	case "hub/hub.css", "hub/hub.js":
 		return v == hubAssetVersions[strings.TrimPrefix(name, "hub/")]
@@ -113,8 +114,9 @@ func loadTemplates() (*template.Template, error) {
 	}
 	hub := hubAssetVersions
 	return template.New("pages").Funcs(template.FuncMap{
-		"asset": assetURL,
-		"add":   func(a, b int) int { return a + b },
+		"asset":    assetURL,
+		"add":      func(a, b int) int { return a + b },
+		"urlquery": func(s string) string { return url.QueryEscape(s) },
 		"hubasset": func(name string) string {
 			v := hub[name]
 			if v == "" {

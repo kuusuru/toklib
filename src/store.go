@@ -203,6 +203,12 @@ func OpenStore(path string) (*Store, error) {
 			}
 		}
 	}
+	// Seed the first help/legal content release once per database. An admin who
+	// later deletes a topic or page is not overruled on the next restart.
+	if err := st.EnsureContentDefaults(); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return st, nil
 }
 
@@ -518,6 +524,27 @@ func (s *Store) ProgressGet(videoID string, profile ...int64) (Progress, bool, e
 	return p, err == nil, err
 }
 
+// ProgressDelete removes one saved history row for the active profile.
+func (s *Store) ProgressDelete(profileID int64, videoID string) (bool, error) {
+	res, err := s.db.Exec(`DELETE FROM progress WHERE profile_id=? AND video_id=?`, profileID, videoID)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// ProgressClear empties the active profile's watch history and returns how many
+// rows it removed.
+func (s *Store) ProgressClear(profileID int64) (int64, error) {
+	res, err := s.db.Exec(`DELETE FROM progress WHERE profile_id=?`, profileID)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}
+
 func (s *Store) ProgressList(limit int, profile ...int64) ([]Progress, error) {
 	if limit <= 0 {
 		limit = 20
@@ -793,9 +820,23 @@ func (s *Store) CreateProfile(userID int64, name string) (Profile, error) {
 // CreateProfileIfUnderCap inserts a profile only while the user is under the cap, as one
 // statement, so parallel requests cannot push the count past it. ok is false at the cap.
 func (s *Store) CreateProfileIfUnderCap(userID int64, name string, cap int) (Profile, bool, error) {
-	res, err := s.db.Exec(`INSERT INTO profiles(user_id,name,created_at)
-		SELECT ?,?,? WHERE (SELECT COUNT(*) FROM profiles WHERE user_id=?) < ?`,
-		userID, name, time.Now().Unix(), userID, cap)
+	return s.CreateProfileWithKidsIfUnderCap(userID, name, false, cap)
+}
+
+// CreateProfileWithKidsIfUnderCap is CreateProfileIfUnderCap plus the kids flag.
+// The name is validated here as well as in the handler, and the cap check stays in
+// the same statement so two parallel requests cannot both pass it.
+func (s *Store) CreateProfileWithKidsIfUnderCap(userID int64, name string, isKids bool, cap int) (Profile, bool, error) {
+	name = CleanText(name, 20)
+	if userID <= 0 || name == "" {
+		return Profile{}, false, errors.New("profile needs an owner and a name")
+	}
+	if cap <= 0 {
+		cap = maxProfilesPerUser
+	}
+	res, err := s.db.Exec(`INSERT INTO profiles(user_id,name,is_kids,created_at)
+		SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM profiles WHERE user_id=?) < ?`,
+		userID, name, boolInt(isKids), time.Now().Unix(), userID, cap)
 	if err != nil {
 		return Profile{}, false, err
 	}
@@ -804,5 +845,62 @@ func (s *Store) CreateProfileIfUnderCap(userID int64, name string, cap int) (Pro
 		return Profile{}, false, nil
 	}
 	id, _ := res.LastInsertId()
-	return Profile{ID: id, UserID: userID, Name: name}, true, nil
+	return Profile{ID: id, UserID: userID, Name: name, IsKids: isKids}, true, nil
+}
+
+// UpdateProfile changes a profile's name and kids flag, owner-scoped: the WHERE
+// clause carries the user id, so one account can never edit another's profile.
+func (s *Store) UpdateProfile(userID, profileID int64, name string, isKids bool) (Profile, bool, error) {
+	name = CleanText(name, 20)
+	if name == "" {
+		return Profile{}, false, errors.New("profile needs a name")
+	}
+	res, err := s.db.Exec(`UPDATE profiles SET name=?, is_kids=? WHERE id=? AND user_id=?`,
+		name, boolInt(isKids), profileID, userID)
+	if err != nil {
+		return Profile{}, false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Profile{}, false, nil
+	}
+	p, ok, err := s.ProfileForUser(userID, profileID)
+	return p, ok, err
+}
+
+// DeleteProfile removes one of the user's own profiles and its per-profile data.
+// The last profile of an account is refused inside the same statement, so two
+// parallel deletes can never leave an account with none.
+func (s *Store) DeleteProfile(userID, profileID int64) (bool, error) {
+	if userID <= 0 || profileID <= 0 {
+		return false, errors.New("profile delete needs an owner and a profile")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(`DELETE FROM profiles WHERE id=? AND user_id=? AND (SELECT COUNT(*) FROM profiles WHERE user_id=?) > 1`,
+		profileID, userID, userID)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	for _, q := range []string{
+		`DELETE FROM progress WHERE profile_id=?`,
+		`DELETE FROM bookmarks WHERE profile_id=?`,
+		`DELETE FROM reviews WHERE profile_id=?`,
+		`DELETE FROM drama_likes WHERE profile_id=?`,
+		`DELETE FROM profile_genres WHERE profile_id=?`,
+		`DELETE FROM playlist_items WHERE playlist_id IN (SELECT id FROM playlists WHERE profile_id=?)`,
+		`DELETE FROM playlists WHERE profile_id=?`,
+		// Keep the support record, but detach it from a profile that no longer exists.
+		`UPDATE support_tickets SET profile_id=0 WHERE profile_id=?`,
+	} {
+		if _, err := tx.Exec(q, profileID); err != nil {
+			return false, err
+		}
+	}
+	return true, tx.Commit()
 }

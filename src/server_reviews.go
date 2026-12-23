@@ -180,6 +180,8 @@ type AdminReviewsView struct {
 	Status   string
 	Reviews  []Review
 	Total    int64
+	Offset   int
+	Limit    int
 	Notice   string
 	Error    string
 	SignedIn bool
@@ -190,8 +192,10 @@ func (s *Server) handleAdminReviewsPage(w http.ResponseWriter, r *http.Request) 
 	if status != reviewStatusPending && status != reviewStatusApproved && status != reviewStatusRejected {
 		status = reviewStatusPending
 	}
-	reviews, total, err := s.st.ReviewAdminList(status, 50, 0)
-	v := AdminReviewsView{Title: "Admin · Reviews", Status: status, Reviews: reviews, Total: total, SignedIn: s.viewer(r).SignedIn()}
+	const limit = 50
+	offset := parsePageParam(r, "offset", 0, 1000000)
+	reviews, total, err := s.st.ReviewAdminList(status, limit, offset)
+	v := AdminReviewsView{Title: "Admin · Reviews", Status: status, Reviews: reviews, Total: total, Offset: offset, Limit: limit, SignedIn: s.viewer(r).SignedIn()}
 	if err != nil {
 		log.Printf("admin reviews %s: %v", status, err)
 		v.Error = "Could not read reviews."
@@ -217,11 +221,16 @@ func (s *Server) handleAdminReviewModerate(w http.ResponseWriter, r *http.Reques
 	if filter != reviewStatusPending && filter != reviewStatusApproved && filter != reviewStatusRejected {
 		filter = reviewStatusPending
 	}
+	back := "/admin/reviews?status=" + filter
+	offset, _ := strconv.Atoi(r.FormValue("offset"))
+	if offset > 0 {
+		back += "&offset=" + strconv.Itoa(offset)
+	}
 	ok, err := s.st.ReviewSetStatus(id, status, actor)
 	if err != nil || !ok {
-		http.Redirect(w, r, "/admin/reviews?status="+filter+"&error=update", http.StatusSeeOther)
+		http.Redirect(w, r, back+"&error=update", http.StatusSeeOther)
 		return
 	}
 	s.auditAdmin(r, "review.moderate", strconv.FormatInt(id, 10), "", status)
-	http.Redirect(w, r, "/admin/reviews?status="+filter+"&done="+status, http.StatusSeeOther)
+	http.Redirect(w, r, back+"&done="+status, http.StatusSeeOther)
 }

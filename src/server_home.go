@@ -86,7 +86,8 @@ func (s *Server) handleHomeJSON(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCatalogAPI(w http.ResponseWriter, r *http.Request) {
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	rows, err := s.st.CatalogPage(offset, limit)
+	sort := NormalizeCatalogSort(r.URL.Query().Get("sort"))
+	rows, err := s.st.CatalogPageSorted(offset, limit, sort)
 	if err != nil {
 		log.Printf("catalog page: %v", err)
 		writeJSONError(w, err)
@@ -98,7 +99,7 @@ func (s *Server) handleCatalogAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60")
 	w.Header().Set("Cache-Tag", "toklib-catalog")
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "offset": offset, "limit": limit, "items": items, "catalog": s.svc.catalogSummary()})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "offset": offset, "limit": limit, "sort": sort, "items": items, "catalog": s.svc.catalogSummary()})
 }
 
 // handleCatalogSearchAPI searches the SQLite catalog (title/description/theme JSON), paginated

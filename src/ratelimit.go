@@ -92,6 +92,9 @@ type serverRateLimits struct {
 	expensive *rateLimiter
 	media     *rateLimiter
 	admin     *rateLimiter
+	// contact is the public support form: a handful of messages per address,
+	// not one per page load.
+	contact *rateLimiter
 }
 
 func (s *Server) rateLimits() *serverRateLimits {
@@ -112,6 +115,8 @@ func newServerRateLimits(now func() time.Time) *serverRateLimits {
 		// The admin area is no longer exempt (A10): a tighter bucket protects
 		// login and mutations from brute force without starving normal use.
 		admin: newRateLimiter(120, time.Minute, now),
+		// One ticket per few minutes per address keeps the inbox readable.
+		contact: newRateLimiter(5, 10*time.Minute, now),
 	}
 }
 
