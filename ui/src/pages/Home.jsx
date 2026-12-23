@@ -6,7 +6,7 @@ import { ScrollRow, SectionHead } from '../components/SectionRow.jsx';
 // Loaded on demand: the dialog pulls in Radix Dialog, which first paint never needs.
 const SearchDialog = React.lazy(() => import('../components/SearchDialog.jsx').then((m) => ({ default: m.SearchDialog })));
 const SocialShelf = React.lazy(() => import('../components/SocialShelf.jsx').then((m) => ({ default: m.SocialShelf })));
-import { apiJSON, featuredShelfOf, initialsOf } from '../lib.js';
+import { apiJSON, cx, featuredShelfOf, initialsOf } from '../lib.js';
 import { InstallPrompt } from '../components/InstallPrompt.jsx';
 
 // Mount a rail only when it is within one screen of the viewport. The section keeps a
@@ -44,13 +44,6 @@ function LazyRail({ id, sec, items, force, onNear }) {
   );
 }
 
-function fmtPosition(ms) {
-  const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return m + ':' + String(s).padStart(2, '0');
-}
-
 function ContinueCard({ item }) {
   const [failed, setFailed] = useState(false);
   const href = '/watch/' + item.video_id + (item.position_ms > 0 ? '?t=' + item.position_ms : '');
@@ -58,24 +51,45 @@ function ContinueCard({ item }) {
   const total = Number(item.episode_total) || 0;
   const epLabel = item.part ? 'Ep ' + item.part + (total ? ' of ' + total : '') : 'Resume episode';
   return (
-    <a href={href} className="group flex w-[17rem] flex-none snap-item flex-col overflow-hidden rounded-xl border border-white/10 bg-card no-underline sm:w-[26rem] sm:flex-row">
-      <span className="relative block aspect-[16/10] bg-black/40 sm:aspect-video sm:w-56 sm:flex-none">
+    <a href={href} className="group relative flex w-[18.5rem] flex-none snap-item items-stretch overflow-hidden rounded-xl border border-white/[.08] bg-card no-underline sm:w-[21rem]">
+      <span className="relative block h-[5.6rem] w-24 flex-none overflow-hidden bg-black/40">
         {item.cover && !failed ? (
           <img src={item.cover} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} className="h-full w-full object-cover" />
         ) : (
-          <span aria-hidden="true" className="grid h-full w-full place-items-center bg-gradient-to-br from-rose-900/60 to-slate-950 text-2xl font-black text-white/70">{initialsOf(item.title || 'Episode')}</span>
+          <span aria-hidden="true" className="grid h-full w-full place-items-center bg-gradient-to-br from-rose-900/60 to-slate-950 text-xl font-black text-white/70">{initialsOf(item.title || 'Episode')}</span>
         )}
-        <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[.62rem] font-bold tabular-nums text-white">{fmtPosition(item.position_ms)}</span>
-        {pct !== null ? (
-          <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
-            <span className="block h-full bg-rose-400" style={{ width: pct + '%' }} />
-          </span>
-        ) : null}
       </span>
-      <span className="block min-w-0 px-2.5 py-2 sm:flex-1">
-        <strong className="block truncate text-xs font-black">{item.title || 'Episode'}</strong>
-        <small className="block truncate text-[.66rem] text-muted-foreground">{epLabel}</small>
-        {pct !== null ? <small className="mt-1 block text-[.6rem] font-semibold text-rose-200/80">{Math.round(pct)}% watched</small> : null}
+      <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-3 py-2">
+        <strong className="truncate text-[.82rem] font-bold leading-snug">{item.title || 'Episode'}</strong>
+        <small className="truncate text-[.68rem] font-medium text-muted-foreground">{epLabel}</small>
+      </span>
+      {pct !== null ? (
+        <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-white/15">
+          <span className="block h-full bg-primary" style={{ width: pct + '%' }} />
+        </span>
+      ) : null}
+    </a>
+  );
+}
+
+// Top 10 rail: the rank numeral leads the card, like the design.
+function TopCard({ item, rank }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <a href={item.href || '/drama/' + item.id} className="group flex w-[15rem] flex-none snap-item items-center gap-1.5 no-underline sm:w-[16.5rem]">
+      <span aria-hidden="true" className="toprank">{rank}</span>
+      <span className="relative block aspect-[2/3] w-[3.6rem] flex-none overflow-hidden rounded-lg border border-white/[.08] bg-card">
+        {item.cover && !failed ? (
+          <img src={item.cover} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+        ) : (
+          <span aria-hidden="true" className="grid h-full w-full place-items-center bg-gradient-to-br from-rose-950 via-card to-background text-[.7rem] font-black text-white/70">{initialsOf(item.title)}</span>
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <strong className="line-clamp-2 text-xs font-bold leading-snug text-white/95">{item.title}</strong>
+        <span className="mt-0.5 block truncate text-[.66rem] text-muted-foreground">
+          {item.ep_label ? item.ep_label + ' · ' : ''}#{rank} today
+        </span>
       </span>
     </a>
   );
@@ -168,15 +182,18 @@ function CategoryPills({ genres, seasonal, onJump }) {
     }, 0);
   };
   const named = genres.filter((g) => g.slug && g.name).slice(0, 12);
+  const pill = 'flex-none rounded-full px-3.5 py-2 text-xs no-underline transition-colors';
+  const on = 'bg-primary font-bold text-white';
+  const off = 'border border-white/[.12] bg-white/[.04] font-semibold text-muted-foreground hover:text-white';
   return (
-    <div role="group" aria-label="Filter by genre" className="-mx-4 border-b border-white/[.06] bg-background px-4 py-2 md:-mx-6 md:px-6">
+    <div role="group" aria-label="Filter by genre" className="-mx-4 overflow-hidden px-4 md:-mx-6 md:px-6">
       <div className="hide-scrollbar flex gap-2 overflow-x-auto pb-1">
-        <button type="button" aria-pressed={active === 'all'} onClick={() => { setActive('all'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={active === 'all' ? 'flex-none rounded-full bg-primary px-3 py-3.5 text-xs font-extrabold text-primary-foreground' : 'flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3.5 text-xs font-semibold text-muted-foreground'}>All</button>
-        {seasonal ? <button type="button" aria-pressed={active === 'seasonal'} onClick={() => jump('seasonal-heading', 'seasonal')} className={active === 'seasonal' ? 'flex-none rounded-full bg-rose-300 px-3 py-3.5 text-xs font-extrabold text-rose-950' : 'flex-none rounded-full border border-rose-300/20 bg-rose-300/5 px-3 py-3.5 text-xs font-semibold text-rose-100'}>Featured</button> : null}
-        <a href="/trending" className="flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3.5 text-xs font-semibold text-muted-foreground no-underline">Trending</a>
-        <a href="/discover?tab=new" className="flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3.5 text-xs font-semibold text-muted-foreground no-underline">New releases</a>
+        <button type="button" aria-pressed={active === 'all'} onClick={() => { setActive('all'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={cx(pill, active === 'all' ? on : off)}>All</button>
+        {seasonal ? <button type="button" aria-pressed={active === 'seasonal'} onClick={() => jump('seasonal-heading', 'seasonal')} className={cx(pill, active === 'seasonal' ? on : off)}>Featured</button> : null}
+        <a href="/trending" className={cx(pill, off)}>Trending</a>
+        <a href="/discover?tab=new" className={cx(pill, off)}>New releases</a>
         {named.map((g) => (
-          <button key={g.slug} type="button" aria-pressed={active === g.slug} onClick={() => jump('genre-' + g.slug, g.slug)} className={active === g.slug ? 'flex-none rounded-full bg-primary px-3 py-3.5 text-xs font-extrabold text-primary-foreground' : 'flex-none rounded-full border border-white/10 bg-white/5 px-3 py-3.5 text-xs font-semibold text-muted-foreground'}>{g.name}</button>
+          <button key={g.slug} type="button" aria-pressed={active === g.slug} onClick={() => jump('genre-' + g.slug, g.slug)} className={cx(pill, active === g.slug ? on : off)}>{g.name}</button>
         ))}
       </div>
     </div>
@@ -243,32 +260,47 @@ export function Home() {
         <h1 className="sr-only">TokLib drama hub</h1>
         <InstallPrompt />
         {!data ? (
-          <div aria-busy="true" className="flex flex-col gap-4">
-            <div className="h-[19rem] animate-pulse rounded-2xl bg-card md:h-[22rem]" />
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-card" />)}</div>
+          <div aria-busy="true" className="flex flex-col gap-7">
+            <div className="flex h-[19rem] animate-pulse flex-col justify-end gap-2.5 rounded-2xl border border-white/[.06] bg-card p-5 md:h-[24rem] md:p-8">
+              <div className="h-7 w-2/3 max-w-xs rounded-md bg-white/10" />
+              <div className="h-3 w-1/3 max-w-[10rem] rounded bg-white/[.07]" />
+              <div className="mt-1 h-10 w-28 rounded-full border border-white/15 bg-white/[.04]" />
+            </div>
+            <div className="flex flex-col gap-3">
+              <div className="h-4 w-36 rounded bg-white/[.07]" />
+              <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="flex flex-col gap-1.5">
+                    <div className="aspect-[2/3] animate-pulse rounded-xl border border-white/[.06] bg-card" />
+                    <div className="h-2.5 w-4/5 rounded bg-white/[.07]" />
+                    <div className="h-2 w-1/2 rounded bg-white/[.05]" />
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         ) : (
           <>
             {data.notice ? <p role="status" className="rounded-xl border border-rose-300/20 bg-rose-300/[.06] px-3 py-2 text-xs text-rose-100/90">{data.notice}</p> : null}
             {hero.length ? <HeroCarousel items={hero} /> : null}
+            <CategoryPills genres={genres} seasonal={seasonal} onJump={revealRail} />
             <ContinueRow items={cont} />
             <ChristmasShelf shelf={christmas} />
-            <CategoryPills genres={genres} seasonal={seasonal} onJump={revealRail} />
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" aria-pressed={highOnly} onClick={() => setHighOnly((v) => !v)} className={highOnly ? 'inline-flex min-h-11 items-center rounded-full bg-rose-300 px-3 text-xs font-extrabold text-rose-950' : 'inline-flex min-h-11 items-center rounded-full border border-white/15 bg-white/5 px-3 text-xs font-bold'}>High quality</button>
               {highOnly ? <span className="text-[.68rem] text-muted-foreground">Showing only high-quality dramas</span> : null}
             </div>
             {keep(hot).length ? (
               <section aria-labelledby="hot-heading">
-                <SectionHead title="What's hot" subtitle="Most-watched right now" href="/discover?tab=ranking" icon="flame" id="hot-heading" />
-                <ScrollRow label="What's hot">
-                  {keep(hot).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
+                <SectionHead title="Top 10 today" subtitle="Most-watched right now" href="/discover?tab=ranking" id="hot-heading" />
+                <ScrollRow label="Top 10 today">
+                  {keep(hot).slice(0, 10).map((it, i) => <TopCard key={it.id} item={it} rank={i + 1} />)}
                 </ScrollRow>
               </section>
             ) : null}
             {keep(trending).length ? (
               <section aria-labelledby="trending-heading">
-                <SectionHead title="Trending" subtitle={trendingSrc === 'plays_7d' ? 'Most played this week' : 'Most watched right now'} href="/trending" icon="trending" id="trending-heading" />
+                <SectionHead title="Trending" subtitle={trendingSrc === 'plays_7d' ? 'Most played this week' : 'Most watched right now'} href="/trending" id="trending-heading" />
                 <ScrollRow label="Trending">
                   {keep(trending).map((it, i) => <DramaCard key={it.id} item={it} index={i} rank={it.rank} compact />)}
                 </ScrollRow>
@@ -276,8 +308,8 @@ export function Home() {
             ) : null}
             {keep(fresh).length ? (
               <section aria-labelledby="new-heading">
-                <SectionHead title="New dramas" subtitle="Newest first" href="/discover?tab=new" icon="sparkles" id="new-heading" />
-                <ScrollRow label="New dramas">
+                <SectionHead title="New this week" subtitle="Newest first" href="/discover?tab=new" id="new-heading" />
+                <ScrollRow label="New this week">
                   {keep(fresh).map((it, i) => <DramaCard key={it.id} item={it} index={i} compact />)}
                 </ScrollRow>
               </section>

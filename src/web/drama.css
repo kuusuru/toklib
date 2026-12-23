@@ -230,7 +230,7 @@
 /* Hero: full-bleed backdrop with the title over it and content sinking into the page. */
 .dramahero {
   position: relative; display: flex; align-items: flex-end; overflow: hidden;
-  min-height: min(82dvh, 42rem);
+  min-height: min(68dvh, 38rem);
   border-radius: 0; background: linear-gradient(160deg, #2a101b, #120a10 55%, var(--tl-bg));
 }
 .herobackdrop {

@@ -1,15 +1,12 @@
 import React, { useRef } from 'react';
 import { Icon } from './icons.jsx';
 
-export function SectionHead({ title, subtitle, href, action = 'Show all', icon, id }) {
+export function SectionHead({ title, subtitle, href, action = 'Show all', id }) {
   return (
     <div className="mb-3 flex items-end justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-2.5">
-        {icon ? <Icon name={icon} className="h-5 w-5 shrink-0 text-primary" /> : null}
-        <div className="min-w-0">
-          <h2 id={id} className="text-base font-bold normal-case leading-tight md:text-lg">{title}</h2>
-          {subtitle ? <p className="text-xs normal-case text-muted-foreground">{subtitle}</p> : null}
-        </div>
+      <div className="min-w-0">
+        <h2 id={id} className="text-[1.05rem] font-bold normal-case leading-tight tracking-tight md:text-xl">{title}</h2>
+        {subtitle ? <p className="text-xs normal-case text-muted-foreground">{subtitle}</p> : null}
       </div>
       {href ? <a href={href} className="flex-none rounded-full px-2.5 py-1 text-xs font-bold text-primary no-underline hover:bg-primary/10">{action}</a> : null}
     </div>

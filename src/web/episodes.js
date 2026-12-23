@@ -9,9 +9,10 @@
 (() => {
   'use strict';
 
-  const PAGE_SIZE = Number(opts && opts.pageSize) || 24;
+  const DEFAULT_PAGE_SIZE = 24;
 
   function mount(opts) {
+    const PAGE_SIZE = Number(opts && opts.pageSize) || DEFAULT_PAGE_SIZE;
     const grid = opts && opts.grid;
     const tabs = opts && opts.tabs;
     if (!grid || !tabs) return;
@@ -66,5 +67,5 @@
     return { show, center: () => centerTab(active), PAGE_SIZE };
   }
 
-  window.TokLibEpisodes = { mount, PAGE_SIZE };
+  window.TokLibEpisodes = { mount, PAGE_SIZE: DEFAULT_PAGE_SIZE };
 })();

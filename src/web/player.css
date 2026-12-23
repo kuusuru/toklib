@@ -375,3 +375,121 @@
 .listpicker-status { margin: 0; font-size: .8rem; color: var(--tl-accent-text); min-height: 1em; }
 .watchsheet-scroll .episodelist { overflow: visible; }
 .watchsheet-back { align-self: center; margin: .35rem 0 0; }
+
+/* ============================================================
+   Phase 3 redesign pass (design/Video player.jpeg, Swipe between
+   episodes.jpeg, Episode drawer.jpeg). Same markup hooks and JS
+   contracts; this section only restyles.
+   ============================================================ */
+
+/* Top bar: back chip, bold title, episode line. */
+.watchtoptext strong { font-size: 1.08rem; font-weight: 800; letter-spacing: -.01em; }
+.watchtoptext small { font-size: .8rem; color: rgba(255,255,255,.72); }
+.watchtop .roundback {
+  width: var(--tl-tap); height: var(--tl-tap); min-width: var(--tl-tap); min-height: var(--tl-tap);
+  display: grid; place-items: center; font-size: 1.6rem; line-height: 1; padding-bottom: .14rem;
+}
+
+/* Centre transport: prev / play / next, translucent circles like the design. */
+.watchcenter { gap: 1.15rem; }
+.watchcenter .centerbtn { display: grid !important; width: 3.4rem; height: 3.4rem; background: rgba(20,12,17,.42); border: 1px solid rgba(255,255,255,.22); }
+.watchcenter .centerplay {
+  width: 4.9rem; height: 4.9rem;
+  background: rgba(20,12,17,.38); border: 1px solid rgba(255,255,255,.26);
+  backdrop-filter: blur(10px); box-shadow: 0 12px 40px rgba(0,0,0,.5);
+}
+.watchcenter .centerplay svg { width: 1.7rem; height: 1.7rem; }
+.watchcenter .centerbtn svg { width: 1.5rem; height: 1.5rem; }
+
+/* Right rail: icon plus label, no dark discs (the design floats them on video). */
+.watchrail { gap: 1rem; bottom: calc(6.4rem + env(safe-area-inset-bottom, 0px)); }
+.watchrail .railbtn { width: auto; height: auto; min-width: 3rem; min-height: 3rem; gap: .18rem; }
+.watchrail .railico {
+  width: 2.4rem; height: 2.4rem; background: none; border: 0; backdrop-filter: none;
+  filter: drop-shadow(0 2px 8px rgba(0,0,0,.65));
+}
+.watchrail .railico svg { width: 1.6rem; height: 1.6rem; }
+.raillabel, .railcount { font-size: .68rem; font-weight: 700; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.8); line-height: 1.1; }
+.railcount:empty { display: none; }
+.watchrail .railbtn.liked .railico { background: none; border: 0; color: var(--tl-accent); animation: tl-like-pop .34s cubic-bezier(.22,1,.36,1); }
+.watchrail .railbtn.saved .railico { background: none; border: 0; color: var(--tl-festive-gold); }
+
+/* Bottom dock: episode pill on the left, one grouped pill of playback options. */
+.watchbottom { padding: .4rem .7rem calc(env(safe-area-inset-bottom, 0px) + .55rem); gap: .35rem; }
+.watchtime { font-size: .72rem; color: rgba(255,255,255,.85); }
+.watchscrub { height: 1.4rem; accent-color: var(--tl-accent); }
+.watchdock { gap: .4rem; align-items: center; }
+.watchdock .watcheppill {
+  flex: 1 1 auto; min-width: 0; min-height: 2.6rem; padding: 0 .8rem;
+  background: rgba(20,12,17,.55); border: 1px solid rgba(255,255,255,.2);
+  backdrop-filter: blur(14px); font-size: .78rem; font-weight: 700;
+}
+.watchdock-right {
+  flex: none; display: flex; align-items: center; gap: .1rem;
+  padding: .12rem .22rem; border-radius: 999px;
+  background: rgba(20,12,17,.55); border: 1px solid rgba(255,255,255,.2);
+  backdrop-filter: blur(14px);
+}
+.watchdock-right .dockbtn {
+  min-width: 2.3rem; height: 2.3rem; padding: 0 .45rem;
+  border: 0; background: transparent; backdrop-filter: none;
+  font-size: .74rem; font-weight: 800;
+}
+.watchdock-right .dockbtn.on { background: rgba(254,44,85,.28); color: #fff; }
+.watchdock-right .dockbtn-icon { width: 2.3rem; }
+.watchdock-right .dockbtn-text { font-size: .68rem; }
+.watchdock .dockbtn:active { transform: scale(.94); }
+
+/* Up-next countdown: the same pill language, rose primary action. */
+.watchupnext { border-radius: var(--tl-radius-hero); background: rgba(24,18,24,.96); border-color: var(--tl-border-strong); }
+.watchupnext-play { background: var(--tl-accent); }
+
+/* Episode drawer: the design's sheet, with a handle, title block and range pills. */
+.watchsheet {
+  background: var(--tl-surface-1); border-radius: var(--tl-radius-hero) var(--tl-radius-hero) 0 0;
+  border-top: 1px solid var(--tl-border-strong);
+}
+.watchsheet-title strong { font-size: 1.25rem; font-weight: 900; letter-spacing: -.02em; }
+.watchsheet-title .smallnote { font-size: .8rem; color: var(--tl-fg-muted); }
+.watchsheet-close {
+  width: 2.4rem; height: 2.4rem; background: rgba(255,255,255,.08);
+  border-color: var(--tl-border-strong); font-size: .95rem;
+}
+.watchranges { border: 0; background: none; padding: 0; gap: .45rem; }
+.watchranges .eprange {
+  height: 2.2rem; padding: 0 .95rem; border: 1px solid var(--tl-border-strong);
+  border-radius: var(--tl-radius-pill); background: transparent; color: var(--tl-fg-secondary);
+  font-size: .8rem;
+}
+.watchranges .eprange[aria-pressed="true"] { background: var(--tl-accent); border-color: var(--tl-accent); color: #fff; }
+.watchgrid { gap: .45rem; }
+.watchgrid .epbtn {
+  height: auto; aspect-ratio: 1; min-height: var(--tl-tap);
+  border-radius: .8rem; background: var(--tl-surface-2); border: 1px solid var(--tl-border);
+  font-size: 1.05rem; font-weight: 700;
+}
+.watchgrid .epbtn.current { background: var(--tl-accent); border-color: var(--tl-accent); box-shadow: 0 8px 20px rgba(254,44,85,.32); }
+.watchgrid .epbtn.current .epprog { display: block; left: .45rem; right: .45rem; bottom: .35rem; height: 3px; background: rgba(255,255,255,.35); }
+.watchgrid .epbtn.current .epprog::after { background: #fff; }
+.watchgrid .epbtn.done { border-color: rgba(52,211,153,.35); }
+.watchgrid .epbtn .epdone { color: var(--tl-ok); }
+.watchgrid .epbtn.current .epdone { color: #fff; }
+.watchsheet-back { color: var(--tl-fg-secondary); }
+
+/* Locked / paid episode page */
+.tl-locked { min-height: 100dvh; background: radial-gradient(80% 60% at 50% 0%, rgba(254,44,85,.14), transparent 70%), var(--tl-bg); }
+.tl-locked-card { width: min(92vw, 28rem); display: grid; justify-items: center; gap: var(--tl-space-4); text-align: center; }
+.tl-locked-title { margin: 0; font-size: 1.4rem; font-weight: 900; letter-spacing: -.02em; }
+.tl-locked .lockedbadge { margin: 0; }
+.tl-locked .sub { margin: 0; }
+
+@media (min-width: 900px) {
+  .watchdock { max-width: min(100%, calc(100dvh * 9 / 16)); }
+  .watchrail { bottom: auto; top: 50%; transform: translateY(-50%); }
+}
+
+/* Dock shrink fix: the pill gives way before the option group clips. */
+.watchdock { min-width: 0; }
+.watchdock .watcheppill { flex: 1 1 0; min-width: 0; }
+.watchdock-right { min-width: 0; }
+.watchdock #watchSpeed { flex: 0 0 auto; width: auto; min-width: 2.3rem; padding: 0 .45rem; }

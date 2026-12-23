@@ -626,7 +626,7 @@
 {{define "discover"}}<!doctype html>
 <html lang="en">
 <head>{{template "head" .}}</head>
-<body class="discoverpage">
+<body class="discoverpage tl-discover">
   <header class="dischead">
     <div class="discheadrow">
       <a class="sitenav-brand" href="/"><span class="sitenav-mark" aria-hidden="true">TL</span><span>TokLib</span></a>
@@ -655,8 +655,8 @@
       {{if .CategoriesTop}}
       <section class="catsec" aria-label="Categories">
         <div class="catgrid">
-          <a class="catchip {{if not .CategoryID}}active{{end}}" href="/discover?tab=categories">All categories</a>
-          {{range .CategoriesTop}}<a class="catchip {{if eq .ID $.CategoryID}}active{{end}}" href="/discover?tab=categories&cat={{.ID}}">{{.Name}}</a>{{end}}
+          <a class="catchip tl-chip {{if not .CategoryID}}active{{end}}" href="/discover?tab=categories">All categories</a>
+          {{range .CategoriesTop}}<a class="catchip tl-chip {{if eq .ID $.CategoryID}}active{{end}}" href="/discover?tab=categories&cat={{.ID}}">{{.Name}}</a>{{end}}
         </div>
       </section>
       {{end}}
@@ -969,7 +969,15 @@
   <main class="dramaerr"><p class="error" role="alert">{{.Error}}</p><a class="pillbtn" href="/discover">Discover</a></main>
   {{else if .Paid}}
   <header class="dramatop"><a class="roundback" href="{{.BackHref}}" aria-label="Back">‹</a><div class="watchtoptext"><strong>{{if .DramaTitle}}{{.DramaTitle}}{{else}}Paid episode{{end}}</strong><small>Paid episode</small></div><span class="spacer"></span></header>
-  <main class="dramaerr lockedpage"><div class="lockedbadge">Paid</div><p class="error" role="alert">{{.LockedMsg}}</p><p class="sub">Paid or locked episodes are skipped in TokLib and never streamed.</p><a class="pillbtn" href="{{.BackHref}}">Back to {{.BackLabel}}</a></main>
+  <main class="dramaerr lockedpage tl-locked">
+    <section class="tl-card tl-card-pad tl-locked-card" aria-labelledby="lockedTitle">
+      <div class="lockedbadge">Paid</div>
+      <h1 id="lockedTitle" class="tl-locked-title">{{if .DramaTitle}}{{.DramaTitle}}{{else}}Paid episode{{end}}</h1>
+      <p class="error" role="alert">{{.LockedMsg}}</p>
+      <p class="sub">Paid or locked episodes are skipped in TokLib and never streamed.</p>
+      <a class="tl-btn tl-btn-primary" href="{{.BackHref}}">Back to {{.BackLabel}}</a>
+    </section>
+  </main>
   {{else}}
   <main id="watchRoot" class="watchroot" data-id="{{.Video.ID}}" data-drama="{{.DramaID}}" data-series="{{.SeriesID}}" data-episode="{{.Episode}}" data-total="{{.EpisodeTotal}}" data-prev-href="{{.PrevHref}}" data-title="{{.DramaTitle}}" data-caption="{{.Video.Caption}}" data-duration="{{.Video.Duration}}" data-start-ms="{{.StartMs}}" data-saved="{{.Saved}}" data-bookmark-kind="{{.BookmarkKind}}" data-bookmark-key="{{.BookmarkKey}}" data-bookmark-label="{{.BookmarkLabel}}" data-bookmark-subtitle="{{.BookmarkSubtitle}}" data-up-next-ms="{{.UpNextMs}}" data-autoplay-default="{{.AutoplayDefault}}" data-next-play="{{.NextPlay}}">
     <header class="watchtop overlay">
@@ -990,20 +998,23 @@
       </div>
       <div id="watchPauseFlash" class="pauseflash" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.4" height="16" rx="1.2"/><rect x="14.1" y="4" width="4.4" height="16" rx="1.2"/></svg></div>
       <div class="watchrail" aria-label="Video actions">
-        <button class="railbtn" id="watchLikeBtn" type="button" data-act="like" aria-label="Like" aria-pressed="false"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span></button>
-        {{if .Episodes}}<button class="railbtn" type="button" data-act="episodes" aria-label="Episodes"><span class="railico" aria-hidden="true">☰</span></button>{{end}}
-        <button class="railbtn js-share" type="button" data-act="share" data-title="{{.Title}}" aria-label="Share"><span class="railico" aria-hidden="true">↗</span></button>
-        {{if .BookmarkKey}}<button id="watchSaveBtn" class="railbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-act="mylist" data-kind="{{.BookmarkKind}}" data-key="{{.BookmarkKey}}" data-label="{{.BookmarkLabel}}" data-subtitle="{{.BookmarkSubtitle}}" aria-pressed="{{.Saved}}" aria-label="{{if .Saved}}Saved{{else}}Save{{end}}"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></span></button>{{end}}
+        {{if .BookmarkKey}}<button id="watchSaveBtn" class="railbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-act="mylist" data-kind="{{.BookmarkKind}}" data-key="{{.BookmarkKey}}" data-label="{{.BookmarkLabel}}" data-subtitle="{{.BookmarkSubtitle}}" aria-pressed="{{.Saved}}" aria-label="{{if .Saved}}Saved{{else}}Save{{end}}"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></span><span class="raillabel" aria-hidden="true">{{if .Saved}}Saved{{else}}Save{{end}}</span></button>{{end}}
+        <button class="railbtn" id="watchLikeBtn" type="button" data-act="like" aria-label="Like" aria-pressed="false"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span class="like-count railcount" aria-hidden="true"></span><span class="raillabel" aria-hidden="true">Like</span></button>
+        {{if .Episodes}}<button class="railbtn" type="button" data-act="episodes" aria-label="Episodes"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M7 3h10"/></svg></span><span class="raillabel" aria-hidden="true">Episodes</span></button>{{end}}
+        <button class="railbtn js-share" type="button" data-act="share" data-title="{{.Title}}" aria-label="Share"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></span><span class="raillabel" aria-hidden="true">Share</span></button>
       </div>
     </section>
     <div class="watchbottom">
       <input id="watchScrub" class="watchscrub" type="range" min="0" max="1000" value="0" aria-label="Seek">
       <div class="watchtime"><span id="watchTimeCur">00:00</span><span id="watchTimeTotal">{{if .DurationLabel}}{{.DurationLabel}}{{else}}00:00{{end}}</span></div>
       <div class="watchdock" role="group" aria-label="Playback controls">
-        {{if .Episodes}}<button id="watchEpDock" class="watcheppill" type="button" data-act="episodes" aria-label="Open episodes"><span class="eppillico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><polygon points="10 9 15 12 10 15" fill="currentColor" stroke="none"/></svg></span><span class="eppilltext">Episode {{.Episode}}{{if .EpisodeTotal}}/{{.EpisodeTotal}}{{end}}</span><span class="eppillchev" aria-hidden="true">⌃</span></button>{{else}}<span class="spacer"></span>{{end}}
-        <button id="watchSpeed" class="dockbtn" type="button" data-act="speed" aria-label="Playback speed">1x</button>
-        <button id="watchContinuous" class="dockbtn dockbtn-icon on" type="button" data-act="continuous" aria-pressed="true" aria-label="Autoplay next episode" title="Autoplay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>
-        <button id="watchFullscreen" class="dockbtn dockbtn-icon" type="button" data-act="fullscreen" aria-label="Fullscreen" title="Fullscreen"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+        {{if .Episodes}}<button id="watchEpDock" class="watcheppill" type="button" data-act="episodes" aria-label="Open episodes"><span class="eppillico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><polygon points="10 9 15 12 10 15" fill="currentColor" stroke="none"/></svg></span><span class="eppilltext">Episode {{.Episode}}{{if .EpisodeTotal}} · {{.EpisodeTotal}} eps{{end}}</span><span class="eppillchev" aria-hidden="true">⌃</span></button>{{else}}<span class="spacer"></span>{{end}}
+        <div class="watchdock-right">
+          <button id="watchSpeed" class="dockbtn" type="button" data-act="speed" aria-label="Playback speed">1x</button>
+          <button id="watchMute" class="dockbtn dockbtn-text" type="button" aria-label="Mute">Mute</button>
+          <button id="watchContinuous" class="dockbtn dockbtn-icon on" type="button" data-act="continuous" aria-pressed="true" aria-label="Autoplay next episode" title="Autoplay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>
+          <button id="watchFullscreen" class="dockbtn dockbtn-icon" type="button" data-act="fullscreen" aria-label="Fullscreen" title="Fullscreen"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+        </div>
       </div>
     </div>
     <section id="endCard" class="endcard" hidden aria-label="Up next">

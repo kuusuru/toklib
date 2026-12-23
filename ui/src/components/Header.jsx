@@ -40,7 +40,7 @@ export function BottomNav({ active = 'home' }) {
     <nav
       data-testid="mobile-tabbar"
       aria-label="Main mobile"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[.08] bg-[#09090d]/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[.08] bg-[#0d080c]/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
     >
       <div className="mx-auto grid max-w-md grid-cols-4 px-1 pt-1">
         {MOBILE_NAV.map(([href, label, key]) => (
@@ -50,7 +50,7 @@ export function BottomNav({ active = 'home' }) {
             aria-current={active === key ? 'page' : undefined}
             className={cx(
               'flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[.66rem] font-semibold no-underline transition-colors',
-              active === key ? 'text-white' : 'text-muted-foreground hover:text-white/80'
+              active === key ? 'text-primary' : 'text-muted-foreground hover:text-white/80'
             )}
           >
             <span aria-hidden="true" className={cx('h-[18px] w-[18px] [&_svg]:h-full [&_svg]:w-full', active === key ? 'text-primary' : '')}>
@@ -226,11 +226,11 @@ export function Header({ onSearch, active = 'home' }) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-white/[.06] bg-[#09090d]/88 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/[.06] bg-[#0d080c]/88 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-[1320px] items-center gap-2 px-4 md:gap-4 md:px-6">
           <a href="/" className="flex items-center gap-2 no-underline">
-            <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-primary to-rose-700 text-[.72rem] font-black text-white shadow-sm">
-              TL
+            <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-white shadow-sm">
+              <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5"><polygon points="7 4 20 12 7 20 7 4" /></svg>
             </span>
             <span className="text-[1.08rem] font-extrabold tracking-tight">TokLib</span>
           </a>
