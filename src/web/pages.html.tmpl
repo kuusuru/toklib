@@ -243,6 +243,9 @@
         <a href="/admin/pages">Pages</a>
         <a href="/admin/genres">Genres</a>
         <a href="/admin/reviews">Reviews</a>
+        <a href="/admin/plans">Plans</a>
+        <a href="/admin/coins">Coins</a>
+        <a href="/admin/orders">Orders</a>
         <a href="/admin/hq">HQ Gate</a>
         <a href="/admin/feed">Feed</a>
         <a href="/">Open App ↗</a>
@@ -343,6 +346,8 @@
         <div class="admin-actions">
           <a class="modeswitch" href="/admin/genres">Manage Genres</a>
           <a class="modeswitch" href="/admin/reviews">Moderate Reviews ({{.Center.ReviewPending}})</a>
+          <a class="modeswitch" href="/admin/plans">Manage Plans</a>
+          <a class="modeswitch" href="/admin/orders">Orders &amp; Receipts</a>
           <a class="modeswitch" href="/admin/hq">HQ Quality Gate</a>
         </div>
       </section>
@@ -1433,6 +1438,9 @@
     <a href="/admin/pages">Pages</a>
     <a href="/admin/reviews">Reviews</a>
     <a href="/admin/genres">Genres</a>
+    <a href="/admin/plans">Plans</a>
+    <a href="/admin/coins">Coins</a>
+    <a href="/admin/orders">Orders</a>
     <a href="/">Open App ↗</a>
   </nav>
 {{end}}
@@ -1735,6 +1743,311 @@
       </section>
       {{end}}
     </div>
+  </main>
+  <script src="{{asset "admin.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "plans"}}<!doctype html>
+<html lang="en">
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "content.css"}}"></head>
+<body class="contentpage">
+{{template "sitenav" .}}
+  <main class="contentwrap">
+    <a class="backchip" href="/">‹ Back</a>
+    <h1>Watch every episode</h1>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    {{if .Kids}}<p class="sub">This is a kids profile. Ask a parent to manage a plan.</p>{{end}}
+    {{if .Plans}}
+    <div class="plangrid">
+      {{range .Plans}}
+      <article class="plancard{{if .BestValue}} best{{end}}">
+        {{if .BestValue}}<span class="minibadge">Best value</span>{{end}}
+        <h2>{{.Name}}</h2>
+        <p class="planprice">{{.PriceLabel}}</p>
+        <p class="sub">{{.PeriodLabel}}</p>
+        <ul class="planbenefits">{{range .BenefitList}}<li>{{.}}</li>{{end}}</ul>
+        {{if $.Kids}}<span class="tl-btn tl-btn-ghost" aria-disabled="true">Ask a parent</span>
+        {{else if not $.SignedIn}}<a class="tl-btn tl-btn-primary" href="/signin">Sign in to continue</a>
+        {{else}}<a class="tl-btn tl-btn-primary" href="/checkout?plan={{.Slug}}">Choose {{.Name}}</a>{{end}}
+      </article>
+      {{end}}
+    </div>
+    {{else}}<p class="sub">No plans are published yet.</p>{{end}}
+    {{if and .CoinsEnabled .CoinPacks}}
+    <section aria-label="Coin packs">
+      <h2>Coin packs</h2>
+      <div class="plangrid">
+        {{range .CoinPacks}}<article class="plancard"><h2>{{.Name}}</h2><p class="planprice">{{.PriceLabel}}</p><p class="sub">{{.Coins}} coins</p></article>{{end}}
+      </div>
+    </section>
+    {{end}}
+    <p class="sub paylegal">Prices are set by TokLib and shown before you pay. <a href="/pages/terms">Terms</a> · <a href="/pages/refunds">Refunds</a></p>
+  </main>
+</body>
+</html>{{end}}
+
+{{define "checkout"}}<!doctype html>
+<html lang="en">
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "content.css"}}"></head>
+<body class="contentpage">
+{{template "sitenav" .}}
+  <main class="contentwrap">
+    <a class="backchip" href="/plans">‹ Plans</a>
+    <h1>Checkout</h1>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
+    {{if .Plan}}
+    <section class="orderbox" aria-label="Order summary">
+      <p class="sub">Order summary</p>
+      <div class="ordertotal"><strong>TokLib {{.Plan.Name}}</strong><span>{{.Plan.PriceLabel}}{{if .Plan.IsPass}} once{{end}}</span></div>
+      <p class="sub">{{if .Plan.IsPass}}Does not renew{{else}}{{.Plan.PriceLabel}} today, renews every {{.Plan.BillingPeriod}}{{end}}</p>
+    </section>
+    {{if .Kids}}
+    <p class="sub">This is a kids profile. Ask a parent to complete a purchase.</p>
+    {{else if not .SignedIn}}
+    <a class="tl-btn tl-btn-primary" href="/signin">Sign in to pay</a>
+    {{else}}
+    <form method="post" action="/checkout" class="checkoutform">
+      <input type="hidden" name="plan_id" value="{{.Plan.ID}}">
+      <fieldset class="methodfield">
+        <legend>Payment method</legend>
+        {{range .Methods}}
+        <label class="methodrow"><input type="radio" name="method" value="{{.Value}}" {{if eq .Value "card"}}checked{{end}}> <span>{{.Label}}</span></label>
+        {{end}}
+      </fieldset>
+      <label class="testoutcome">Test mode result
+        <select name="test_outcome">
+          <option value="success">Approve (success)</option>
+          <option value="decline">Decline</option>
+        </select>
+      </label>
+      <p class="sub">Placeholder checkout: no card details are asked for or stored, and no real money moves.</p>
+      <button class="tl-btn tl-btn-primary" type="submit">Pay {{.Plan.PriceLabel}}</button>
+    </form>
+    {{end}}
+    {{else}}
+    <p class="sub">That plan was not found. <a href="/plans">See plans</a>.</p>
+    {{end}}
+  </main>
+</body>
+</html>{{end}}
+
+{{define "payment_result"}}<!doctype html>
+<html lang="en">
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "content.css"}}"></head>
+<body class="contentpage">
+{{template "sitenav" .}}
+  <main class="contentwrap payresult">
+    {{if .Error}}
+    <h1>Payment</h1>
+    <p class="error" role="alert">{{.Error}}</p>
+    <a class="tl-btn tl-btn-primary" href="/plans">See plans</a>
+    {{else if .Success}}
+    <div class="resulticon ok" aria-hidden="true">✓</div>
+    <h1>You're in</h1>
+    <p class="sub">Your membership is now active.</p>
+    <section class="receiptbox" aria-label="Receipt">
+      <div><span class="sub">Plan</span><span>{{.Order.ItemName}} · {{.Order.PriceLabel}}</span></div>
+      <div><span class="sub">Order</span><span>{{.Order.Code}}</span></div>
+      {{if .Plan}}<div><span class="sub">Billing</span><span>{{.Plan.PeriodLabel}}</span></div>{{end}}
+      {{if .Receipt}}<div><span class="sub">Receipt</span><span>{{.Receipt.Code}} · {{.Receipt.When}}</span></div>{{end}}
+    </section>
+    <a class="tl-btn tl-btn-primary" href="/">Start watching</a>
+    {{else}}
+    <div class="resulticon fail" aria-hidden="true">!</div>
+    <h1>Your payment didn't go through.</h1>
+    <p class="sub">You haven't been charged.{{if .Order.FailureReason}} {{.Order.FailureReason}}{{end}}</p>
+    <p class="sub">Order {{.Order.Code}} · {{.Order.PriceLabel}}</p>
+    <a class="tl-btn tl-btn-primary" href="/plans">Try again</a>
+    <a class="tl-btn tl-btn-ghost" href="/help">Contact support</a>
+    {{end}}
+  </main>
+</body>
+</html>{{end}}
+
+{{define "admin_plans"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<body class="loginpage admin-shell">
+  <header class="topbar">
+    <a class="brand" href="/admin">TokLib admin</a>
+    <span class="spacer"></span>
+    <a class="modeswitch" href="/admin/coins">Coin packs</a>
+    <a class="modeswitch" href="/admin/orders">Orders</a>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
+  </header>
+  <main class="loginwrap">
+    {{template "adminnav" .}}
+    <h1>Plans &amp; passes editor</h1>
+    <p class="sub">Create, configure, reorder and publish subscription plans and passes. Prices are stored in minor units and always come from here at checkout.</p>
+    {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <p><a class="modeswitch" href="/admin/plans?new=1">+ Add plan / pass</a></p>
+    <section aria-label="All plans">
+      {{if .Plans}}
+      <table>
+        <thead><tr><th>Rank</th><th>Name</th><th>Price</th><th>Period</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+        {{range .Plans}}
+        <tr>
+          <td>{{.Sort}}</td>
+          <td>{{.Name}}<br><span class="sub">/{{.Slug}} · {{.Kind}}</span></td>
+          <td>{{.PriceLabel}}</td>
+          <td>{{.BillingPeriod}}{{if .PeriodDays}} · {{.PeriodDays}}d{{end}}</td>
+          <td>{{if .Active}}active{{else}}hidden{{end}}</td>
+          <td>
+            <a href="/admin/plans?edit={{.ID}}">Edit</a>
+            <form class="inlineform" action="/admin/plans/active" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="active" value="{{if .Active}}0{{else}}1{{end}}"><button type="submit">{{if .Active}}Hide{{else}}Publish{{end}}</button></form>
+            <form class="inlineform" action="/admin/plans/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="up"><button type="submit">↑</button></form>
+            <form class="inlineform" action="/admin/plans/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="down"><button type="submit">↓</button></form>
+            <form class="inlineform" action="/admin/plans/delete" method="post" data-confirm="Delete this plan? Existing orders keep their own receipt."><input type="hidden" name="id" value="{{.ID}}"><button type="submit">Delete</button></form>
+          </td>
+        </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}<p class="sub">No plans yet.</p>{{end}}
+    </section>
+    {{if .Edit}}
+    <section aria-label="Edit plan">
+      <h2>{{if .Edit.ID}}Edit plan: {{.Edit.Name}}{{else}}New plan{{end}}</h2>
+      <form class="admin-form-row" action="/admin/plans/save" method="post">
+        <input type="hidden" name="id" value="{{.Edit.ID}}">
+        <label>Name <input name="name" type="text" maxlength="80" value="{{.Edit.Name}}" required></label>
+        <label>Slug <input name="slug" type="text" maxlength="64" value="{{.Edit.Slug}}" placeholder="monthly"></label>
+        <label>Kind <select name="kind"><option value="subscription"{{if eq .Edit.Kind "subscription"}} selected{{end}}>Subscription</option><option value="pass"{{if eq .Edit.Kind "pass"}} selected{{end}}>Pass</option></select></label>
+        <label>Price <input name="price" type="text" inputmode="decimal" value="{{.Edit.PriceMinor}}" required aria-describedby="priceHint"></label>
+        <span id="priceHint" class="sub">Minor units (7900 = R79.00). A decimal like 79.00 also works.</span>
+        <label>Currency <input name="currency" type="text" maxlength="3" value="{{if .Edit.Currency}}{{.Edit.Currency}}{{else}}ZAR{{end}}"></label>
+        <label>Billing period <select name="billing_period">{{range $p := listPeriods}}<option value="{{$p}}"{{if eq $.Edit.BillingPeriod $p}} selected{{end}}>{{$p}}</option>{{end}}</select></label>
+        <label>Access days <input name="period_days" type="number" min="0" max="3660" value="{{.Edit.PeriodDays}}"></label>
+        <label>Benefits (one per line, max 10) <textarea name="benefits" rows="5" maxlength="2000">{{.Edit.Benefits}}</textarea></label>
+        <label><input type="checkbox" name="active" value="1" {{if .Edit.Active}}checked{{end}}> Active on storefront</label>
+        <label><input type="checkbox" name="best_value" value="1" {{if .Edit.BestValue}}checked{{end}}> Mark as best value</label>
+        <button type="submit">Save plan details</button>
+        <a class="modeswitch" href="/admin/plans">Cancel</a>
+      </form>
+    </section>
+    {{end}}
+  </main>
+  <script src="{{asset "admin.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "admin_coins"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<body class="loginpage admin-shell">
+  <header class="topbar">
+    <a class="brand" href="/admin">TokLib admin</a>
+    <span class="spacer"></span>
+    <a class="modeswitch" href="/admin/plans">Plans</a>
+    <a class="modeswitch" href="/admin/orders">Orders</a>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
+  </header>
+  <main class="loginwrap">
+    {{template "adminnav" .}}
+    <h1>Coin packs</h1>
+    <p class="sub">Coin packs are stored and editable, but coins are switched off in this phase: checkout refuses every coin purchase and no pack shows on the storefront.</p>
+    {{if .Notice}}<p class="sub" role="status">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <p><a class="modeswitch" href="/admin/coins?new=1">+ Add coin pack</a></p>
+    <section aria-label="Coin packs">
+      {{if .Packs}}
+      <table>
+        <thead><tr><th>Name</th><th>Coins</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+        {{range .Packs}}
+        <tr>
+          <td>{{.Name}}<br><span class="sub">/{{.Slug}}</span></td>
+          <td>{{.Coins}}</td>
+          <td>{{.PriceLabel}}</td>
+          <td>{{if .Active}}active{{else}}off{{end}}</td>
+          <td>
+            <a href="/admin/coins?edit={{.ID}}">Edit</a>
+            <form class="inlineform" action="/admin/coins/active" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="active" value="{{if .Active}}0{{else}}1{{end}}"><button type="submit">{{if .Active}}Disable{{else}}Enable{{end}}</button></form>
+            <form class="inlineform" action="/admin/coins/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="up"><button type="submit">↑</button></form>
+            <form class="inlineform" action="/admin/coins/move" method="post"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="dir" value="down"><button type="submit">↓</button></form>
+            <form class="inlineform" action="/admin/coins/delete" method="post" data-confirm="Delete this coin pack?"><input type="hidden" name="id" value="{{.ID}}"><button type="submit">Delete</button></form>
+          </td>
+        </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}<p class="sub">No coin packs yet.</p>{{end}}
+    </section>
+    {{if .Edit}}
+    <section aria-label="Edit coin pack">
+      <h2>{{if .Edit.ID}}Edit coin pack: {{.Edit.Name}}{{else}}New coin pack{{end}}</h2>
+      <form class="admin-form-row" action="/admin/coins/save" method="post">
+        <input type="hidden" name="id" value="{{.Edit.ID}}">
+        <label>Name <input name="name" type="text" maxlength="80" value="{{.Edit.Name}}" required></label>
+        <label>Slug <input name="slug" type="text" maxlength="64" value="{{.Edit.Slug}}"></label>
+        <label>Coins <input name="coins" type="number" min="0" max="1000000" value="{{.Edit.Coins}}"></label>
+        <label>Price <input name="price" type="text" inputmode="decimal" value="{{.Edit.PriceMinor}}" required></label>
+        <label>Currency <input name="currency" type="text" maxlength="3" value="{{if .Edit.Currency}}{{.Edit.Currency}}{{else}}ZAR{{end}}"></label>
+        <label><input type="checkbox" name="active" value="1" {{if .Edit.Active}}checked{{end}}> Active (still refused while coins are off)</label>
+        <button type="submit">Save coin pack</button>
+        <a class="modeswitch" href="/admin/coins">Cancel</a>
+      </form>
+    </section>
+    {{end}}
+  </main>
+  <script src="{{asset "admin.js"}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "admin_orders"}}<!doctype html>
+<html lang="en">
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<body class="loginpage admin-shell">
+  <header class="topbar">
+    <a class="brand" href="/admin">TokLib admin</a>
+    <span class="spacer"></span>
+    <a class="modeswitch" href="/admin/plans">Plans</a>
+    <a class="modeswitch" href="/admin/coins">Coin packs</a>
+    {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
+  </header>
+  <main class="loginwrap">
+    {{template "adminnav" .}}
+    <h1>Orders, receipts &amp; entitlements</h1>
+    <p class="sub">Every checkout attempt, the receipt of a paid one, and the access grant it produced. No card data exists anywhere in these tables.</p>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <section aria-label="Orders">
+      <h2>Orders ({{.OrdersTotal}})</h2>
+      {{if .Orders}}
+      <table>
+        <thead><tr><th>Order</th><th>Item</th><th>Amount</th><th>Status</th><th>Profile</th><th>When</th></tr></thead>
+        <tbody>
+        {{range .Orders}}<tr><td>{{.Code}}</td><td>{{.ItemName}}</td><td>{{.PriceLabel}}</td><td>{{.Status}}{{if .ProviderRef}}<br><span class="sub">{{.ProviderRef}}</span>{{end}}{{if .FailureReason}}<br><span class="sub">{{.FailureReason}}</span>{{end}}</td><td>{{.ProfileID}}</td><td class="sub">{{.When}}</td></tr>{{end}}
+        </tbody>
+      </table>
+      {{else}}<p class="sub">No orders yet.</p>{{end}}
+    </section>
+    <section aria-label="Receipts">
+      <h2>Receipts ({{.ReceiptsTotal}})</h2>
+      {{if .Receipts}}
+      <table>
+        <thead><tr><th>Receipt</th><th>Order</th><th>Description</th><th>Amount</th><th>Date</th></tr></thead>
+        <tbody>
+        {{range .Receipts}}<tr><td>{{.Code}}</td><td>{{.OrderID}}</td><td>{{.Description}}</td><td>{{.PriceLabel}}</td><td class="sub">{{.When}}</td></tr>{{end}}
+        </tbody>
+      </table>
+      {{else}}<p class="sub">No receipts yet.</p>{{end}}
+    </section>
+    <section aria-label="Entitlements">
+      <h2>Entitlements ({{.EntitlementsTotal}})</h2>
+      {{if .Entitlements}}
+      <table>
+        <thead><tr><th>ID</th><th>Kind</th><th>Profile</th><th>Drama</th><th>Until</th><th>Granted</th></tr></thead>
+        <tbody>
+        {{range .Entitlements}}<tr><td>{{.ID}}</td><td>{{.Kind}}</td><td>{{.ProfileID}}</td><td>{{if .DramaID}}{{.DramaID}}{{else}}all{{end}}</td><td>{{.Until}}</td><td class="sub">{{.Granted}}</td></tr>{{end}}
+        </tbody>
+      </table>
+      {{else}}<p class="sub">No entitlements yet.</p>{{end}}
+    </section>
+    <p>{{if gt .Offset 0}}<a href="/admin/orders?offset={{add .Offset -25}}">Previous</a>{{end}} {{if gt .OrdersTotal (add .Offset 25)}}<a href="/admin/orders?offset={{add .Offset 25}}">Next</a>{{end}}</p>
   </main>
   <script src="{{asset "admin.js"}}" defer></script>
 </body>

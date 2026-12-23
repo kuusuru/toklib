@@ -34,9 +34,9 @@ type AdminOrdersView struct {
 	Orders            []Order
 	Receipts          []Receipt
 	Entitlements      []Entitlement
-	OrdersTotal       int64
-	ReceiptsTotal     int64
-	EntitlementsTotal int64
+	OrdersTotal       int
+	ReceiptsTotal     int
+	EntitlementsTotal int
 	Offset            int
 	Notice            string
 	Error             string
@@ -214,12 +214,14 @@ func (s *Server) handleAdminOrdersPage(w http.ResponseWriter, r *http.Request) {
 	v.Notice, v.Error = adminFlash(r.URL.Query().Get("saved"), r.URL.Query().Get("error"))
 	const limit = 25
 	var err error
-	v.Orders, v.OrdersTotal, err = s.st.Orders(limit, v.Offset)
+	var ordersTotal, receiptsTotal, entitlementsTotal int64
+	v.Orders, ordersTotal, err = s.st.Orders(limit, v.Offset)
 	if err != nil {
 		log.Printf("admin orders: %v", err)
 		v.Error = "Could not read orders."
 	}
-	v.Receipts, v.ReceiptsTotal, _ = s.st.Receipts(limit, v.Offset)
-	v.Entitlements, v.EntitlementsTotal, _ = s.st.Entitlements(limit, v.Offset)
+	v.Receipts, receiptsTotal, _ = s.st.Receipts(limit, v.Offset)
+	v.Entitlements, entitlementsTotal, _ = s.st.Entitlements(limit, v.Offset)
+	v.OrdersTotal, v.ReceiptsTotal, v.EntitlementsTotal = int(ordersTotal), int(receiptsTotal), int(entitlementsTotal)
 	s.render(w, "admin_orders", v, http.StatusOK)
 }

@@ -193,7 +193,7 @@ type Order struct {
 }
 
 func (o Order) Code() string       { return fmt.Sprintf("TL-%04d", o.ID) }
-func (o Order) PriceLabel() string  { return moneyLabel(o.AmountMinor, o.Currency) }
+func (o Order) PriceLabel() string { return moneyLabel(o.AmountMinor, o.Currency) }
 func (o Order) Paid() bool         { return o.Status == "paid" }
 func (o Order) Pending() bool      { return o.Status == "pending" }
 func (o Order) StatusLabel() string {
@@ -217,9 +217,9 @@ type Receipt struct {
 	CreatedAt   int64
 }
 
-func (r Receipt) Code() string      { return fmt.Sprintf("RC-%04d", r.ID) }
+func (r Receipt) Code() string       { return fmt.Sprintf("RC-%04d", r.ID) }
 func (r Receipt) PriceLabel() string { return moneyLabel(r.AmountMinor, r.Currency) }
-func (r Receipt) When() string      { return time.Unix(r.CreatedAt, 0).UTC().Format("2006-01-02") }
+func (r Receipt) When() string       { return time.Unix(r.CreatedAt, 0).UTC().Format("2006-01-02") }
 
 func scanPlan(row interface{ Scan(...any) error }) (Plan, error) {
 	var p Plan

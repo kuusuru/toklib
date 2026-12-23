@@ -114,9 +114,10 @@ func loadTemplates() (*template.Template, error) {
 	}
 	hub := hubAssetVersions
 	return template.New("pages").Funcs(template.FuncMap{
-		"asset":    assetURL,
-		"add":      func(a, b int) int { return a + b },
-		"urlquery": func(s string) string { return url.QueryEscape(s) },
+		"asset":       assetURL,
+		"add":         func(a, b int) int { return a + b },
+		"urlquery":    func(s string) string { return url.QueryEscape(s) },
+		"listPeriods": func() []string { return planBillingPeriods },
 		"hubasset": func(name string) string {
 			v := hub[name]
 			if v == "" {

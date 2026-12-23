@@ -326,3 +326,47 @@
 @media (min-width: 1440px) {
   .tl-main { padding-inline: var(--tl-space-8); }
 }
+
+/* ---------- Paywall: drama unlock banner and player sheet ---------- */
+.unlockbanner, .paywallsheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tl-space-3);
+  margin: var(--tl-space-4) 0;
+  padding: var(--tl-space-4);
+  border: 1px solid var(--tl-border);
+  border-radius: var(--tl-radius-lg, 16px);
+  background: linear-gradient(160deg, var(--tl-surface-2), var(--tl-bg));
+}
+.unlockbanner h2, .paywallsheet h2 { margin: 0; font-size: 1.05rem; }
+.miniplans, .paywallplans {
+  display: grid;
+  gap: var(--tl-space-2);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+.miniplancard, .paywallplan {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--tl-space-3);
+  border: 1px solid var(--tl-border);
+  border-radius: var(--tl-radius-md, 12px);
+  background: var(--tl-surface-1);
+  color: var(--tl-fg);
+  text-decoration: none;
+}
+.miniplancard.best, .paywallplan.best { border-color: var(--tl-accent); }
+.miniprice, .paywallprice { font-size: 1.2rem; font-weight: 700; }
+.minibadge {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--tl-accent-soft);
+  color: var(--tl-accent-text);
+  font-size: .7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
