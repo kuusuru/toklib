@@ -2734,3 +2734,19 @@
   }
 
 })();
+
+// Card posters (continue watching, saved grids) swap to the designed placeholder
+// instead of the browser's broken-image icon. Capture catches non-bubbling error
+// events from images rendered later too.
+(() => {
+  const fallback = (img) => {
+    if (!(img instanceof HTMLImageElement) || !img.closest('.moreposter')) return;
+    img.hidden = true;
+    const fb = img.parentElement && img.parentElement.querySelector('.posterfallback');
+    if (fb) fb.hidden = false;
+  };
+  document.addEventListener('error', (ev) => fallback(ev.target), true);
+  document.querySelectorAll('.moreposter img').forEach((img) => {
+    if (img.complete && !img.naturalWidth) fallback(img);
+  });
+})();
