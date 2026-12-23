@@ -184,23 +184,22 @@
     const items = Array.isArray(data.items) ? data.items : [];
     box.textContent = '';
     if (!items.length) { box.append(el('p', 'muted', 'Nothing watched yet.')); return; }
-    const wrap = el('div', ''); wrap.style.cssText = 'display:grid;gap:.6rem;margin-top:.7rem';
+    const wrap = el('div', 'histlist');
     for (const e of items) {
-      const a = el('a', ''); a.style.cssText = 'display:flex;gap:.7rem;align-items:center;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.04);padding:.5rem;text-decoration:none;color:inherit';
+      const a = el('a', 'histrow');
       a.href = /^[0-9]{5,25}$/.test(e.video_id || '') ? '/watch/' + encodeURIComponent(e.video_id)
         : /^[0-9]{5,25}$/.test(e.drama_id || '') ? '/drama/' + encodeURIComponent(e.drama_id) : '/';
       if (/^[0-9]{5,25}$/.test(e.drama_id || '') || /^[0-9]{5,25}$/.test(e.video_id || '')) {
-        const img = el('img'); img.style.cssText = 'width:2.8rem;height:4.2rem;object-fit:cover;border-radius:8px;flex:none;background:#1a1a24';
+        const img = el('img', 'histposter');
         img.src = e.cover || (e.drama_id ? '/s/d/' + e.drama_id : '/s/c/' + e.video_id); img.alt = ''; img.loading = 'lazy'; a.append(img);
       }
-      const body = el('span', ''); body.style.cssText = 'min-width:0;display:grid;gap:.2rem;flex:1';
+      const body = el('span', 'histbody');
       const dramaTitle = e.title || e.caption || (e.episode ? 'Episode ' + Number(e.episode) : 'Watched drama');
-      const label = e.episode ? dramaTitle + ' · Ep ' + Number(e.episode) : dramaTitle;
-      const meta = el('small', 'sub', (e.finished ? 'Finished' : 'Resume') + (e.episodes > 1 ? ' · ' + e.episodes + ' episodes watched' : '') + (e.watched_at ? ' · ' + new Date(Number(e.watched_at) * 1000).toLocaleDateString() : ''));
-      meta.style.margin = '0';
+      const label = e.episode && !/^episode\b/i.test(dramaTitle) ? dramaTitle + ' · Ep ' + Number(e.episode) : dramaTitle;
+      const meta = el('small', 'histmeta', (e.finished ? 'Finished' : 'Resume') + (e.episodes > 1 ? ' · ' + e.episodes + ' episodes watched' : '') + (e.watched_at ? ' · ' + new Date(Number(e.watched_at) * 1000).toLocaleDateString() : ''));
       body.append(el('strong', '', String(label)), meta);
       if (e.duration_ms > 0 && e.position_ms > 0) {
-        const bar = el('span', ''); bar.style.cssText = 'height:4px;background:rgba(255,255,255,.14);overflow:hidden;display:block';
+        const bar = el('span', 'histbar');
         const fill = document.createElement('i');
         fill.style.width = Math.min(100, Math.max(0, (Number(e.position_ms) / Number(e.duration_ms)) * 100)) + '%';
         bar.append(fill); body.append(bar);

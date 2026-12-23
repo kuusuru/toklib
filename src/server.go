@@ -288,6 +288,7 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		"app.js":         "text/javascript; charset=utf-8",
 		"tokens.css":     "text/css; charset=utf-8",
 		"components.css": "text/css; charset=utf-8",
+		"pages.css":      "text/css; charset=utf-8",
 		"ui.js":          "text/javascript; charset=utf-8",
 		"drama.css":      "text/css; charset=utf-8",
 		"drama.js":       "text/javascript; charset=utf-8",

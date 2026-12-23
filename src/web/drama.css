@@ -376,3 +376,31 @@
   .dramapage { padding-bottom: 0; }
   .dramawrap { padding-bottom: 3.5rem; }
 }
+
+/* ============================================================
+   Phase 4: reviews block and form states
+   ============================================================ */
+.reviewdrawerbtn { width: fit-content; }
+.reviewform.tl-card { margin-top: var(--tl-space-2); display: grid; gap: var(--tl-space-3); padding: var(--tl-space-4); border-radius: var(--tl-radius-lg); }
+.reviewform .starfield { gap: .15rem; }
+.reviewform .staropt { font-size: 1.9rem; min-width: 2.75rem; min-height: 2.75rem; }
+.reviewform .staropt:hover, .reviewform .staropt:focus-within, .reviewform .staropt:has(input:checked) { color: var(--tl-festive-gold); }
+.reviewbody-label { font-size: .82rem; font-weight: 700; color: var(--tl-fg-secondary); }
+.reviewactions { display: flex; flex-wrap: wrap; gap: var(--tl-space-2); }
+.reviewactions .tl-btn { min-height: 40px; padding-inline: var(--tl-space-4); font-size: .84rem; }
+.tl-reviewsignin {
+  display: grid; gap: var(--tl-space-3); justify-items: start;
+  margin-top: var(--tl-space-2); padding: var(--tl-space-4);
+  border: 1px solid var(--tl-border); border-radius: var(--tl-radius-lg);
+  background: var(--tl-surface-1);
+}
+.tl-reviewsignin p { margin: 0; color: var(--tl-fg-muted); font-size: .88rem; line-height: 1.45; }
+.reviewlist { gap: var(--tl-space-3); margin-top: var(--tl-space-3); }
+.reviewitem { padding: var(--tl-space-4); border-radius: var(--tl-radius-lg); background: var(--tl-surface-1); border: 1px solid var(--tl-border); }
+.reviewitem-head { display: flex; align-items: center; gap: var(--tl-space-3); margin-bottom: var(--tl-space-2); }
+.reviewavatar { width: 2.2rem; height: 2.2rem; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--tl-surface-3); color: var(--tl-fg-secondary); }
+.reviewavatar svg { width: 1.15rem; height: 1.15rem; }
+.reviewwho { min-width: 0; display: grid; gap: .15rem; }
+.reviewwho strong { font-size: .86rem; font-weight: 700; }
+.reviewwho .stars { font-size: .8rem; }
+.reviewbody { overflow-wrap: anywhere; }

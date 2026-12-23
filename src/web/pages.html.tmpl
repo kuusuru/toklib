@@ -515,29 +515,34 @@
 
 {{define "signin"}}<!doctype html>
 <html lang="en">
-<head>{{template "apphead" .}}</head>
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
 <body class="loginpage tl-authpage">
-{{template "appheader" "auth"}}
-  <main class="tl-main tl-auth">
-    <section class="tl-card tl-auth-card" aria-labelledby="authTitle">
-      <a class="tl-auth-brand" href="/"><span class="sitenav-mark" aria-hidden="true">TL</span><span>TokLib</span></a>
-      <div>
-        <h1 id="authTitle" class="tl-auth-title">{{if eq .Mode "signup"}}Create your account{{else}}Welcome back{{end}}</h1>
-        <p class="tl-sub">{{if eq .Mode "signup"}}Create a TokLib account to keep your progress and My List across devices.{{else}}Sign in to keep your progress and My List across devices.{{end}}</p>
+  <main class="tl-auth-shell">
+    <div class="tl-auth-hero">
+      <div class="tl-auth-collage" aria-hidden="true"></div>
+      <div class="tl-auth-heroshade" aria-hidden="true"></div>
+      <a class="tl-auth-wordmark" href="/" aria-label="TokLib home"><span class="tl-auth-mark" aria-hidden="true">▶</span>TokLib</a>
+    </div>
+    <div class="tl-auth-side">
+      <div class="tl-auth-copy">
+        <h1 id="authTitle" class="tl-auth-title">{{if eq .Mode "signup"}}Create your account{{else}}Your next obsession is one tap away{{end}}</h1>
+        <p class="tl-auth-sub">{{if eq .Mode "signup"}}Watch premium vertical short dramas anywhere{{else}}Stream premium short vertical dramas anytime{{end}}</p>
       </div>
-      {{if not .Enabled}}
-      <p class="tl-error-text" role="alert">Sign-in is not configured on this server.</p>
-      {{else if .SignedIn}}
-      <p class="tl-sub">Signed in{{if .DisplayName}} as {{.DisplayName}}{{end}}.</p>
-      <a class="tl-btn tl-btn-primary tl-btn-block" href="/profiles">Choose a profile</a>
-      {{else}}
-      <div id="{{if eq .Mode "signup"}}clerkSignUp{{else}}clerkSignIn{{end}}" class="clerkbox" data-clerk-mode="{{.Mode}}" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}" data-clerk-ui="{{.ClerkUI}}"><p class="muted">Loading…</p></div>
-      {{end}}
-      <div class="tl-auth-foot">
-        <a href="/">Back to TokLib</a>
-        <a href="{{if eq .Mode "signup"}}/signin{{else}}/signup{{end}}">{{if eq .Mode "signup"}}Sign in{{else}}Create account{{end}}</a>
-      </div>
-    </section>
+      <section class="tl-auth-panel" aria-label="Sign in">
+        {{if not .Enabled}}
+        <p class="tl-error-text" role="alert">Sign-in is not configured on this server.</p>
+        {{else if .SignedIn}}
+        <p class="tl-sub">Signed in{{if .DisplayName}} as {{.DisplayName}}{{end}}.</p>
+        <a class="tl-btn tl-btn-primary tl-btn-block" href="/profiles">Choose a profile</a>
+        {{else}}
+        <div id="{{if eq .Mode "signup"}}clerkSignUp{{else}}clerkSignIn{{end}}" class="clerkbox" data-clerk-mode="{{.Mode}}" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}" data-clerk-ui="{{.ClerkUI}}"><p class="muted">Loading…</p></div>
+        {{end}}
+        <div class="tl-auth-foot">
+          {{if eq .Mode "signup"}}<span>Already have an account?</span><a href="/signin">Sign in</a>{{else}}<span>New to TokLib?</span><a href="/signup">Create account</a>{{end}}
+        </div>
+        <a class="tl-auth-back" href="/">Back to TokLib</a>
+      </section>
+    </div>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
 </body>
@@ -545,12 +550,13 @@
 
 {{define "profiles"}}<!doctype html>
 <html lang="en">
-<head>{{template "apphead" .}}</head>
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
 <body class="loginpage tl-profilespage"{{if .PublishableKey}} data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}"{{end}}>
-{{template "appheader" "profiles"}}
-  <div class="tl-profiles-tools"><button id="manageProfilesBtn" class="tl-btn tl-btn-ghost tl-btn-sm" type="button" aria-pressed="false">Manage profiles</button></div>
-  <main class="loginwrap tl-main tl-profiles">
-    <h1 class="tl-h1">Who's watching?</h1>
+  <main class="tl-profiles-shell">
+    <header class="tl-profiles-intro">
+      <h1 class="tl-profiles-title">Who's watching?</h1>
+      <p class="tl-sub">Select a profile to start streaming</p>
+    </header>
     <div class="profilegrid who-grid" id="profileGrid">
       {{range .Profiles}}
       <button class="profilecard{{if eq .ID $.ActiveProfile}} current{{end}}" type="button" data-profile-id="{{.ID}}" data-profile-name="{{.Name}}" aria-pressed="{{if eq .ID $.ActiveProfile}}true{{else}}false{{end}}">
@@ -566,38 +572,33 @@
       </button>
       {{end}}
     </div>
-    <label class="rememberprofile smallremember"><input type="checkbox" id="rememberProfile"> Remember this profile</label>
-    <section id="account" class="tl-card tl-card-pad tl-account" aria-label="Account and library">
-      <h2 class="tl-eyebrow">Your Space &amp; Settings</h2>
-      <div class="tl-account-grid">
-        <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/mylist">Continue &amp; Saved</a>
-        <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/mylist#history">Watch History</a>
-        <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/onboarding">Taste Preferences</a>
-        {{if .IsAdmin}}<a class="tl-btn tl-btn-ghost tl-btn-sm" href="/admin">Admin Console</a>{{end}}
-      </div>
-      <div class="tl-account-foot">
-        <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/">Back to Discover</a>
-        <button id="signOutBtn" class="tl-btn tl-btn-danger tl-btn-sm" type="button">Sign out</button>
-      </div>
+    <label class="rememberprofile smallremember"><span>Remember this profile</span><input type="checkbox" id="rememberProfile"></label>
+    <button id="manageProfilesBtn" class="tl-btn tl-btn-ghost tl-profiles-manage" type="button" aria-pressed="false">Manage profiles</button>
+    <section id="account" class="tl-profile-menu" aria-label="Account and library">
+      <a class="tl-menu-row" href="/mylist"><span class="tl-menu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 5.8c-2.1-1.4-4.6-1.4-6.6 0L12 7.5l-2.2-1.7c-2-1.4-4.5-1.4-6.6 0C.5 7.8.5 11.2 2.7 13.5L12 22l9.3-8.5c2.2-2.3 2.2-5.7-.5-7.7Z"/></svg></span><span class="tl-menu-body"><strong>Continue &amp; Saved</strong><small>My List and what you are watching</small></span><span class="tl-menu-chev" aria-hidden="true">›</span></a>
+      <a class="tl-menu-row" href="/mylist#history"><span class="tl-menu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="tl-menu-body"><strong>Watch history</strong><small>Pick up where you left off</small></span><span class="tl-menu-chev" aria-hidden="true">›</span></a>
+      <a class="tl-menu-row" href="/onboarding"><span class="tl-menu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V9a8 8 0 0 1 16 0v12"/><path d="M9 21v-7h6v7"/></svg></span><span class="tl-menu-body"><strong>Taste preferences</strong><small>The genres behind your For You shelf</small></span><span class="tl-menu-chev" aria-hidden="true">›</span></a>
+      {{if .IsAdmin}}<a class="tl-menu-row" href="/admin"><span class="tl-menu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V7l8-4Z"/></svg></span><span class="tl-menu-body"><strong>Admin console</strong><small>Catalog, reviews and settings</small></span><span class="tl-menu-chev" aria-hidden="true">›</span></a>{{end}}
+      <a class="tl-menu-row" href="/"><span class="tl-menu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10.5V20h13v-9.5"/></svg></span><span class="tl-menu-body"><strong>Back to Discover</strong></span><span class="tl-menu-chev" aria-hidden="true">›</span></a>
+      <button id="signOutBtn" class="tl-menu-row tl-menu-danger" type="button"><span class="tl-menu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></span><span class="tl-menu-body"><strong>Sign out</strong></span></button>
     </section>
   </main>
-  {{template "appbottomnav" "profiles"}}
   <div id="renameSheet" class="bottomsheet tl-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="renameTitle">
-    <form id="renameProfileForm" class="pwform">
+    <form id="renameProfileForm" class="pwform tl-sheet-form">
       <h2 id="renameTitle">Rename profile</h2>
       <input type="hidden" id="renameProfileId">
-      <input id="renameProfileName" type="text" maxlength="30" placeholder="New name" required aria-label="New profile name">
-      <button type="submit" class="modeswitch">Save name</button>
-      <button type="button" class="modeswitch" data-close-sheet>Cancel</button>
+      <input id="renameProfileName" class="tl-input" type="text" maxlength="30" placeholder="New name" required aria-label="New profile name">
+      <button type="submit" class="tl-btn tl-btn-primary tl-btn-block">Save name</button>
+      <button type="button" class="tl-btn tl-btn-ghost tl-btn-block" data-close-sheet>Cancel</button>
       <p id="renameProfileStatus" class="sub" role="status" aria-live="polite"></p>
     </form>
   </div>
   <div id="addSheet" class="bottomsheet tl-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="addTitle">
-    <form id="newProfileForm" class="pwform">
+    <form id="newProfileForm" class="pwform tl-sheet-form">
       <h2 id="addTitle">Add profile</h2>
-      <input id="newProfileName" type="text" maxlength="20" placeholder="New profile name" required aria-label="New profile name">
-      <button type="submit" class="modeswitch">Add profile</button>
-      <button type="button" class="modeswitch" data-close-sheet>Cancel</button>
+      <input id="newProfileName" class="tl-input" type="text" maxlength="20" placeholder="New profile name" required aria-label="New profile name">
+      <button type="submit" class="tl-btn tl-btn-primary tl-btn-block">Add profile</button>
+      <button type="button" class="tl-btn tl-btn-ghost tl-btn-block" data-close-sheet>Cancel</button>
     </form>
   </div>
   <script src="{{asset "app.js"}}" defer></script>
@@ -607,16 +608,18 @@
 
 {{define "onboarding"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}</head>
-<body class="loginpage">
-{{template "sitenav" .}}
-  <main class="loginwrap">
-    <h1>What do you like to watch?</h1>
-    <p class="sub">Pick genres and we will build your For You shelf. You can skip this and change it later.</p>
-    <div id="onboardingGenres" class="profilegrid"></div>
-    <div class="pwform">
-      <button id="onboardingSave" class="modeswitch" type="button">Save and continue</button>
-      <a id="onboardingSkip" class="modeswitch" href="/">Skip for now</a>
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
+<body class="loginpage tl-onboardingpage">
+  <main class="tl-onboarding">
+    <header class="tl-onboard-top">
+      <div class="tl-steps" aria-hidden="true"><span class="on"></span><span></span><span></span></div>
+      <a id="onboardingSkip" class="tl-onboard-skip" href="/">Skip</a>
+    </header>
+    <h1 class="tl-onboard-title">What do you love watching?</h1>
+    <p class="tl-sub tl-onboard-sub">Pick a few genres so your For You shelf starts close to your taste. You can change this later.</p>
+    <div id="onboardingGenres" class="profilegrid tl-genrepicks" role="group" aria-label="Genres"></div>
+    <div class="tl-onboard-cta">
+      <button id="onboardingSave" class="tl-btn tl-btn-primary tl-btn-block" type="button">Start watching</button>
     </div>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
@@ -625,7 +628,7 @@
 
 {{define "discover"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}</head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
 <body class="discoverpage tl-discover">
   <header class="dischead">
     <div class="discheadrow">
@@ -674,7 +677,7 @@
 </body>
 </html>{{end}}
 
-{{define "discoverItems"}}{{if .Error}}<div class="discnotice error" role="alert"><p>{{.Error}}</p></div>{{end}}{{if .Items}}
+{{define "discoverItems"}}{{if .Error}}<div class="tl-errorstate" role="alert"><span class="tl-errorstate-icon" aria-hidden="true">!</span><h2>Something went wrong</h2><p>{{.Error}}</p><a class="tl-btn tl-btn-ghost" href="/discover{{if .Query}}?q={{.Query}}{{end}}">Try again</a></div>{{end}}{{if .Items}}
     <ol class="dramalist {{if and (eq .Tab "ranking") (not .SearchMode)}}isrank{{end}}">
       {{range .Items}}
       <li class="dramarow">
@@ -691,7 +694,7 @@
       </li>
       {{end}}
     </ol>
-    {{else if and .SearchMode (not .Error) (eq (len .Items) 0)}}<p class="discnotice">No dramas came back for that search. Try another title.</p>{{else if and .CategoryID (not .Error) (eq .Tab "categories")}}<p class="discnotice">No dramas came back for that category right now.</p>{{end}}
+    {{else if and .SearchMode (not .Error) (eq (len .Items) 0)}}<div class="tl-empty"><span class="tl-empty-icon" aria-hidden="true">⌕</span><h2>No matches</h2><p>No dramas came back for that search. Try another title.</p><a class="tl-btn tl-btn-ghost" href="/discover?tab=categories">Browse categories</a></div>{{else if and .CategoryID (not .Error) (eq .Tab "categories")}}<div class="tl-empty"><span class="tl-empty-icon" aria-hidden="true">◎</span><h2>Nothing here yet</h2><p>No dramas came back for that category right now.</p><a class="tl-btn tl-btn-ghost" href="/discover?tab=categories">See all categories</a></div>{{end}}
     {{if and (not .SearchMode) .HasMore}}<p class="discnotice">More results are available; refresh for the latest list.</p>{{end}}
 {{end}}
 
@@ -905,9 +908,9 @@
           </span>
         </summary>
         <details class="reviewdrawer" id="reviewDrawer" {{if .MyReview}}open{{end}}>
-          <summary class="pillbtn ghost reviewdrawerbtn">{{if .MyReview}}Your review{{else}}Write a review{{end}}</summary>
+          <summary class="tl-btn tl-btn-ghost tl-btn-sm reviewdrawerbtn">{{if .MyReview}}Your review{{else}}Write a review{{end}}</summary>
           {{if .SignedIn}}
-          <form id="reviewForm" class="reviewform" data-drama="{{.Drama.ID}}">
+          <form id="reviewForm" class="reviewform tl-card tl-card-pad" data-drama="{{.Drama.ID}}">
             <fieldset class="starfield"><legend>Your rating</legend>
               <label class="staropt"><input type="radio" name="rating" value="1" {{if and $.MyReview (eq $.MyReview.Rating 1)}}checked{{end}} aria-label="1 star"><span aria-hidden="true">★</span></label>
               <label class="staropt"><input type="radio" name="rating" value="2" {{if and $.MyReview (eq $.MyReview.Rating 2)}}checked{{end}} aria-label="2 stars"><span aria-hidden="true">★</span></label>
@@ -916,22 +919,36 @@
               <label class="staropt"><input type="radio" name="rating" value="5" {{if and $.MyReview (eq $.MyReview.Rating 5)}}checked{{end}} aria-label="5 stars"><span aria-hidden="true">★</span></label>
             </fieldset>
             <label class="reviewbody-label" for="reviewBody">Short review (optional, up to 500 characters)</label>
-            <textarea id="reviewBody" name="body" maxlength="500" rows="3" placeholder="What did you think?">{{if .MyReview}}{{.MyReview.Body}}{{end}}</textarea>
+            <textarea id="reviewBody" class="tl-input tl-textarea" name="body" maxlength="500" rows="3" placeholder="What did you think?">{{if .MyReview}}{{.MyReview.Body}}{{end}}</textarea>
             <div class="reviewactions">
-              <button type="submit" class="pillbtn">{{if .MyReview}}Update review{{else}}Submit review{{end}}</button>
-              {{if .MyReview}}<button type="button" id="reviewDelete" class="pillbtn ghost">Delete my review</button>{{end}}
+              <button type="submit" class="tl-btn tl-btn-primary">{{if .MyReview}}Update review{{else}}Submit review{{end}}</button>
+              {{if .MyReview}}<button type="button" id="reviewDelete" class="tl-btn tl-btn-danger">Delete my review</button>{{end}}
             </div>
-            <p id="reviewStatus" class="sub" role="status" aria-live="polite">{{if .MyReview}}Your review is {{.MyReview.Status}}. Editing sends it back for moderation.{{else}}Your review waits for moderation before it appears publicly.{{end}}</p>
+            <p id="reviewStatus" class="tl-help" role="status" aria-live="polite">{{if .MyReview}}Your review is {{.MyReview.Status}}. Editing sends it back for moderation.{{else}}Your review waits for moderation before it appears publicly.{{end}}</p>
           </form>
-          {{else}}<p class="sub smallnote"><a href="/signin">Sign in</a> to rate this drama and write a short review.</p>{{end}}
+          {{else}}
+          <div class="tl-reviewsignin">
+            <p>Sign in to rate this drama and write a short review.</p>
+            <a class="tl-btn tl-btn-primary tl-btn-sm" href="/signin">Sign in</a>
+          </div>
+          {{end}}
         </details>
         {{if .Reviews}}
         <ul class="reviewlist">
           {{range .Reviews}}
-          <li class="reviewitem"><p class="reviewmeta"><span aria-label="{{.Rating}} of 5 stars">★ {{.Rating}}/5</span> <span class="sub">{{if .ProfileName}}{{.ProfileName}}{{else}}A viewer{{end}}</span></p>{{if .Body}}<p class="reviewbody">{{.Body}}</p>{{end}}</li>
+          <li class="reviewitem">
+            <div class="reviewitem-head">
+              <span class="reviewavatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>
+              <span class="reviewwho">
+                <strong>{{if .ProfileName}}{{.ProfileName}}{{else}}A viewer{{end}}</strong>
+                <span class="stars" style="--rating:{{.Rating}}" role="img" aria-label="{{.Rating}} of 5 stars"><span class="stars-base" aria-hidden="true">★★★★★</span><span class="stars-fill" aria-hidden="true">★★★★★</span></span>
+              </span>
+            </div>
+            {{if .Body}}<p class="reviewbody">{{.Body}}</p>{{end}}
+          </li>
           {{end}}
         </ul>
-        {{else}}<p class="sub smallnote">No reviews yet. Be the first to rate it.</p>{{end}}
+        {{else}}<p class="tl-help">No reviews yet. Be the first to rate it.</p>{{end}}
       </details>
       <section class="moresec" aria-labelledby="moreHeading">
         <div class="secheadrow"><h2 id="moreHeading">More like this</h2>{{if .RecNote}}<span class="sub smallnote">{{.RecNote}}</span>{{end}}</div>
@@ -1110,31 +1127,40 @@
 
 {{define "mylist"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}</head>
-<body class="mylistpage">
-{{template "sitenav" .}}
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
+<body class="mylistpage tl-mylistpage">
+  <header class="tl-listhead">
+    <h1>My List</h1>
+    <a class="tl-listsearch" href="/discover" aria-label="Search dramas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></a>
+  </header>
   <main class="listwrap">
-    <div class="listhead"><h1>My List</h1><a class="pillbtn ghost" href="/discover">Discover</a></div>
-    <div role="tablist" aria-label="My List views" style="display:flex;gap:.45rem;flex-wrap:wrap">
+    <div role="tablist" aria-label="My List views" class="tl-tabs">
       <button type="button" role="tab" class="tag listtab active" data-listtab="saved" aria-selected="true">Saved</button>
       <button type="button" role="tab" class="tag listtab" data-listtab="history" aria-selected="false">History</button>
       <button type="button" role="tab" class="tag listtab" data-listtab="lists" aria-selected="false">My lists</button>
     </div>
     <div id="savedPanel">
-    {{if and (not .Saved) (not .Other)}}<div class="listempty"><p class="sub">Nothing saved for later yet. Open any drama and tap Save to add it to your watchlist.</p><a class="pillbtn" href="/">Discover dramas</a></div>{{end}}
+    {{if and (not .Saved) (not .Other)}}
+    <div class="tl-empty tl-listempty">
+      <span class="tl-empty-art" aria-hidden="true"><svg viewBox="0 0 120 120" fill="none"><rect x="30" y="26" width="54" height="72" rx="10" stroke="rgba(255,255,255,.16)" stroke-width="2" transform="rotate(-8 57 62)"/><rect x="40" y="20" width="54" height="72" rx="10" stroke="rgba(255,255,255,.28)" stroke-width="2"/><path d="M52 20h30v44l-15-11-15 11V20Z" fill="rgba(254,44,85,.18)" stroke="#fe2c55" stroke-width="2.4" stroke-linejoin="round"/><path d="M30 36h6M30 48h4" stroke="rgba(255,255,255,.25)" stroke-width="2" stroke-linecap="round"/></svg></span>
+      <h2>Nothing saved yet</h2>
+      <p>Add dramas to your list and they wait here for you to watch later.</p>
+      <a class="tl-btn tl-btn-primary" href="/">Find something to watch</a>
+    </div>
+    {{end}}
     {{if .Saved}}
-    <section><div class="secheadrow"><h2>Saved for later</h2><span class="sub smallnote">{{len .Saved}} saved</span></div><div class="moregrid savedgrid">
-      {{range .Saved}}<a class="morecard" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span><strong>{{.Title}}</strong><span class="dramameta">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}</span></a>{{end}}
+    <section aria-labelledby="savedHeading"><div class="secheadrow"><h2 id="savedHeading">Saved for later</h2><span class="sub smallnote">{{len .Saved}} saved</span></div><div class="moregrid savedgrid">
+      {{range .Saved}}<a class="morecard tl-savedcard" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span><strong>{{.Title}}</strong><span class="dramameta">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}</span></a>{{end}}
     </div></section>{{end}}
     {{if .Other}}
-    <section><div class="secheadrow"><h2>Saved creators &amp; queues</h2></div><ul class="otherlist">
+    <section aria-labelledby="otherHeading"><div class="secheadrow"><h2 id="otherHeading">Saved creators &amp; queues</h2></div><ul class="otherlist">
       {{range .Other}}<li><a href="{{.Href}}"><strong>{{.Label}}</strong><small>{{if .Subtitle}}{{.Subtitle}}{{else}}{{.Kind}}{{end}}</small></a></li>{{end}}
     </ul></section>{{end}}
     </div>
     <section id="historyPanel" hidden aria-label="Watch history">
       {{if .Continue}}
-      <div style="margin-bottom:1.5rem"><div class="secheadrow"><h2>Continue watching</h2><span class="sub smallnote">Pick up where you left off</span></div><div class="moregrid savedgrid">
-        {{range .Continue}}<a class="morecard" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span><strong>{{if .Title}}{{.Title}}{{else if .Part}}Episode {{.Part}}{{else}}{{.Caption}}{{end}}</strong><span class="dramameta">{{if .Part}}<span>Ep {{.Part}}{{if .EpisodeTotal}} of {{.EpisodeTotal}}{{end}}</span><span class="dotsep">·</span>{{end}}<span class="pos">Resume at {{.PositionLabel}}</span></span>{{if .Pct}}<span class="contbar" aria-hidden="true"><i style="width:{{.Pct}}%"></i></span>{{end}}</a>{{end}}
+      <div class="tl-contsec"><div class="secheadrow"><h2>Continue watching</h2><span class="sub smallnote">Pick up where you left off</span></div><div class="moregrid savedgrid">
+        {{range .Continue}}<a class="morecard tl-contcard" href="{{.Href}}"><span class="moreposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}{{if .Pct}}<span class="contbar" aria-hidden="true"><i style="width:{{.Pct}}%"></i></span>{{end}}</span><strong>{{if .Title}}{{.Title}}{{else if .Part}}Episode {{.Part}}{{else}}{{.Caption}}{{end}}</strong><span class="dramameta">{{if .Part}}<span>Ep {{.Part}}{{if .EpisodeTotal}} of {{.EpisodeTotal}}{{end}}</span><span class="dotsep">·</span>{{end}}<span class="pos">Resume at {{.PositionLabel}}</span></span></a>{{end}}
       </div></div>
       {{end}}
       <div class="secheadrow"><h2>Full watch history</h2><span class="sub smallnote">Most recent first</span></div>

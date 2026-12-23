@@ -2575,13 +2575,15 @@
     dishInput.addEventListener('input', () => {
       clearTimeout(discTimer);
       const q = dishInput.value.trim();
-      if (!q) { discResults.innerHTML = initialHTML; return; }
+      if (!q) { discSeq++; discResults.removeAttribute('aria-busy'); discResults.innerHTML = initialHTML; return; }
       discTimer = setTimeout(() => {
         const seq = ++discSeq;
+        discResults.setAttribute('aria-busy', 'true');
         fetch('/discover?q=' + encodeURIComponent(q) + '&format=html', { headers: { Accept: 'text/html' } })
           .then((r) => r.ok ? r.text() : Promise.reject(new Error(r.status)))
           .then((html) => { if (seq === discSeq) discResults.innerHTML = html; })
-          .catch(() => {});
+          .catch(() => { if (seq === discSeq) discResults.innerHTML = '<div class="tl-errorstate" role="alert"><span class="tl-errorstate-icon" aria-hidden="true">!</span><h2>Search did not load</h2><p>Check your connection and type again.</p></div>'; })
+          .finally(() => { if (seq === discSeq) discResults.removeAttribute('aria-busy'); });
       }, 300);
     });
   }
