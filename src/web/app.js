@@ -2742,8 +2742,17 @@
   const fallback = (img) => {
     if (!(img instanceof HTMLImageElement) || !img.closest('.moreposter')) return;
     img.hidden = true;
-    const fb = img.parentElement && img.parentElement.querySelector('.posterfallback');
-    if (fb) fb.hidden = false;
+    const box = img.parentElement;
+    if (!box) return;
+    let fb = box.querySelector('.posterfallback');
+    if (!fb) {
+      fb = document.createElement('span');
+      fb.className = 'posterfallback';
+      fb.setAttribute('aria-hidden', 'true');
+      fb.textContent = '\u25b6';
+      box.append(fb);
+    }
+    fb.hidden = false;
   };
   document.addEventListener('error', (ev) => fallback(ev.target), true);
   document.querySelectorAll('.moreposter img').forEach((img) => {
