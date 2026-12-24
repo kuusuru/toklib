@@ -340,7 +340,9 @@
     if (which === 'likes' && !loadedTabs.likes) { loadedTabs.likes = true; loadLikes(); }
     if (which === 'lists' && !loadedTabs.lists) { loadedTabs.lists = true; loadListsPanel(); }
   };
-  if (location.hash === '#history') activateListTab('history');
+  const urlTab = new URLSearchParams(location.search).get('tab');
+  if (['saved', 'history', 'likes', 'lists'].includes(urlTab)) activateListTab(urlTab);
+  else if (location.hash === '#history') activateListTab('history');
   else if (location.hash === '#likes') activateListTab('likes');
   else if (location.hash === '#lists') activateListTab('lists');
   document.querySelectorAll('.listtab').forEach((tab) => tab.addEventListener('click', () => activateListTab(tab.dataset.listtab || 'saved')));

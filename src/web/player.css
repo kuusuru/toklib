@@ -493,3 +493,14 @@
 .watchdock .watcheppill { flex: 1 1 0; min-width: 0; }
 .watchdock-right { min-width: 0; }
 .watchdock #watchSpeed { flex: 0 0 auto; width: auto; min-width: 2.3rem; padding: 0 .45rem; }
+
+/* Polish batch 24 Dec: fixed-size spaced controls, no overlap, no resize. */
+.watchstage.playing .watchcenter .centerbtn { opacity: 0; pointer-events: none; }
+.watchstage:not(.playing) .watchcenter .centerbtn { opacity: 1; pointer-events: auto; }
+.pauseflash { top: 16%; transform: translateX(-50%); width: 3.4rem; height: 3.4rem; }
+.pauseflash svg { width: 1.3rem; height: 1.3rem; }
+.watchrail { gap: .9rem; }
+.watchrail .railbtn { width: 3rem; min-width: 3rem; height: 4rem; flex: 0 0 3rem; gap: .2rem; }
+.watchrail .railico { width: 2.75rem; height: 2.75rem; flex: none; }
+.watchdock #watchSpeed { flex: 0 0 3.6rem !important; width: 3.6rem !important; min-width: 3.6rem !important; height: 2.3rem; padding: 0; text-align: center; }
+.watchdock-right .dockbtn { flex: 0 0 auto; }

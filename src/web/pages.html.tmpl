@@ -559,7 +559,7 @@
         <p class="tl-sub">Signed in{{if .DisplayName}} as {{.DisplayName}}{{end}}.</p>
         <a class="tl-btn tl-btn-primary tl-btn-block" href="/profiles">Choose a profile</a>
         {{else}}
-        <div id="{{if eq .Mode "signup"}}clerkSignUp{{else}}clerkSignIn{{end}}" class="clerkbox" data-clerk-mode="{{.Mode}}" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}" data-clerk-ui="{{.ClerkUI}}"><p class="muted">Loading…</p></div>
+        <div id="{{if eq .Mode "signup"}}clerkSignUp{{else}}clerkSignIn{{end}}" class="clerkbox" aria-busy="true" data-clerk-mode="{{.Mode}}" data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}" data-clerk-ui="{{.ClerkUI}}"><p class="muted">Loading…</p></div>
         {{end}}
         <div class="tl-auth-foot">
           {{if eq .Mode "signup"}}<span>Already have an account?</span><a href="/signin">Sign in</a>{{else}}<span>New to TokLib?</span><a href="/signup">Create account</a>{{end}}
@@ -760,6 +760,7 @@
     <div class="discheadrow">
       <a class="brand discbrand" href="/"><span class="brandmark" aria-hidden="true">▶</span>TokLib</a>
       <span class="spacer"></span>
+      <div id="siteProfileSlot"></div>
     </div>
   </header>
   <main class="discwrap">
@@ -803,6 +804,7 @@
     <div class="discheadrow">
       <a class="brand discbrand" href="/"><span class="brandmark" aria-hidden="true">▶</span>TokLib</a>
       <span class="spacer"></span>
+      <div id="siteProfileSlot"></div>
     </div>
   </header>
   <main class="discwrap">
@@ -859,6 +861,7 @@
       <a href="/mylist">My List</a>
     </nav>
     <span class="spacer"></span>
+    <div id="siteProfileSlot"></div>
     <a class="dramatoplink" href="/mylist">My List</a>
   </header>
   {{if .Error}}
@@ -895,9 +898,10 @@
         <div class="heroactions">
           {{if .CanPlay}}<a class="bigplay" href="{{.PlayHref}}"><span class="playglyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg></span><span>{{.PlayLabel}}</span></a>{{else if .SeriesFailed}}<a class="bigplay" href="{{.RefreshURL}}"><span class="playglyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></span><span>Try loading episodes again</span></a>{{else}}<span class="bigplay disabled" aria-disabled="true">No free episode to play</span>{{end}}
           <div class="dramaactions">
-            <button class="actbtn js-save" type="button" data-drama="{{.Drama.ID}}" aria-haspopup="dialog" aria-expanded="false" aria-controls="saveSheet"><span class="actico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></span><span class="actlabel">Save</span></button>
-            <button class="actbtn js-like" type="button" data-drama="{{.Drama.ID}}" aria-pressed="false"><span class="actico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.2C.4 8.6 2.2 5 5.7 5c2 0 3.3 1.1 4.3 2.5C11 6.1 12.3 5 14.3 5 17.8 5 19.6 8.6 22 11.8 19.5 16.4 12 21 12 21z"/></svg></span><span class="actlabel">Like</span><span class="like-count" aria-hidden="true"></span></button>
+            <button class="actbtn js-like" type="button" data-drama="{{.Drama.ID}}" aria-pressed="false"><span class="actico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span class="actlabel">Like</span><span class="like-count" aria-hidden="true"></span></button>
+            <a class="actbtn" href="#episodes"><span class="actico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M7 3h10"/></svg></span><span class="actlabel">Episodes</span></a>
             <button class="actbtn js-share" type="button" data-title="{{.Drama.Title}}"><span class="actico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></span><span class="actlabel">Share</span></button>
+            <button class="actbtn js-save" type="button" data-drama="{{.Drama.ID}}" aria-haspopup="dialog" aria-expanded="false" aria-controls="saveSheet"><span class="actico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></span><span class="actlabel">Save</span></button>
           </div>
         </div>
       </div>
@@ -1116,10 +1120,10 @@
       </div>
       <div id="watchPauseFlash" class="pauseflash" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.4" height="16" rx="1.2"/><rect x="14.1" y="4" width="4.4" height="16" rx="1.2"/></svg></div>
       <div class="watchrail" aria-label="Video actions">
-        {{if .BookmarkKey}}<button id="watchSaveBtn" class="railbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-act="mylist" data-kind="{{.BookmarkKind}}" data-key="{{.BookmarkKey}}" data-label="{{.BookmarkLabel}}" data-subtitle="{{.BookmarkSubtitle}}" aria-pressed="{{.Saved}}" aria-label="{{if .Saved}}Saved{{else}}Save{{end}}"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></span><span class="raillabel" aria-hidden="true">{{if .Saved}}Saved{{else}}Save{{end}}</span></button>{{end}}
         <button class="railbtn" id="watchLikeBtn" type="button" data-act="like" aria-label="Like" aria-pressed="false"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span class="like-count railcount" aria-hidden="true"></span><span class="raillabel" aria-hidden="true">Like</span></button>
         {{if .Episodes}}<button class="railbtn" type="button" data-act="episodes" aria-label="Episodes"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M7 3h10"/></svg></span><span class="raillabel" aria-hidden="true">Episodes</span></button>{{end}}
         <button class="railbtn js-share" type="button" data-act="share" data-title="{{.Title}}" aria-label="Share"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></span><span class="raillabel" aria-hidden="true">Share</span></button>
+        {{if .BookmarkKey}}<button id="watchSaveBtn" class="railbtn js-bookmark {{if .Saved}}saved{{end}}" type="button" data-act="mylist" data-kind="{{.BookmarkKind}}" data-key="{{.BookmarkKey}}" data-label="{{.BookmarkLabel}}" data-subtitle="{{.BookmarkSubtitle}}" aria-pressed="{{.Saved}}" aria-label="{{if .Saved}}Saved{{else}}Save{{end}}"><span class="railico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></span><span class="raillabel" aria-hidden="true">{{if .Saved}}Saved{{else}}Save{{end}}</span></button>{{end}}
       </div>
     </section>
     <div class="watchbottom">
@@ -1231,10 +1235,15 @@
 <head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
 <body class="mylistpage tl-mylistpage">
   <header class="tl-listhead">
-    <h1>My List</h1>
-    <a class="tl-listsearch" href="/discover" aria-label="Search dramas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></a>
+    <a class="brand discbrand" href="/" aria-label="TokLib home"><span class="brandmark" aria-hidden="true">▶</span>TokLib</a>
+    <form class="tl-listsearchform" action="/discover" method="get" role="search">
+      <span aria-hidden="true">⌕</span>
+      <input type="search" name="q" placeholder="Search dramas…" aria-label="Search dramas" autocomplete="off">
+    </form>
+    <div id="siteProfileSlot"></div>
   </header>
   <main class="listwrap">
+    <h1 class="tl-pagehead">My List</h1>
     <div role="tablist" aria-label="My List views" class="tl-tabs">
       <button type="button" role="tab" class="tag listtab active" data-listtab="saved" aria-selected="true">Saved</button>
       <button type="button" role="tab" class="tag listtab" data-listtab="history" aria-selected="false">History</button>

@@ -55,9 +55,9 @@
 @media (min-width: 900px) {
   .tl-auth-shell { grid-template-columns: 1.05fr .95fr; grid-template-rows: 1fr; }
   .tl-auth-hero { height: auto; min-height: 100dvh; }
-  .tl-auth-side { align-content: center; margin-top: 0; padding: 2rem 2.5rem; }
-  .tl-auth-copy { text-align: left; margin-inline: 0; }
-  .tl-auth-panel { margin-inline: 0; }
+  .tl-auth-side { align-content: center; justify-items: center; text-align: center; margin: 0 auto; max-width: 30rem; padding: 2rem; }
+  .tl-auth-copy { text-align: center; margin-inline: auto; }
+  .tl-auth-panel { margin-inline: auto; }
 }
 
 /* ============================================================
@@ -152,6 +152,10 @@ body.editing-profiles .profilecard .profileedit { display: block; }
 .tl-genrepicks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin: 0; width: 100%; max-width: none; }
 @media (min-width: 600px) { .tl-genrepicks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1000px) { .tl-genrepicks { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+#onboardingGenres .tl-genrepick { display: grid; justify-items: center; gap: .5rem; text-align: center; padding: 1rem .75rem; }
+.tl-genre-ico { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; background: rgba(254,44,85,.14); color: var(--tl-accent-text); }
+.tl-genre-ico svg { width: 1.4rem; height: 1.4rem; }
+.tl-genre-name { font-weight: 700; font-size: .9rem; line-height: 1.25; }
 #onboardingGenres .profilecard {
   position: relative; aspect-ratio: 16 / 10; padding: .8rem;
   display: flex; align-items: flex-end; justify-content: flex-start;
@@ -188,10 +192,21 @@ body.editing-profiles .profilecard .profileedit { display: block; }
    ============================================================ */
 .tl-mylistpage { padding-bottom: calc(var(--tl-bottom-nav) + 1rem); }
 .tl-listhead {
-  width: min(100%, 560px); margin: 0 auto;
-  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-  padding: calc(env(safe-area-inset-top) + 1.4rem) 1rem .7rem;
+  width: min(100%, 72rem); margin: 0 auto;
+  display: flex; align-items: center; gap: .75rem;
+  padding: calc(env(safe-area-inset-top) + 1rem) 1rem .7rem;
 }
+.tl-listhead .brand { flex: none; }
+.tl-listsearchform {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: .5rem;
+  padding: 0 .8rem; min-height: 2.75rem; border: 1px solid var(--tl-border);
+  border-radius: var(--tl-radius-pill); background: var(--tl-surface-1); color: var(--tl-fg-muted);
+}
+.tl-listsearchform input { flex: 1 1 auto; min-width: 0; background: none; border: 0; color: var(--tl-fg); font: inherit; font-size: .9rem; padding: .5rem 0; }
+.tl-listsearchform input:focus { outline: none; }
+.tl-listsearchform:focus-within { border-color: var(--tl-accent); }
+.tl-listhead #siteProfileSlot { flex: none; }
+.tl-pagehead { margin: .4rem 0 1rem; font-size: clamp(1.8rem, 8vw, 2.2rem); font-weight: 900; letter-spacing: -.035em; }
 .tl-listhead h1 { margin: 0; font-size: clamp(1.8rem, 8vw, 2.2rem); font-weight: 900; letter-spacing: -.035em; }
 .tl-listsearch { width: 2.75rem; height: 2.75rem; flex: none; border-radius: 50%; display: grid; place-items: center; color: var(--tl-fg); }
 .tl-listsearch:hover { background: rgba(255,255,255,.06); }
