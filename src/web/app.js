@@ -2617,9 +2617,9 @@
           const cb = document.createElement('input');
           cb.type = 'checkbox'; cb.value = String(g.id); cb.checked = picks.has(Number(g.id));
           const ico = document.createElement('span'); ico.className = 'tl-genre-ico'; ico.setAttribute('aria-hidden', 'true');
-          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          const svg = document.createElement('svg');
           svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'currentColor');
-          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          const path = document.createElement('path');
           path.setAttribute('d', genreIcon(g.name)); svg.appendChild(path); ico.appendChild(svg);
           const name = document.createElement('span'); name.className = 'tl-genre-name'; name.textContent = g.name;
           label.append(cb, ico, name);
