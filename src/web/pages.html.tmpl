@@ -907,6 +907,15 @@
       </div>
     </div>
   </section>
+  {{if .EpisodeSeries}}<details class="watchedmenu" data-series="{{.EpisodeSeries.ID}}" data-part="{{.ResumeNumber}}">
+    <summary class="actbtn watchedsummary"><span class="actico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span class="actlabel">Mark watched</span></summary>
+    <div class="watchedopts">
+      {{if .ResumeNumber}}<button type="button" data-watched-mode="one">Mark this episode ({{.ResumeNumber}})</button>
+      <button type="button" data-watched-mode="unmark">Unmark this episode</button>{{end}}
+      <button type="button" data-watched-mode="previous">Mark previous episodes</button>
+      <button type="button" data-watched-mode="series">Mark entire series</button>
+    </div>
+  </details>{{end}}
   <div id="saveBackdrop" class="sheetbackdrop savebackdrop" hidden></div>
   <section id="saveSheet" class="savesheet" hidden role="dialog" aria-modal="true" aria-labelledby="saveSheetTitle">
     <div class="savesheet-head">
@@ -1174,6 +1183,15 @@
         <strong id="episodeSheetTitle">{{if .DramaTitle}}{{.DramaTitle}}{{else}}Episodes{{end}}</strong>
         <p id="episodeSheetNote" class="sub smallnote" role="status">Episode {{.Episode}} · {{len .Episodes}} episodes</p>
       </div>
+      <details class="watchedmenu watchedmenu-sheet" data-series="{{.SeriesID}}" data-part="{{.Episode}}">
+        <summary class="watchsheet-mark">Mark watched</summary>
+        <div class="watchedopts">
+          <button type="button" data-watched-mode="one">Mark this episode</button>
+          <button type="button" data-watched-mode="previous">Mark previous episodes</button>
+          <button type="button" data-watched-mode="series">Mark entire series</button>
+          <button type="button" data-watched-mode="unmark">Unmark this episode</button>
+        </div>
+      </details>
       <button id="closeEpisodes" class="watchsheet-close" type="button" aria-label="Close episodes">✕</button>
     </div>
     <div id="watchRangeTabs" class="epranges watchranges" role="group" aria-label="Episode ranges" data-range-size="{{.RangeSize}}" hidden></div>

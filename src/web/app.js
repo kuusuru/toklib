@@ -2792,4 +2792,23 @@
   document.querySelectorAll('.moreposter img').forEach((img) => {
     if (img.complete && !img.naturalWidth) fallback(img);
   });
+// Mark watched: one episode, previous episodes, or the whole series (server resolves
+// the cached series; marking is idempotent, unmark clears just this episode).
+document.querySelectorAll('.watchedmenu').forEach((menu) => {
+  menu.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('[data-watched-mode]');
+    if (!btn || !menu.open) return;
+    const series = menu.dataset.series, part = Number(menu.dataset.part) || 0, mode = btn.dataset.watchedMode;
+    if (!series || !part) return;
+    if (mode !== 'one' && mode !== 'unmark' && !window.confirm(mode === 'series' ? 'Mark the entire series watched?' : 'Mark this episode and every previous episode watched?')) return;
+    try {
+      const res = await fetch(mode === 'unmark' ? '/api/watched/unmark' : '/api/watched', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ series_id: series, part, mode }) });
+      if (!res.ok) throw new Error('watched save failed');
+      flash(mode === 'unmark' ? 'Unmarked.' : 'Marked watched.');
+      menu.open = false;
+      location.reload();
+    } catch { flash('Could not mark watched. Try again.'); }
+  });
+});
+
 })();

@@ -284,6 +284,8 @@ func (s *Server) routes() {
 	f("POST /admin/users/revoke", s.adminOnly(s.handleAdminUserRevoke))
 	f("GET /api/library", s.handleAPILibrary)
 	f("POST /api/progress", s.handlePostProgress)
+	f("POST /api/watched", s.handlePostWatched)
+	f("POST /api/watched/unmark", s.handlePostWatchedUnmark)
 	f("POST /api/bookmark", s.handlePostBookmark)
 	f("POST /api/admin/hq/override", s.adminOnly(s.handleAdminHQOverride))
 	f("GET /api/admin/hq/status", s.adminOnly(s.handleAdminHQStatus))
