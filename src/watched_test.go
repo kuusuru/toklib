@@ -39,6 +39,10 @@ func TestWatchedModes(t *testing.T) {
 	if out := post("/api/watched", map[string]any{"series_id": sid, "part": 1, "mode": "series"}); out["marked"] != float64(3) || out["skipped"] != float64(1) {
 		t.Fatalf("series = %v", out)
 	}
+	// series with part 0 (drama page, never watched) marks all free episodes
+	if out := post("/api/watched", map[string]any{"series_id": sid, "part": 0, "mode": "series"}); out["marked"] != float64(3) {
+		t.Fatalf("series part 0 = %v", out)
+	}
 	// unmark clears just ep 2
 	if out := post("/api/watched/unmark", map[string]any{"series_id": sid, "part": 2}); out["ok"] != true {
 		t.Fatalf("unmark = %v", out)

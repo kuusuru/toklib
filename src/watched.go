@@ -19,7 +19,7 @@ func (s *Server) handlePostWatched(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req watchedRequest
-	if json.NewDecoder(io.LimitReader(r.Body, 2048)).Decode(&req) != nil || !reSeriesID.MatchString(req.SeriesID) || req.Part < 1 || req.Part > 9999 {
+	if json.NewDecoder(io.LimitReader(r.Body, 2048)).Decode(&req) != nil || !reSeriesID.MatchString(req.SeriesID) || req.Part < 0 || req.Part > 9999 || (req.Mode != "series" && req.Part < 1) {
 		writeJSONError(w, ErrBadInput)
 		return
 	}

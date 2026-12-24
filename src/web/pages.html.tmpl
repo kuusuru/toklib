@@ -912,7 +912,7 @@
     <div class="watchedopts">
       {{if .ResumeNumber}}<button type="button" data-watched-mode="one">Mark this episode ({{.ResumeNumber}})</button>
       <button type="button" data-watched-mode="unmark">Unmark this episode</button>{{end}}
-      <button type="button" data-watched-mode="previous">Mark previous episodes</button>
+      {{if .ResumeNumber}}<button type="button" data-watched-mode="previous">Mark previous episodes</button>{{end}}
       <button type="button" data-watched-mode="series">Mark entire series</button>
     </div>
   </details>{{end}}
