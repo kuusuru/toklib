@@ -2603,13 +2603,13 @@
         const genreIcon = (name) => {
           const n = String(name || '').toLowerCase();
           if (/romance|love|marriage/.test(n)) return 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
-          if (/horror|thriller|mystery|suspense/.test(n)) return 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-3.5 5.5a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6Zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6ZM12 18c-1.4 0-2.6-1.1-2.6-2.5h5.2C14.6 16.9 13.4 18 12 18z';
+          if (/horror|thriller|mystery|suspense/.test(n)) return 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM8.5 9.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z';
           if (/action|adventure|war|spy|crime/.test(n)) return 'M13 2 4 14h6l-1 8 9-12h-6l1-8z';
-          if (/comedy|funny/.test(n)) return 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-3.5 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM7 14.5c1.2 2 2.9 3 5 3s3.8-1 5-3h-2c-.7 1-1.6 1.5-3 1.5s-2.3-.5-3-1.5H7z';
+          if (/comedy|funny/.test(n)) return 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM8.5 9a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM8 15.5c1 1.2 2.2 1.8 4 1.8s3-.6 4-1.8H8z';
           if (/fantasy|magic|supernatural|wuxia|historical|epic/.test(n)) return 'M12 2l2.4 6.1L21 9l-5.3 4.5L17.5 20 12 16.8 6.5 20l1.8-6.5L3 9l6.6-.9L12 2z';
           if (/family|kids|child/.test(n)) return 'M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm-7 10c0-3.3 3.1-5 7-5s7 1.7 7 5v1H5v-1z';
           if (/drama|melodrama/.test(n)) return 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm2 4h12v2H6V9zm0 4h8v2H6v-2z';
-          return 'M12 2a7 7 0 0 1 7 7c0 2.4-1.2 4.5-3 5.8V20h-8v-5.2C6.2 13.5 5 11.4 5 9a7 7 0 0 1 7-7zm0 2a5 5 0 0 0-5 5c0 1.8.9 3.4 2.4 4.4V8.5A3.5 3.5 0 0 1 12 5a3.5 3.5 0 0 1 3.5 3.5v1.4A4.9 4.9 0 0 0 17 9a5 5 0 0 0-5-5z';
+          return 'M12 2l2.4 6.1L21 9l-5.3 4.5L17.5 20 12 16.8 6.5 20l1.8-6.5L3 9l6.6-.9L12 2z';
         };
         for (const g of d.genres || []) {
           const label = document.createElement('label');
@@ -2792,23 +2792,12 @@
   document.querySelectorAll('.moreposter img').forEach((img) => {
     if (img.complete && !img.naturalWidth) fallback(img);
   });
-// Mark watched: one episode, previous episodes, or the whole series (server resolves
-// the cached series; marking is idempotent, unmark clears just this episode).
-document.querySelectorAll('.watchedmenu').forEach((menu) => {
-  menu.addEventListener('click', async (ev) => {
-    const btn = ev.target.closest('[data-watched-mode]');
-    if (!btn || !menu.open) return;
-    const series = menu.dataset.series, part = Number(menu.dataset.part) || 0, mode = btn.dataset.watchedMode;
-    if (!series || !part) return;
-    if (mode !== 'one' && mode !== 'unmark' && !window.confirm(mode === 'series' ? 'Mark the entire series watched?' : 'Mark this episode and every previous episode watched?')) return;
-    try {
-      const res = await fetch(mode === 'unmark' ? '/api/watched/unmark' : '/api/watched', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ series_id: series, part, mode }) });
-      if (!res.ok) throw new Error('watched save failed');
-      flash(mode === 'unmark' ? 'Unmarked.' : 'Marked watched.');
-      menu.open = false;
-      location.reload();
-    } catch { flash('Could not mark watched. Try again.'); }
-  });
-});
+document.querySelectorAll('.watchedmenu').forEach((m) => m.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-watched-mode]'); if (!b || !m.open) return;
+  const s = m.dataset.series, p = Number(m.dataset.part) || 0, mode = b.dataset.watchedMode; if (!s || !p) return;
+  if (mode !== 'one' && mode !== 'unmark' && !confirm(mode === 'series' ? 'Mark the entire series watched?' : 'Mark this and every previous episode watched?')) return;
+  const r = await fetch(mode === 'unmark' ? '/api/watched/unmark' : '/api/watched', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ series_id: s, part: p, mode }) }).catch(() => null);
+  if (r && r.ok) { flash(mode === 'unmark' ? 'Unmarked.' : 'Marked watched.'); m.open = false; location.reload(); } else flash('Try again.');
+}));
 
 })();
