@@ -2795,9 +2795,9 @@
 document.querySelectorAll('.watchedmenu').forEach((m) => m.addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-watched-mode]'); if (!b || !m.open) return;
   const s = m.dataset.series, p = Number(m.dataset.part) || 0, mode = b.dataset.watchedMode; if (!s || !p) return;
-  if (mode !== 'one' && mode !== 'unmark' && !confirm(mode === 'series' ? 'Mark the entire series watched?' : 'Mark this and every previous episode watched?')) return;
+  if (mode !== 'one' && mode !== 'unmark' && !confirm(mode === 'series' ? 'Entire series?' : 'This + previous?')) return;
   const r = await fetch(mode === 'unmark' ? '/api/watched/unmark' : '/api/watched', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ series_id: s, part: p, mode }) }).catch(() => null);
-  if (r && r.ok) { flash('Done.'); m.open = false; location.reload(); } else flash('Try again.');
+  if (r && r.ok) { m.open = false; location.reload(); } else flash('Try again.');
 }));
 
 })();

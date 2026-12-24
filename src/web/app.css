@@ -544,11 +544,10 @@ body.editing-profiles .profilecard { border-style: dashed; }
 .siteprofile-lbl { padding: .35rem .7rem .2rem; font-size: .66rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--tl-fg-muted); margin: 0; }
 .siteprofile-sep { height: 1px; background: rgba(255,255,255,.08); margin: .35rem .3rem; }
 
-.watchedmenu { position: relative; margin: .5rem 0; }
+.watchedmenu { position: relative; }
 .watchedsummary { list-style: none; cursor: pointer; }
-.watchedsummary::-webkit-details-marker { display: none; }
 .watchedopts { position: absolute; z-index: 30; display: grid; gap: .25rem; min-width: 15rem; padding: .5rem; border: 1px solid var(--tl-border); border-radius: .9rem; background: var(--tl-surface-1); }
 .watchedopts button { text-align: left; padding: .6rem .7rem; border: 0; border-radius: .6rem; background: none; color: var(--tl-fg); font: inherit; font-size: .88rem; cursor: pointer; }
 .watchedopts button:hover { background: rgba(255,255,255,.06); }
 .watchedmenu-sheet .watchedopts { right: 0; top: calc(100% + .25rem); }
-.watchsheet-mark { cursor: pointer; padding: .5rem .7rem; border: 1px solid rgba(255,255,255,.16); border-radius: 999px; background: rgba(255,255,255,.07); color: #fff; font: inherit; font-size: .8rem; font-weight: 700; }
+.watchsheet-mark { cursor: pointer; padding: .5rem .7rem; border: 1px solid rgba(255,255,255,.16); border-radius: 999px; background: rgba(255,255,255,.07); color: #fff; font-size: .8rem; font-weight: 700; }
