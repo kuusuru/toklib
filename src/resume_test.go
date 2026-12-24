@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -137,6 +138,74 @@ func TestEpisodeProgressLines(t *testing.T) {
 	s.applyAPIProgress(parts, "", profile)
 	if parts[0]["watched_pct"] != 98 || parts[0]["finished"] != true || parts[1]["watched_pct"] != nil || parts[1]["finished"] != nil {
 		t.Fatalf("api progress: %+v %+v", parts[0], parts[1])
+	}
+}
+
+// TestProgressPutIsMonotonic proves a stale save after a finished one cannot
+// move the episode backwards (the flip's position-0 start arriving late, a
+// 5 s timeupdate), while a genuinely later position still advances.
+func TestProgressPutIsMonotonic(t *testing.T) {
+	st, err := OpenStore(filepath.Join(t.TempDir(), "mono.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	profile := testProfile(t, st, "user_test")
+	put := func(pos int64) {
+		if err := st.ProgressPut(Progress{VideoID: "ep1", SeriesID: "s_1", Part: 1, PositionMs: pos, DurationMs: 120_000}, profile); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(118_000)
+	put(0)
+	put(30_000)
+	got, ok, err := st.ProgressGet("ep1", profile)
+	if err != nil || !ok {
+		t.Fatalf("get: ok=%v err=%v", ok, err)
+	}
+	if got.PositionMs != 118_000 {
+		t.Fatalf("stale saves moved position: %d, want 118000", got.PositionMs)
+	}
+	put(119_500)
+	got, _, _ = st.ProgressGet("ep1", profile)
+	if got.PositionMs != 119_500 {
+		t.Fatalf("forward save did not advance: %d, want 119500", got.PositionMs)
+	}
+}
+
+// TestEpisodeProgressBeyondGlobalWindow proves per-series lookup: 205 newer
+// rows in other series push a global recency-200 window past the target, but
+// the target episode still gets its tick.
+func TestEpisodeProgressBeyondGlobalWindow(t *testing.T) {
+	st, err := OpenStore(filepath.Join(t.TempDir(), "window.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	profile := testProfile(t, st, "user_test")
+	for i := range 205 {
+		id := fmt.Sprintf("other-%d", i)
+		if err := st.ProgressPut(Progress{VideoID: id, SeriesID: "s_other", Part: i + 1, PositionMs: 10_000, DurationMs: 120_000}, profile); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.db.Exec(`UPDATE progress SET updated_at=? WHERE video_id=?`, 2000+i, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.ProgressPut(Progress{VideoID: "target", SeriesID: "s_target", Part: 1, PositionMs: 118_000, DurationMs: 120_000}, profile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`UPDATE progress SET updated_at=1 WHERE video_id='target'`); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{st: st}
+	eps := []EpisodeView{{ID: "target"}, {ID: "unseen"}}
+	s.applyEpisodeProgress(eps, "s_target", profile)
+	if !eps[0].Finished || eps[0].WatchedPct != 98 || eps[0].PositionMs != 118_000 {
+		t.Fatalf("target beyond global window lost its tick: %+v", eps[0])
+	}
+	if eps[1].Finished {
+		t.Fatalf("unseen episode marked finished: %+v", eps[1])
 	}
 }
 

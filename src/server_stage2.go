@@ -271,7 +271,7 @@ func (s *Server) applyEpisodeProgress(eps []EpisodeView, seriesID string, profil
 	for i := range eps {
 		byID[eps[i].ID] = i
 	}
-	list, err := s.st.ProgressList(200, profile)
+	list, err := s.st.ProgressListForSeries(seriesID, profile)
 	if err != nil {
 		return
 	}
@@ -304,7 +304,7 @@ func (s *Server) applyAPIProgress(parts []map[string]any, seriesID string, profi
 	if len(parts) == 0 || profile <= 0 {
 		return
 	}
-	list, err := s.st.ProgressList(200, profile)
+	list, err := s.st.ProgressListForSeries(seriesID, profile)
 	if err != nil {
 		return
 	}

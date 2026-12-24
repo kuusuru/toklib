@@ -109,6 +109,7 @@ function makeEnv(opts) {
     getNextHref: () => env.nextHref,
     getCurrentId: () => env.currentId,
     saveStarted: (prep) => calls.push('saveStarted:' + prep.href),
+    saveCurrent: (el) => calls.push('saveCurrent:' + el.name + ':' + el.currentTime),
     bindVideo: (el) => calls.push('bind:' + el.name),
     unbindVideo: (el) => calls.push('unbind:' + el.name),
     onActive: (el) => { env._cur = el; calls.push('active:' + el.name); },
@@ -186,6 +187,24 @@ test('ready needs HAVE_FUTURE_DATA, then the flip waits for a played frame', asy
   const saveAt = env.calls.indexOf('saveStarted:/watch/22222');
   assert.ok(commitAt >= 0 && saveAt > commitAt, 'DOM/URL commit lands before the new progress row');
   assert.ok(env.calls.indexOf('unbind:active') > commitAt, 'old handlers removed after the commit');
+});
+
+test('flip saves the outgoing episode at its final position before the commit', async () => {
+  const env = makeEnv();
+  env.active.currentTime = 118;
+  env.active.duration = 120;
+  env.engine.onPlaying();
+  env.engine.maybeWarm(0.5, 30);
+  await tick();
+  env.standby.readyState = 3;
+  env.standby.fire('canplay');
+  env.engine.promote('/watch/22222', {});
+  env.standby.fire('playing');
+  const saveAt = env.calls.indexOf('saveCurrent:active:118');
+  const commitAt = env.calls.indexOf('commit:/watch/22222');
+  const startAt = env.calls.indexOf('saveStarted:/watch/22222');
+  assert.ok(saveAt >= 0, 'final position saved on flip: ' + env.calls.join(','));
+  assert.ok(saveAt < commitAt && saveAt < startAt, 'final save precedes the commit and the new-episode start');
 });
 
 test('a different href aborts the warm and uses the normal swap', async () => {

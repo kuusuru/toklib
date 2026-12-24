@@ -505,10 +505,16 @@ func (s *Store) MediaGet(key string) (ProxyStream, bool, error) {
 	return p, err == nil, err
 }
 
+// ProgressPut saves a playback position. The position is monotonic: a stale or
+// out-of-order save (a 5 s timeupdate, a position-0 start for the next episode
+// arriving late) can never move an episode backwards, so a finished episode
+// stays finished.
 func (s *Store) ProgressPut(p Progress, profile ...int64) error {
 	_, err := s.db.Exec(`INSERT INTO progress(profile_id,video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(profile_id,video_id) DO UPDATE SET handle=excluded.handle,caption=excluded.caption,cover=excluded.cover,series_id=excluded.series_id,
-		part=excluded.part,position_ms=excluded.position_ms,duration_ms=excluded.duration_ms,updated_at=excluded.updated_at`,
+		part=excluded.part,position_ms=MAX(progress.position_ms,excluded.position_ms),
+		duration_ms=CASE WHEN excluded.duration_ms>0 THEN excluded.duration_ms ELSE progress.duration_ms END,
+		updated_at=CASE WHEN excluded.position_ms>=progress.position_ms THEN excluded.updated_at ELSE progress.updated_at END`,
 		profileArg(profile), p.VideoID, p.Handle, p.Caption, p.Cover, p.SeriesID, p.Part, p.PositionMs, p.DurationMs, time.Now().Unix())
 	return err
 }
@@ -550,6 +556,30 @@ func (s *Store) ProgressList(limit int, profile ...int64) ([]Progress, error) {
 		limit = 20
 	}
 	rows, err := s.reader().Query(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress WHERE profile_id=? ORDER BY updated_at DESC, part DESC LIMIT ?`, profileArg(profile), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Progress
+	for rows.Next() {
+		var p Progress
+		if err := rows.Scan(&p.VideoID, &p.Handle, &p.Caption, &p.Cover, &p.SeriesID, &p.Part, &p.PositionMs, &p.DurationMs, &p.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// ProgressListForSeries returns the saved positions for one series only, so a
+// heavy watcher's history in other series cannot push this series' episodes
+// out of a global recency window. Falls back to the global list when the
+// series is unknown.
+func (s *Store) ProgressListForSeries(seriesID string, profile ...int64) ([]Progress, error) {
+	if seriesID == "" {
+		return s.ProgressList(200, profile...)
+	}
+	rows, err := s.reader().Query(`SELECT video_id,handle,caption,cover,series_id,part,position_ms,duration_ms,updated_at FROM progress WHERE profile_id=? AND series_id=? ORDER BY updated_at DESC, part DESC LIMIT 1000`, profileArg(profile), seriesID)
 	if err != nil {
 		return nil, err
 	}

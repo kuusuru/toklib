@@ -1115,6 +1115,7 @@
     const getNextHref = opts.getNextHref || (() => '');
     const getCurrentId = opts.getCurrentId || (() => '');
     const saveStarted = opts.saveStarted || (() => {});
+    const saveCurrent = opts.saveCurrent || (() => {});
     const bindVideo = opts.bindVideo || (() => {});
     const unbindVideo = opts.unbindVideo || (() => {});
     const onActive = opts.onActive || (() => {});
@@ -1381,6 +1382,10 @@
       clearDeadline();
       clearFlipWatchdog();
       phase = 'flipping';
+      // Save the outgoing episode at its final position BEFORE pausing it: its
+      // pause handler early-returns while promoting, so without this the last
+      // save is the stale 5 s timeupdate and a short episode can land <95%.
+      try { saveCurrent(old); } catch (e) {}
       // The ending episode is silent before the standby is unmuted, so there is no
       // double audio; its pause handler still sees it as the active element.
       try { old.pause(); } catch (e) {}
@@ -1764,11 +1769,13 @@
         video.dataset.realDuration = String(sec);
       } else if (durationHint > 0 && totalLabel) totalLabel.textContent = fmt(durationHint);
     }
-    function saveProgress() {
-      if (!video.duration || !isFinite(video.duration) || video.duration <= 0) return;
-      const payload = { video_id: root.dataset.id, caption, series_id: series, part: episode, position_ms: Math.round(video.currentTime * 1000), duration_ms: Math.round(video.duration * 1000) };
+    function saveProgressFor(el) {
+      const target = el || video;
+      if (!target || !isFinite(target.duration) || target.duration <= 0) return;
+      const payload = { video_id: root.dataset.id, caption, series_id: series, part: episode, position_ms: Math.round(target.currentTime * 1000), duration_ms: Math.round(target.duration * 1000) };
       fetch('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), keepalive: true }).catch(() => {});
     }
+    function saveProgress() { saveProgressFor(video); }
     function currentDur() {
       return isFinite(video.duration) && video.duration > 0 ? video.duration : (Number(video.dataset.realDuration) || durationHint || 0);
     }
@@ -2256,6 +2263,7 @@
       },
       getCurrentId: () => root.dataset.id || '',
       saveStarted: saveProgressStarted,
+      saveCurrent: (el) => saveProgressFor(el),
       bindVideo: bindVideo,
       unbindVideo: unbindVideo,
       onActive: (el) => { video = el; rebindAutoAdv(); },
