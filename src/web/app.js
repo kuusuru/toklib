@@ -647,7 +647,7 @@
           const zone = tapZone(ev);
           if (zone < 0) seekBy(-SEEK_STEP_S);
           else if (zone > 0) seekBy(SEEK_STEP_S);
-          else { togglePlay(); like(ev); }
+          else like(ev);
           return true;
         }
         lastTapAt = at;
