@@ -307,6 +307,8 @@ func (s *Server) routes() {
 	f("GET /static/{name}", s.handleStatic)
 	f("GET /static/hub/{name}", s.handleHubStatic)
 	f("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
+		// Like sw.js: never edge-cached, so a manifest change reaches installs without waiting out a TTL.
+		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
 		s.serveEmbedded(w, r, "manifest.webmanifest", "application/manifest+json")
 	})
 	f("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {

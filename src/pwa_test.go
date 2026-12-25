@@ -55,7 +55,7 @@ func TestPWAScriptServedOnPages(t *testing.T) {
 func TestSplashRouteServesLaunchImagesAndRejectsTraversal(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
 
-	for _, name := range []string{"splash-1170x2532-3x.png", "splash-1290x2796-3x.png", "splash-1179x2556-3x.png"} {
+	for _, name := range []string{"splash-1170x2532-3x.png", "splash-1290x2796-3x.png", "splash-1284x2778-3x.png"} {
 		resp, body := getBody(t, env.app.URL+"/splash/"+name, nil)
 		if resp.StatusCode != 200 || len(body) == 0 {
 			t.Fatalf("/splash/%s status=%d len=%d", name, resp.StatusCode, len(body))
@@ -126,6 +126,29 @@ func TestSWAnnouncesVersionAndKeepsOfflineFallback(t *testing.T) {
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("sw.js missing %q", want)
+		}
+	}
+}
+
+// The service worker and the manifest must both revalidate and stay out of the edge
+// cache: a stale worker keeps serving the previous shell and a stale manifest keeps
+// the old icons.
+func TestSWAndManifestRevalidateAndBypassEdgeCache(t *testing.T) {
+	env := newStage2TestEnv(t, "active")
+
+	for _, path := range []string{"/sw.js", "/manifest.webmanifest"} {
+		resp, body := getBody(t, env.app.URL+path, nil)
+		if resp.StatusCode != 200 || len(body) == 0 {
+			t.Fatalf("%s status=%d len=%d", path, resp.StatusCode, len(body))
+		}
+		if got := resp.Header.Get("Cache-Control"); got != "no-cache" {
+			t.Fatalf("%s Cache-Control = %q, want no-cache", path, got)
+		}
+		if got := resp.Header.Get("Cloudflare-CDN-Cache-Control"); got != "no-store" {
+			t.Fatalf("%s Cloudflare-CDN-Cache-Control = %q, want no-store", path, got)
+		}
+		if resp.Header.Get("ETag") == "" {
+			t.Fatalf("%s has no ETag", path)
 		}
 	}
 }

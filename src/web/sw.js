@@ -10,7 +10,7 @@ const SHELL = [
 
 function offlineNav() {
   return new Response(
-  '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>You are offline</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#0d080c;color:#fff;font-family:system-ui;text-align:center}</style><main style="padding:0 20px"><h1>You are offline</h1><p>TokLib needs a connection to load this page.</p><a href="/" style="display:inline-block;padding:12px 22px;border-radius:99px;background:#fe2c55;color:#fff;font-weight:800;text-decoration:none">Try again</a></main>',
+  '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>You are offline</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#0d080c;color:#fff;font-family:system-ui;text-align:center}</style><main style="padding:0 20px"><h1>You are offline</h1><p>TokLib needs a connection.</p><a href="/" style="display:inline-block;padding:12px 22px;border-radius:99px;background:#fe2c55;color:#fff;font-weight:800;text-decoration:none">Try again</a></main>',
   { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
   );
 }
@@ -56,7 +56,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
     fetch(req)
     .then((res) => {
-      if (shell && res && res.ok) {
+      if (shell && res && res.ok && !(res.headers.get('set-cookie')||'').match(/session/i)) {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put('/', copy)).catch(() => {});
       }
@@ -71,7 +71,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
   fetch(new Request(req, { cache: 'no-cache' }))
   .then((res) => {
-    if (res && res.ok) {
+    if (res && res.ok && !/^\/(login|sso-callback|logout|admin)(\/|$)/.test(url.pathname) && !(res.headers.get('set-cookie')||'').match(/session/i)) {
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
     }
