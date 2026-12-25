@@ -2050,11 +2050,16 @@
     // Playback rate carries across episode swaps and auto-advance (Mikaeel 18 Dec via
     // Soren): the element rate and the button label are re-applied whenever the rate
     // drifts from the user's choice, so a src change can never silently reset it to 1x.
+    try { const sv = Number(localStorage.getItem('toklib:playbackSpeed')); const si = speeds.indexOf(sv); if (si >= 0) speedIdx = si; } catch (e) {}
     function applySpeed() {
       video.playbackRate = speeds[speedIdx];
       if (speedBtn) speedBtn.textContent = speeds[speedIdx] === 1 ? '1x' : speeds[speedIdx] + 'x';
+      try { localStorage.setItem('toklib:playbackSpeed', String(speeds[speedIdx])); } catch (e) {}
+      window.dispatchEvent(new CustomEvent('toklib:playback-change'));
     }
+    applySpeed();
     if (speedBtn) speedBtn.addEventListener('click', () => {
+      if (window.TokLibPlayback && window.TokLibPlayback.open) { window.TokLibPlayback.open(speedBtn); return; }
       speedIdx = (speedIdx + 1) % speeds.length;
       applySpeed();
     });
@@ -2351,6 +2356,10 @@
         if (v === 0 && !muted) setMuted(true);
         else if (v > 0 && muted) setMuted(false);
       },
+      getSpeed: () => speeds[speedIdx],
+      setSpeed: (v) => { const i = speeds.indexOf(Number(v)); if (i >= 0) { speedIdx = i; applySpeed(); } },
+      isAutoplay: () => watchContinuous.isEnabled(),
+      setAutoplay: (on) => { watchContinuous.setEnabled(!!on); paintContinuous(); },
     };
   }
 

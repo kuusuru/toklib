@@ -1166,6 +1166,7 @@
           <button id="watchSpeed" class="dockbtn" type="button" data-act="speed" aria-label="Playback speed">1x</button>
           <button id="watchMute" class="dockbtn dockbtn-text" type="button" aria-label="Mute">Mute</button>
           <button id="watchContinuous" class="dockbtn dockbtn-icon on" type="button" data-act="continuous" aria-pressed="true" aria-label="Autoplay next episode" title="Autoplay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>
+          <button id="watchSettingsBtn" class="dockbtn dockbtn-icon" type="button" data-act="settings" aria-label="Playback settings" aria-haspopup="dialog" aria-controls="playbackSettingsSheet" title="Playback settings"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
           <button id="watchFullscreen" class="dockbtn dockbtn-icon" type="button" data-act="fullscreen" aria-label="Fullscreen" title="Fullscreen"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
         </div>
       </div>
@@ -1264,6 +1265,7 @@
   </main>
   {{end}}
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "playback-settings.js"}}" defer></script>
   <script src="{{asset "pwa.js"}}" defer></script>
   <script src="{{asset "episodes.js"}}" defer></script>
   <script src="{{asset "player.js"}}" defer></script>
