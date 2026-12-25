@@ -517,14 +517,41 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 	if q != "" {
 		v.SearchMode = true
 		v.Title = "Search · " + q
-		list, err := s.svc.SearchDramas(ctx, q, force)
-		if err != nil {
-			log.Printf("discover search %q: %v", CleanText(q, 40), err)
-			v.Error = friendlyDramaError(err)
-		} else if list != nil {
-			v.Items = dramaItemViews(list.Items, 0)
-			v.Total = len(v.Items)
-			v.HasMore = list.HasMore
+		searchSort := NormalizeSearchSort(rawSort)
+		v.Sort = searchSort
+		v.IsRank = false
+		if publishedTotal > 0 && !force {
+			v.UsingLocal = true
+			if r.URL.Query().Get("format") != "html" && v.GenreSlug == "" && epFilter == "" && s.up != nil && s.up.LoginState() == loginActive {
+				_, _ = s.svc.SearchDramas(ctx, q, false)
+			}
+			rows, total, err := s.st.CatalogSearchFiltered(q, v.GenreSlug, epFilter, searchSort, 0, 48)
+			if err != nil {
+				log.Printf("discover local search %q: %v", CleanText(q, 40), err)
+				v.Error = "Could not search dramas right now. Try again in a moment."
+			} else {
+				v.Items = s.catalogRowsToItemViews(rows, 0)
+				v.Total = total
+				v.HasMore = total > len(v.Items)
+			}
+		} else {
+			list, err := s.svc.SearchDramas(ctx, q, force)
+			if err != nil {
+				log.Printf("discover search %q: %v", CleanText(q, 40), err)
+				v.Error = friendlyDramaError(err)
+			} else if list != nil {
+				v.Items = dramaItemViews(list.Items, 0)
+				v.Total = len(v.Items)
+				v.HasMore = list.HasMore
+			}
+		}
+		if len(v.Items) > 0 {
+			v.Items[0].Saved = s.dramaSaved(v.Items[0].ID, s.viewer(r).ProfileID)
+			top := v.Items[0]
+			v.TopMatch = &top
+			if len(v.Items) > 1 {
+				v.RestItems = v.Items[1:]
+			}
 		}
 	} else if publishedTotal > 0 && !force && cat == "" {
 		v.UsingLocal = true

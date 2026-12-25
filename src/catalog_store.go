@@ -591,6 +591,76 @@ func (s *Store) CatalogSearch(q string, offset, limit int) ([]CatalogRow, int, e
 	return rows, total, err
 }
 
+// NormalizeSearchSort returns an allow-listed search sort key ("relevance" by default).
+func NormalizeSearchSort(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == "" || v == "relevance" || v == "default" {
+		return "relevance"
+	}
+	if _, ok := catalogSortOrderAliasedMap[v]; ok {
+		return v
+	}
+	return "relevance"
+}
+
+// CatalogSearchFiltered searches published dramas via FTS5 with optional genre,
+// episodes-bucket, and sort controls. "relevance" uses weighted FTS5 BM25 ranking
+// (title > tags > synopsis, lower BM25 score is a stronger match).
+func (s *Store) CatalogSearchFiltered(q, genreSlug, episodesBucket, sort string, offset, limit int) ([]CatalogRow, int, error) {
+	q = strings.TrimSpace(strings.ToLower(CleanText(q, 80)))
+	if offset < 0 {
+		offset = 0
+	}
+	if limit <= 0 {
+		limit = 24
+	}
+	if limit > 60 {
+		limit = 60
+	}
+	if q == "" {
+		return []CatalogRow{}, 0, nil
+	}
+	match := ftsQuery(q)
+	if match == "" {
+		return []CatalogRow{}, 0, nil
+	}
+	from := `FROM drama_catalog c JOIN drama_fts ON drama_fts.id=c.id`
+	wheres := []string{`drama_fts MATCH ?`, `c.hq_status='published'`}
+	args := []any{match}
+	if slug := strings.TrimSpace(genreSlug); slug != "" {
+		g, ok, err := s.GenreBySlug(slug)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !ok {
+			return []CatalogRow{}, 0, nil
+		}
+		from += ` JOIN drama_genres dg ON dg.drama_id=c.id`
+		wheres = append(wheres, `dg.genre_id=?`)
+		args = append(args, g.ID)
+	}
+	if epSQL := episodesClause(episodesBucket); epSQL != "" {
+		wheres = append(wheres, epSQL)
+	}
+	whereSQL := `WHERE ` + strings.Join(wheres, ` AND `)
+	var total int
+	if err := s.reader().QueryRow(`SELECT COUNT(*) `+from+` `+whereSQL, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	effSort := NormalizeSearchSort(sort)
+	order := `bm25(drama_fts, 0.0, 10.0, 2.0, 4.0) ASC, c.views DESC, c.id ASC`
+	if effSort != "relevance" {
+		order = catalogSortOrderAliased(effSort)
+	}
+	queryArgs := append(append([]any{}, args...), limit, offset)
+	rows, err := s.catalogRowsQuery(
+		`SELECT c.data,c.sources,c.rank,c.first_seen,c.release_at,c.last_seen,c.updated_at,c.title_en,c.description_en,c.source_lang,c.translated_hash,c.translated_at,c.translate_attempts,c.translate_next_at `+
+			from+` `+whereSQL+` ORDER BY `+order+` LIMIT ? OFFSET ?`,
+		queryArgs...,
+	)
+	return rows, total, err
+}
+
 type CatalogCounts struct {
 	Total       int   `json:"total"`
 	LimitedFree int   `json:"limited_free"`

@@ -75,18 +75,28 @@ export function SearchDialog({ open, onOpenChange }) {
           <Dialog.Close aria-label="Close search" className="absolute right-2 top-2 z-10 grid h-11 w-11 place-items-center rounded-full border border-border bg-popover text-lg text-muted-foreground hover:bg-muted hover:text-foreground">
             <span aria-hidden="true">✕</span>
           </Dialog.Close>
-          <div className="relative border-b border-border p-3">
+          <form
+            action="/discover"
+            method="get"
+            onSubmit={(e) => {
+              const q = query.trim();
+              if (!q) { e.preventDefault(); return; }
+              onOpenChange(false);
+            }}
+            className="relative border-b border-border p-3"
+          >
             <span aria-hidden="true" className="absolute left-6 top-1/2 -translate-y-1/2 text-muted-foreground">⌕</span>
             <input
               ref={inputRef}
+              name="q"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               type="search"
-              placeholder="Search dramas..."
+              placeholder="Search dramas"
               aria-label="Search dramas"
               className="h-11 w-full rounded-xl border-0 bg-muted/40 pl-10 pr-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-primary"
             />
-          </div>
+          </form>
           <p aria-live="polite" className="sr-only">{loading ? 'Searching the catalog' : failed ? 'Search is unavailable' : query.trim() ? (items.length ? items.length + ' result' + (items.length === 1 ? '' : 's') + ' for ' + query.trim() : 'No matches for ' + query.trim()) : ''}</p>
           <div className="max-h-[60dvh] overflow-y-auto overscroll-contain p-3">
             {loading && items.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Searching the catalog…</p> : null}
@@ -94,7 +104,7 @@ export function SearchDialog({ open, onOpenChange }) {
             {query.trim() && !loading && !failed && items.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">No catalog drama matches “{query.trim()}”.</p> : null}
             {!query.trim() ? <p className="py-10 text-center text-sm text-muted-foreground">Find a drama by title.</p> : null}
             <div className="grid grid-cols-1 gap-1">
-              {items.map((it, i) => (
+              {items.map((it) => (
                 <a key={it.id} href={it.href || '/drama/' + it.id} onClick={() => onOpenChange(false)} className="group flex items-center gap-3 rounded-xl p-2 no-underline transition-colors hover:bg-muted/50">
                   <span className={cx('relative h-16 w-11 flex-none overflow-hidden rounded-md border border-white/10 bg-card')}>
                     {it.cover ? <img src={it.cover} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span aria-hidden="true" className="absolute inset-0 grid place-items-center text-white/40">▶</span>}
@@ -106,6 +116,15 @@ export function SearchDialog({ open, onOpenChange }) {
                 </a>
               ))}
             </div>
+            {query.trim() ? (
+              <a
+                href={'/discover?q=' + encodeURIComponent(query.trim())}
+                onClick={() => onOpenChange(false)}
+                className="mx-auto mt-3 block w-fit rounded-full bg-primary px-4 py-1.5 text-xs font-bold text-primary-foreground no-underline hover:opacity-90"
+              >
+                See all results &amp; filters
+              </a>
+            ) : null}
             {hasMore ? (
               <button type="button" disabled={loading} onClick={() => load(query.trim(), nextOffset, true)} className="mx-auto mt-3 block rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-semibold disabled:opacity-50">
                 {loading ? 'Loading…' : 'Load more (' + (total - items.length) + ' more)'}

@@ -1039,9 +1039,87 @@
 </html>{{end}}
 
 {{define "discoverItems"}}<div class="tl-disc-frag" data-heading="{{if .Heading}}{{.Heading}}{{else}}Discover dramas{{end}}" data-count-text="{{if .Total}}{{.Total}} {{if eq .Total 1}}title{{else}}titles{{end}}{{end}}" data-doc-title="{{.Title}}" data-query="{{.Query}}" data-genre="{{.GenreSlug}}" data-sort="{{.Sort}}" data-tab="{{.Tab}}">
-  {{if .SearchMode}}<div class="discheadline tl-search-head"><a class="backchip" href="/discover" data-clear-search>← Discover</a><h1>Search results for “{{.Query}}”</h1>{{if .Total}}<span class="tl-search-count">{{.Total}} {{if eq .Total 1}}result{{else}}results{{end}}</span>{{end}}</div>{{end}}
+  {{if .SearchMode}}
+    <div class="discheadline tl-search-head">
+      <a class="backchip" href="/discover" data-clear-search>← Discover</a>
+      <h1>Search results for “{{.Query}}”</h1>
+      <span class="tl-search-count">{{.Total}} {{if eq .Total 1}}result{{else}}results{{end}}</span>
+    </div>
+    <div class="tl-filterbar" role="group" aria-label="Filter search results">
+      {{if and .UsingLocal .Genres}}
+      <label class="tl-filter" for="filterGenre">
+        <span>Genre</span>
+        <select id="filterGenre" name="genre" aria-label="Filter by genre">
+          <option value="">All genres</option>
+          {{range .Genres}}<option value="{{.Slug}}"{{if eq .Slug $.GenreSlug}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </label>
+      {{end}}
+      {{if .UsingLocal}}
+      <label class="tl-filter" for="filterEpisodes">
+        <span>Episodes</span>
+        <select id="filterEpisodes" name="episodes" aria-label="Filter by episode count">
+          <option value="">Any length</option>
+          <option value="short"{{if eq .EpisodesFilter "short"}} selected{{end}}>Up to 30 eps</option>
+          <option value="medium"{{if eq .EpisodesFilter "medium"}} selected{{end}}>31–60 eps</option>
+          <option value="long"{{if eq .EpisodesFilter "long"}} selected{{end}}>61–99 eps</option>
+          <option value="century"{{if eq .EpisodesFilter "century"}} selected{{end}}>100+ eps</option>
+        </select>
+      </label>
+      <label class="tl-filter" for="filterSort">
+        <span>Sort</span>
+        <select id="filterSort" name="sort" aria-label="Sort search results">
+          <option value="relevance"{{if eq .Sort "relevance"}} selected{{end}}>Most relevant</option>
+          <option value="views"{{if eq .Sort "views"}} selected{{end}}>Most viewed</option>
+          <option value="newest"{{if eq .Sort "newest"}} selected{{end}}>Newest</option>
+          <option value="rank"{{if eq .Sort "rank"}} selected{{end}}>Top ranked</option>
+          <option value="episodes"{{if eq .Sort "episodes"}} selected{{end}}>Most episodes</option>
+          <option value="title"{{if eq .Sort "title"}} selected{{end}}>Title A–Z</option>
+        </select>
+      </label>
+      <button type="button" id="filterClearAll" class="tl-btn tl-btn-ghost tl-btn-sm">Clear all</button>
+      {{end}}
+    </div>
+  {{end}}
+
   {{if .Error}}<div class="tl-errorstate" role="alert"><span class="tl-errorstate-icon" aria-hidden="true">!</span><h2>Something went wrong</h2><p>{{.Error}}</p><button type="button" class="tl-btn tl-btn-ghost" data-discover-retry>Try again</button></div>{{end}}
-  {{if .Items}}
+
+  {{if and .SearchMode .TopMatch}}
+    <article class="tl-topmatch" aria-label="Top match">
+      <a class="tl-topmatch-poster" href="{{.TopMatch.Href}}">
+        {{if .TopMatch.Cover}}<img src="{{.TopMatch.Cover}}" alt="" loading="eager" decoding="async">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}
+      </a>
+      <div class="tl-topmatch-body">
+        <p class="tl-eyebrow">Top match</p>
+        {{if or .TopMatch.LabelHot .TopMatch.LabelNew .TopMatch.IsLimitedFree}}
+        <span class="badgerow">{{if .TopMatch.LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .TopMatch.LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .TopMatch.IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}</span>
+        {{end}}
+        <h2 class="tl-topmatch-title"><a href="{{.TopMatch.Href}}">{{.TopMatch.Title}}</a></h2>
+        <p class="tl-topmatch-meta">{{if .TopMatch.EpisodesText}}<span>{{.TopMatch.EpisodesText}}</span>{{end}}{{if .TopMatch.PrimaryGenre}}<span class="dotsep"> · </span><span>{{.TopMatch.PrimaryGenre}}</span>{{end}}{{if .TopMatch.ViewsLabel}}<span class="dotsep"> · </span><span>{{.TopMatch.ViewsLabel}}</span>{{end}}</p>
+        {{if .TopMatch.Description}}<p class="tl-topmatch-desc">{{.TopMatch.Description}}</p>{{end}}
+        <div class="tl-topmatch-actions">
+          <a class="tl-btn tl-btn-primary" href="{{.TopMatch.PlayHref}}">Watch now</a>
+          <button type="button" class="tl-btn tl-btn-ghost js-bookmark{{if .TopMatch.Saved}} saved{{end}}" data-kind="drama" data-key="{{.TopMatch.ID}}" data-label="{{.TopMatch.Title}}" data-subtitle="{{.TopMatch.EPLabel}}" aria-pressed="{{if .TopMatch.Saved}}true{{else}}false{{end}}"><span class="actlabel">{{if .TopMatch.Saved}}Saved{{else}}My List{{end}}</span></button>
+        </div>
+      </div>
+    </article>
+    {{if .RestItems}}
+    <h2 class="tl-search-subhead">More results</h2>
+    <ol class="dramalist tl-disc-grid">
+      {{range .RestItems}}
+      <li class="dramarow" data-views="{{.Views}}" data-episodes="{{.NumVideos}}" data-release="{{.ReleaseAt}}" data-title="{{.Title}}">
+        <a class="dramacard" href="{{.Href}}">
+          <span class="dramaposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy" decoding="async">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}{{if or .LabelHot .LabelNew .IsLimitedFree}}<span class="badgerow tl-card-badges">{{if .LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}</span>{{end}}</span>
+          <span class="dramainfo">
+            <strong class="dramatitle">{{.Title}}</strong>
+            <span class="dramameta">{{if and .PrimaryGenre $.UsingLocal}}{{if .EpisodesText}}<span>{{.EpisodesText}}</span><span class="dotsep">·</span>{{end}}<span>{{.PrimaryGenre}}</span>{{else}}{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}{{end}}</span>
+          </span>
+        </a>
+      </li>
+      {{end}}
+    </ol>
+    {{end}}
+  {{else if .Items}}
     <ol class="dramalist {{if and .IsRank (not .SearchMode)}}isrank{{else}}tl-disc-grid{{end}}">
       {{range .Items}}
       <li class="dramarow" data-views="{{.Views}}" data-episodes="{{.NumVideos}}" data-release="{{.ReleaseAt}}" data-title="{{.Title}}">
@@ -1057,7 +1135,15 @@
       {{end}}
     </ol>
   {{else if and .SearchMode (not .Error)}}
-    <div class="tl-empty"><span class="tl-empty-icon" aria-hidden="true">⌕</span><h2>No dramas found</h2><p>No dramas matched “{{.Query}}”. Try another title or clear your search.</p><a class="tl-btn tl-btn-ghost" href="/discover" data-clear-search>Clear search</a></div>
+    <div class="tl-empty">
+      <span class="tl-empty-icon" aria-hidden="true">⌕</span>
+      <h2>No dramas found</h2>
+      <p>No dramas matched “{{.Query}}”. Try another title{{if or .GenreSlug .EpisodesFilter}} or clear your filters{{end}}.</p>
+      <div class="tl-prof-actions">
+        <a class="tl-btn tl-btn-ghost" href="/discover" data-clear-search>Clear search</a>
+        {{if or .GenreSlug .EpisodesFilter}}<button type="button" class="tl-btn tl-btn-primary" id="filterClearAll">Clear filters</button>{{end}}
+      </div>
+    </div>
   {{else if and (or .GenreSlug .CategoryID) (not .Error)}}
     <div class="tl-empty"><span class="tl-empty-icon" aria-hidden="true">◎</span><h2>Nothing here yet</h2><p>No dramas are listed under that genre right now.</p><a class="tl-btn tl-btn-ghost" href="/discover" data-disc-link data-disc-genre="">All genres</a></div>
   {{end}}

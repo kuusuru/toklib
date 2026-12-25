@@ -126,7 +126,10 @@ func (s *Server) handleCatalogSearchAPI(w http.ResponseWriter, r *http.Request) 
 	q := CleanText(r.URL.Query().Get("q"), 80)
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	rows, total, err := s.st.CatalogSearch(q, offset, limit)
+	genre := CleanText(r.URL.Query().Get("genre"), 60)
+	episodes := NormalizeEpisodesFilter(r.URL.Query().Get("episodes"))
+	sort := NormalizeSearchSort(r.URL.Query().Get("sort"))
+	rows, total, err := s.st.CatalogSearchFiltered(q, genre, episodes, sort, offset, limit)
 	if err != nil {
 		log.Printf("catalog search: %v", err)
 		writeJSONError(w, err)
@@ -139,7 +142,19 @@ func (s *Server) handleCatalogSearchAPI(w http.ResponseWriter, r *http.Request) 
 	nextOffset := offset + len(items)
 	w.Header().Set("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60")
 	w.Header().Set("Cache-Tag", "toklib-catalog")
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "q": q, "items": items, "total": total, "offset": offset, "next_offset": nextOffset, "has_more": nextOffset < total, "catalog": s.svc.catalogSummary()})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":          true,
+		"q":           q,
+		"genre":       genre,
+		"episodes":    episodes,
+		"sort":        sort,
+		"items":       items,
+		"total":       total,
+		"offset":      offset,
+		"next_offset": nextOffset,
+		"has_more":    nextOffset < total,
+		"catalog":     s.svc.catalogSummary(),
+	})
 }
 
 // handleCatalogSyncAPI triggers one explicit quick/full catalog refresh for a signed-in session.
