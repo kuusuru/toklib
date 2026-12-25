@@ -108,6 +108,7 @@
     {{if .SwitchHref}}<a class="modeswitch" href="{{.SwitchHref}}">{{.SwitchLabel}}</a>{{end}}
   </header>
   <main id="feed" class="feed" data-count="{{len .Items}}" data-more="{{.More}}">
+    {{if .Admin}}<h1 class="sr-only">Admin feed</h1>{{end}}
     {{range .Items}}
     {{if .Video.Paid}}
     <article class="slide paidslide" data-paid="1" data-id="{{.Video.ID}}" data-index="{{.Index}}" data-label="{{.PartLabel}}"{{if $.Admin}} data-handle="{{.Video.Creator.Handle}}"{{end}} data-series="{{.SeriesID}}" data-part="{{.PartNumber}}" data-drama="{{.Video.DramaID}}" data-drama-title="{{.Video.DramaTitle}}" data-episode="{{.Video.EpisodeNumber}}" data-episode-total="{{.Video.EpisodeTotal}}">
@@ -1921,6 +1922,7 @@
     <p><a class="modeswitch" href="/admin/plans?new=1">+ Add plan / pass</a></p>
     <section aria-label="All plans">
       {{if .Plans}}
+      <div class="tablewrap">
       <table>
         <thead><tr><th>Rank</th><th>Name</th><th>Price</th><th>Period</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>
@@ -1942,6 +1944,7 @@
         {{end}}
         </tbody>
       </table>
+      </div>
       {{else}}<p class="sub">No plans yet.</p>{{end}}
     </section>
     {{if .Edit}}
@@ -1991,6 +1994,7 @@
     <p><a class="modeswitch" href="/admin/coins?new=1">+ Add coin pack</a></p>
     <section aria-label="Coin packs">
       {{if .Packs}}
+      <div class="tablewrap">
       <table>
         <thead><tr><th>Name</th><th>Coins</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>
@@ -2011,6 +2015,7 @@
         {{end}}
         </tbody>
       </table>
+      </div>
       {{else}}<p class="sub">No coin packs yet.</p>{{end}}
     </section>
     {{if .Edit}}

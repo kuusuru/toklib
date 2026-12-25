@@ -676,3 +676,8 @@
 /* Dashboard anchor: so "Open on the admin dashboard" lands on the settings
    cards (shelf, player UX, auto-translator) and not on the worker sign-in. */
 #settings { scroll-margin-top: 4.5rem; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}

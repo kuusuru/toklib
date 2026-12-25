@@ -767,6 +767,24 @@ func TestPhase7PagesRenderEmpty(t *testing.T) {
 	}
 }
 
+// TestPhase7AdminPlansAndCoinsTablesScrollInsideWrap: on a phone the plans and
+// coins tables are wider than the content column, so they must sit inside a
+// horizontal scroll wrapper instead of pushing the whole admin page sideways.
+// The admin feed also carries a top-level h1 (visually hidden over the video).
+func TestPhase7AdminPlansAndCoinsTablesScrollInsideWrap(t *testing.T) {
+	env, _ := seededAnalyticsEnv(t)
+	for _, path := range []string{"/admin/plans", "/admin/coins"} {
+		_, body := env.get(t, path)
+		if !strings.Contains(body, `<div class="tablewrap">`) || !strings.Contains(body, `</table>`) {
+			t.Fatalf("%s is missing its table scroll wrapper", path)
+		}
+	}
+	_, body := env.get(t, "/admin/feed")
+	if !strings.Contains(body, `<h1 class="sr-only">Admin feed</h1>`) {
+		t.Fatal("/admin/feed is missing its h1")
+	}
+}
+
 // TestPhase7NoPaymentMutationThroughAnalytics: a GET on any new analytics route
 // never changes an order, an entitlement or a receipt.
 func TestPhase7NoPaymentMutationThroughAnalytics(t *testing.T) {
