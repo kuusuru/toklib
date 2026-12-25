@@ -10,6 +10,9 @@
 <script src="{{asset "install.js"}}"></script>
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-startup-image" media="(device-width:390px) and (device-height:844px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="/splash/splash-1170x2532-3x.png">
+<link rel="apple-touch-startup-image" media="(device-width:428px) and (device-height:926px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="/splash/splash-1284x2778-3x.png">
+<link rel="apple-touch-startup-image" media="(device-width:430px) and (device-height:932px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="/splash/splash-1290x2796-3x.png">
 {{end}}
 
 {{define "apphead"}}{{template "headmeta" .}}
@@ -91,6 +94,7 @@
   <noscript><p style="padding:1rem">TokLib's drama hub needs JavaScript. Open <a href="/discover">Discover</a> for the server-rendered drama list.</p></noscript>
   <script type="module" src="{{hubasset "hub.js"}}"></script>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
 </body>
 </html>{{end}}
 
@@ -156,6 +160,7 @@
   <p id="feedMore" class="note feedmore" hidden></p>
   {{template "drawer" .}}
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
   <script src="{{asset "admin-feed.js"}}" defer></script>
 </body>
 </html>{{end}}
@@ -376,6 +381,7 @@
     </div>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
   <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
@@ -449,6 +455,7 @@
     </section>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
   <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
@@ -512,6 +519,7 @@
     {{else}}<p class="admin-empty">No {{.Status}} reviews yet.</p>{{end}}
   </main>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
 </body>
 </html>{{end}}
 
@@ -537,6 +545,7 @@
     {{end}}
   </main>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
 </body>
 </html>{{end}}
 
@@ -572,6 +581,7 @@
     </div>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
 </body>
 </html>{{end}}
 
@@ -647,6 +657,7 @@
     </form>
   </div>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
   <script src="{{asset "social.js"}}" defer></script>
 </body>
 </html>{{end}}
@@ -668,6 +679,7 @@
     </div>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
 </body>
 </html>{{end}}
 
@@ -731,6 +743,7 @@
     <a href="/profiles"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a>
   </nav>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
 </body>
 </html>{{end}}
 
@@ -796,6 +809,7 @@
     <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
   </nav>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
 </body>
 </html>{{end}}
 
@@ -846,6 +860,7 @@
     <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
   </nav>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
 </body>
 </html>{{end}}
 
@@ -1065,6 +1080,7 @@
   {{end}}
   {{template "appbottomnav" "drama"}}
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
   <script src="{{asset "social.js"}}" defer></script>
   <script src="{{asset "episodes.js"}}" defer></script>
   <script src="{{asset "drama.js"}}" defer></script>
@@ -1245,6 +1261,7 @@
   </main>
   {{end}}
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
   <script src="{{asset "episodes.js"}}" defer></script>
   <script src="{{asset "player.js"}}" defer></script>
   <script src="{{asset "social.js"}}" defer></script>
@@ -1303,6 +1320,7 @@
   </main>
   <nav class="bottomnav" aria-label="Main"><a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a><a href="/discover?tab=categories"><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a><a class="active" href="/mylist" aria-current="page"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a><a href="/profiles"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a></nav>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
   <script src="{{asset "social.js"}}" defer></script>
 </body>
 </html>{{end}}
