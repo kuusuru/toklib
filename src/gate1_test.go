@@ -315,6 +315,7 @@ func TestGate1MediaBucketDoesNotStarveGeneral(t *testing.T) {
 
 func TestGate1RefreshParamsAdminOnly(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
+	env.signInProfile(t)
 	t.Setenv("TOKLIB_ADMIN_TOKEN", "correct-horse")
 	mainID := "7715233405928641556"
 	if err := env.st.CachePut("drama:"+mainID, Drama{ID: mainID, Title: "Cached Drama Title"}, 7*24*time.Hour); err != nil {
@@ -325,9 +326,9 @@ func TestGate1RefreshParamsAdminOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	get := func(path string, admin bool) string {
-		req, _ := http.NewRequest(http.MethodGet, env.app.URL+path, nil)
+		req := env.req(http.MethodGet, env.app.URL+path, nil)
 		if admin {
-			req.Header.Set("Cookie", adminCookie+"=correct-horse")
+			req.AddCookie(&http.Cookie{Name: adminCookie, Value: "correct-horse"})
 		}
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {

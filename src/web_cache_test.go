@@ -121,6 +121,7 @@ func TestStaticAssetsNoCacheETagAndVersionedHTML(t *testing.T) {
 
 func TestDiscoverCardsArePlainAnchorsWithoutOverlay(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
+	env.signInProfile(t)
 	status, html := env.get(t, "/discover")
 	if status != 200 {
 		t.Fatalf("/discover status=%d", status)

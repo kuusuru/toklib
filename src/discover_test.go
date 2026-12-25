@@ -50,6 +50,24 @@ func TestDiscoverLocalCatalogGenreSortAndCategories(t *testing.T) {
 		t.Fatalf("/api/catalog genre=romance got %+v", catOut)
 	}
 
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	anonResp, err := noFollow.Get(env.app.URL + "/discover")
+	if err != nil {
+		t.Fatal(err)
+	}
+	anonResp.Body.Close()
+	if anonResp.StatusCode != http.StatusFound || anonResp.Header.Get("Location") != "/signin" {
+		t.Fatalf("signed-out /discover = %d loc=%q, want 302 /signin", anonResp.StatusCode, anonResp.Header.Get("Location"))
+	}
+	if cc := anonResp.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("signed-out /discover Cache-Control=%q, want no-store", cc)
+	}
+	if cf := anonResp.Header.Get("Cloudflare-CDN-Cache-Control"); cf != "no-store" {
+		t.Fatalf("signed-out /discover Cloudflare-CDN-Cache-Control=%q, want no-store", cf)
+	}
+
+	env.signInProfile(t)
+
 	// Default Discover orders by views (Zeta -> Middle -> Alpha) and includes real counts, sidebar, chips, artwork.
 	status, html := env.get(t, "/discover")
 	if status != 200 {
@@ -96,13 +114,19 @@ func TestDiscoverLocalCatalogGenreSortAndCategories(t *testing.T) {
 		}
 	}
 
-	// /discover keeps no-store cache headers.
-	dResp, err := http.Get(env.app.URL + "/discover")
+	// Signed-in /discover returns 200 and keeps no-store cache headers.
+	dResp, err := noFollow.Do(env.req(http.MethodGet, env.app.URL+"/discover", nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	dResp.Body.Close()
+	if dResp.StatusCode != http.StatusOK {
+		t.Fatalf("signed-in /discover status=%d, want 200", dResp.StatusCode)
+	}
 	if cc := dResp.Header.Get("Cache-Control"); cc != "no-store" {
 		t.Fatalf("/discover Cache-Control=%q, want no-store", cc)
+	}
+	if cf := dResp.Header.Get("Cloudflare-CDN-Cache-Control"); cf != "no-store" {
+		t.Fatalf("/discover Cloudflare-CDN-Cache-Control=%q, want no-store", cf)
 	}
 }

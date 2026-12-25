@@ -19,12 +19,21 @@
       if (!ev) return Promise.resolve(null);
       deferred = null;
       notify();
+      var res;
       try {
-        ev.prompt();
+        res = ev.prompt();
       } catch (e) {
         return Promise.resolve(null);
       }
-      return Promise.resolve(ev.userChoice).catch(function () { return null; });
+      if (res && typeof res.catch === 'function') {
+        res.catch(function () {});
+      }
+      var choiceSource = ev.userChoice != null ? ev.userChoice : res;
+      return Promise.resolve(choiceSource).then(function (choice) {
+        if (typeof choice === 'string') return choice;
+        if (choice && typeof choice.outcome === 'string') return choice.outcome;
+        return null;
+      }).catch(function () { return null; });
     }
   };
   window.addEventListener('beforeinstallprompt', function (ev) {

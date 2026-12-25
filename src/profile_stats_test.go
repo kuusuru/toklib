@@ -22,6 +22,12 @@ func TestProfilePageAuthAndGate(t *testing.T) {
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/signin" {
 		t.Fatalf("anon /profile = %d loc=%q, want 302 /signin", resp.StatusCode, resp.Header.Get("Location"))
 	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("anon /profile Cache-Control = %q, want no-store", cc)
+	}
+	if cf := resp.Header.Get("Cloudflare-CDN-Cache-Control"); cf != "no-store" {
+		t.Fatalf("anon /profile Cloudflare-CDN-Cache-Control = %q, want no-store", cf)
+	}
 	apiResp, err := http.Get(anonEnv.app.URL + "/api/profile/stats")
 	if err != nil {
 		t.Fatal(err)

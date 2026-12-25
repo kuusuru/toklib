@@ -144,6 +144,7 @@ func TestCatalogSearchRelevanceAndFilters(t *testing.T) {
 	}
 
 	// SSR /discover?q=dragon renders Top match, Watch now, My list toggle, filters, and NO Type/Status controls.
+	env.signInProfile(t)
 	status, html := env.get(t, "/discover?q=dragon")
 	if status != 200 {
 		t.Fatalf("/discover?q=dragon status=%d", status)

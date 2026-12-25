@@ -119,8 +119,9 @@ type stage2TestEnv struct {
 	srv      *Server
 	// cookie and profileID are set by newSignedInStage2TestEnv: requests carry the
 	// session cookie and seeded rows go to that profile.
-	cookie    *http.Cookie
-	profileID int64
+	cookie        *http.Cookie
+	profileCookie *http.Cookie
+	profileID     int64
 }
 
 // newSignedInStage2TestEnv is the ordinary env plus a signed-in viewer, so tests that
@@ -142,6 +143,9 @@ func (e *stage2TestEnv) req(method, path string, body io.Reader) *http.Request {
 	}
 	if e.cookie != nil {
 		r.AddCookie(e.cookie)
+	}
+	if e.profileCookie != nil {
+		r.AddCookie(e.profileCookie)
 	}
 	return r
 }
@@ -256,6 +260,7 @@ func stage2Calls(t *testing.T, dir string) string {
 
 func TestStage2DiscoverPagesAndSearch(t *testing.T) {
 	env := newStage2TestEnv(t, "active")
+	env.signInProfile(t)
 
 	status, html := env.get(t, "/discover")
 	if status != 200 {
@@ -331,6 +336,7 @@ func TestStage2DiscoverPagesAndSearch(t *testing.T) {
 
 	// Logged-out never touches the session worker.
 	outEnv := newStage2TestEnv(t, "awaiting")
+	outEnv.signInProfile(t)
 	status, outHTML := outEnv.get(t, "/discover")
 	if status != 200 || strings.Contains(outHTML, "Sign in to TikTok") {
 		t.Fatalf("logged-out discover status=%d body has sign-in prompt=%v", status, strings.Contains(outHTML, "Sign in to TikTok"))

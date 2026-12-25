@@ -80,6 +80,13 @@ func (e *stage2TestEnv) signInMedia(t *testing.T) {
 	}
 }
 
+// signInProfile gives a stage2 test env a signed-in viewer with a remembered profile cookie.
+func (e *stage2TestEnv) signInProfile(t *testing.T) {
+	t.Helper()
+	e.signInMedia(t)
+	e.profileCookie = &http.Cookie{Name: profileCookieName, Value: strconv.FormatInt(e.profileID, 10)}
+}
+
 // mediaAuth is the stage2 env's signed-in viewer.
 func (e *stage2TestEnv) mediaAuth(t *testing.T) (*http.Cookie, int64) {
 	t.Helper()

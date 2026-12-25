@@ -217,6 +217,7 @@ func TestCatalogHubHomeBuildsRealCatalogAndFiltersPaid(t *testing.T) {
 	}
 
 	// Search records into the same catalog and merges thin metadata without losing richer fields.
+	env.signInProfile(t)
 	status, _ = env.get(t, "/discover?q=my+god")
 	if status != 200 {
 		t.Fatalf("/discover search status=%d", status)

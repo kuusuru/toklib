@@ -255,6 +255,8 @@ func (s *Server) hasPrivacyPage() bool {
 func (s *Server) handleProfilePage(w http.ResponseWriter, r *http.Request) {
 	pv := s.viewer(r)
 	if !pv.SignedIn() {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
 		http.Redirect(w, r, "/signin", http.StatusFound)
 		return
 	}

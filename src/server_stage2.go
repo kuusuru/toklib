@@ -431,6 +431,12 @@ func (s *Server) dramaSaved(id string, profile int64) bool {
 }
 
 func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
+	if !s.viewer(r).SignedIn() {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
+		http.Redirect(w, r, "/signin", http.StatusFound)
+		return
+	}
 	ctx := r.Context()
 	q := CleanText(r.URL.Query().Get("q"), 80)
 	tab := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tab")))
