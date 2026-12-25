@@ -194,6 +194,8 @@ func (s *Server) routes() {
 	// the handoff on the same shell instead of a 404.
 	f("GET /signin/{rest...}", s.handleSignInPage)
 	f("GET /signup/{rest...}", s.handleSignUpPage)
+	f("GET /profile", s.profileGate(s.handleProfilePage))
+	f("GET /api/profile/stats", s.handleAPIProfileStats)
 	f("GET /profiles", s.handleProfilesPage)
 	f("GET /onboarding", s.handleOnboardingPage)
 	f("GET /api/onboarding/genres", s.handleAPIOnboardingGenres)
@@ -361,6 +363,7 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		"player.css":           "text/css; charset=utf-8",
 		"player.js":            "text/javascript; charset=utf-8",
 		"playback-settings.js": "text/javascript; charset=utf-8",
+		"profile.js":           "text/javascript; charset=utf-8",
 		"social.js":            "text/javascript; charset=utf-8",
 		"hq.js":          "text/javascript; charset=utf-8",
 		"admin.js":       "text/javascript; charset=utf-8",

@@ -60,7 +60,7 @@
     <a href="/" class="{{if eq . "home"}}active{{end}}" {{if eq . "home"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a>
     <a href="/discover?tab=categories" class="{{if eq . "discover"}}active{{end}}" {{if eq . "discover"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a>
     <a href="/mylist" class="{{if eq . "mylist"}}active{{end}}" {{if eq . "mylist"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
-    <a href="/profiles" class="{{if eq . "profiles"}}active{{end}}" {{if eq . "profiles"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a>
+    <a href="/profile" class="{{if or (eq . "profile") (eq . "profiles")}}active{{end}}" {{if or (eq . "profile") (eq . "profiles")}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a>
   </nav>
 {{end}}
 
@@ -662,6 +662,244 @@
 </body>
 </html>{{end}}
 
+{{define "profile"}}<!doctype html>
+<html lang="en">
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
+<body class="tl-prof-page"{{if .PublishableKey}} data-clerk-pk="{{.PublishableKey}}" data-clerk-frontend="{{.FrontendAPI}}" data-clerk-script="{{.ClerkScript}}"{{end}}>
+  <div class="tl-prof-desktop-head">{{template "appheader" "profile"}}</div>
+  <header class="tl-prof-topbar">
+    <a class="tl-prof-back" href="/" aria-label="Back">‹</a>
+    <h1>Profile</h1>
+    <span class="tl-prof-spacer" aria-hidden="true"></span>
+  </header>
+
+  <main id="profileRoot" class="tl-prof-wrap" data-profile-id="{{.Profile.ID}}">
+    <aside class="tl-prof-sidebar" aria-label="Profile navigation">
+      <div class="tl-prof-sidehead">
+        <span class="tl-prof-av sm" aria-hidden="true" data-profile-initial>{{.Profile.Initial}}</span>
+        <div style="min-width:0">
+          <strong data-profile-name>{{.Profile.Name}}</strong>
+          <a href="/profiles">Switch profile</a>
+        </div>
+      </div>
+      <nav class="tl-prof-sidenav">
+        <a class="tl-prof-sidelink is-active" href="#account" data-prof-tab="account" aria-current="page">Profile &amp; account</a>
+        <a class="tl-prof-sidelink" href="#playback" data-prof-tab="playback">Playback</a>
+        <a class="tl-prof-sidelink" href="#privacy" data-prof-tab="privacy">Privacy</a>
+        <div class="tl-prof-sidesep" aria-hidden="true"></div>
+        <a class="tl-prof-sidelink" href="/help">Help</a>
+        {{if .IsAdmin}}<a class="tl-prof-sidelink" href="/admin">Admin console</a>{{end}}
+      </nav>
+      <button type="button" class="tl-prof-signout" data-profile-signout>Sign out</button>
+    </aside>
+
+    <div class="tl-prof-mobile">
+      <section class="tl-prof-id" aria-label="Active profile">
+        <span class="tl-prof-av" aria-hidden="true" data-profile-initial>{{.Profile.Initial}}</span>
+        <div class="tl-prof-id-body">
+          <div class="tl-prof-name-row">
+            <h2 class="tl-prof-name" data-profile-name>{{.Profile.Name}}</h2>
+            <span class="tl-badge tl-badge-muted" data-profile-kids-badge {{if not .Profile.IsKids}}hidden{{end}}>Kids</span>
+          </div>
+          <a class="tl-prof-switch" href="/profiles">Switch profile</a>
+        </div>
+      </section>
+
+      <section class="tl-prof-stats" aria-label="Watch stats">
+        <div class="tl-prof-stat"><strong data-stat="episodes">{{.Stats.EpisodesWatched}}</strong><span>Episodes watched</span></div>
+        <div class="tl-prof-stat"><strong data-stat="finished">{{.Stats.DramasFinished}}</strong><span>Dramas finished</span></div>
+        <div class="tl-prof-stat"><strong data-stat="hours">{{.Stats.HoursLabel}}</strong><span>Hours watched</span></div>
+      </section>
+
+      <section class="tl-prof-sec" aria-labelledby="favGenresPhone">
+        <h2 id="favGenresPhone" class="tl-prof-sec-title">Favourite genres</h2>
+        <div data-fav-genres>
+          {{if .FavouriteGenres}}
+          <div class="tl-prof-genres">
+            {{range .FavouriteGenres}}<a class="tl-chip" href="/discover?genre={{.Slug}}">{{.Name}}</a>{{end}}
+          </div>
+          {{else}}
+          <p class="tl-sub">No watch history yet. Watch a few dramas to see your favourite genres. <a href="/discover">Explore Discover</a></p>
+          {{end}}
+        </div>
+      </section>
+
+      <nav class="tl-prof-menu" aria-label="Account and settings">
+        <button type="button" id="openAccountSheet" class="tl-menu-row">
+          <span class="tl-menu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>
+          <span class="tl-menu-body"><strong>Account</strong><small>Edit profile, kids mode and tastes</small></span>
+          <span class="tl-menu-chev" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="tl-menu-row" data-open-playback-settings aria-haspopup="dialog" aria-controls="playbackSettingsSheet">
+          <span class="tl-menu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="currentColor" stroke="none"/></svg></span>
+          <span class="tl-menu-body"><strong>Playback</strong><small>Speed and autoplay</small></span>
+          <span class="tl-prof-menu-sub" data-playback-summary>1x · Autoplay on</span>
+          <span class="tl-menu-chev" aria-hidden="true">›</span>
+        </button>
+        <a class="tl-menu-row" href="/help">
+          <span class="tl-menu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17" r=".8" fill="currentColor"/></svg></span>
+          <span class="tl-menu-body"><strong>Help</strong><small>FAQs and support</small></span>
+          <span class="tl-menu-chev" aria-hidden="true">›</span>
+        </a>
+        {{if .HasPrivacyPage}}
+        <a class="tl-menu-row" href="/pages/privacy">
+          <span class="tl-menu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V7l8-4Z"/></svg></span>
+          <span class="tl-menu-body"><strong>Privacy</strong><small>Privacy policy and data</small></span>
+          <span class="tl-menu-chev" aria-hidden="true">›</span>
+        </a>
+        {{end}}
+        {{if .IsAdmin}}
+        <a class="tl-menu-row" href="/admin">
+          <span class="tl-menu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 14h6"/></svg></span>
+          <span class="tl-menu-body"><strong>Admin console</strong><small>Catalog, reviews and settings</small></span>
+          <span class="tl-menu-chev" aria-hidden="true">›</span>
+        </a>
+        {{end}}
+      </nav>
+
+      <button type="button" class="tl-prof-signout" data-profile-signout>Sign out</button>
+    </div>
+
+    <div class="tl-prof-desktop">
+      <section class="tl-prof-panel is-active" data-prof-panel="account" aria-label="Profile and account">
+        <div class="tl-prof-panel-card">
+          <div class="tl-prof-id" style="border:0;padding:0;background:transparent">
+            <span class="tl-prof-av" aria-hidden="true" data-profile-initial>{{.Profile.Initial}}</span>
+            <div class="tl-prof-id-body">
+              <div class="tl-prof-name-row">
+                <h2 class="tl-prof-name" data-profile-name>{{.Profile.Name}}</h2>
+                <span class="tl-badge tl-badge-muted" data-profile-kids-badge {{if not .Profile.IsKids}}hidden{{end}}>Kids</span>
+              </div>
+              <span class="tl-sub">{{.ProfilesCount}} profile{{if ne .ProfilesCount 1}}s{{end}} on this account</span>
+            </div>
+            <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/profiles">Switch profile</a>
+          </div>
+          <div class="tl-prof-stats">
+            <div class="tl-prof-stat"><strong data-stat="episodes">{{.Stats.EpisodesWatched}}</strong><span>Episodes watched</span></div>
+            <div class="tl-prof-stat"><strong data-stat="finished">{{.Stats.DramasFinished}}</strong><span>Dramas finished</span></div>
+            <div class="tl-prof-stat"><strong data-stat="hours">{{.Stats.HoursLabel}}</strong><span>Hours watched</span></div>
+          </div>
+          <div class="tl-prof-sec">
+            <h3 class="tl-prof-sec-title">Favourite genres</h3>
+            <div data-fav-genres>
+              {{if .FavouriteGenres}}
+              <div class="tl-prof-genres">
+                {{range .FavouriteGenres}}<a class="tl-chip" href="/discover?genre={{.Slug}}">{{.Name}}</a>{{end}}
+              </div>
+              {{else}}
+              <p class="tl-sub">No watch history yet. Watch a few dramas to see your favourite genres. <a href="/discover">Explore Discover</a></p>
+              {{end}}
+            </div>
+          </div>
+        </div>
+
+        <div class="tl-prof-panel-card">
+          <h2>Edit profile</h2>
+          <form class="tl-prof-form" data-profile-edit-form>
+            <label class="tl-field">
+              <span class="tl-label">Profile name</span>
+              <input class="tl-input" type="text" maxlength="20" required value="{{.Profile.Name}}" data-profile-name-input aria-label="Profile name">
+            </label>
+            <label class="tl-toggle-row">
+              <span><strong>Kids profile</strong><small>Hides mature dramas and keeps this profile out of admin tools.</small></span>
+              <input type="checkbox" data-profile-kids-input {{if .Profile.IsKids}}checked{{end}}>
+            </label>
+            <div class="tl-prof-actions">
+              <button type="submit" class="tl-btn tl-btn-primary">Save changes</button>
+              <span class="tl-sub" data-form-status role="status" aria-live="polite"></span>
+            </div>
+          </form>
+          <div class="tl-prof-linklist">
+            <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/mylist">My List &amp; Watch history</a>
+            <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/onboarding">Taste preferences</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="tl-prof-panel" data-prof-panel="playback" aria-label="Playback settings">
+        <div class="tl-prof-panel-card">
+          <h2>Playback</h2>
+          <p class="tl-sub">Changes save automatically on this device and carry across episodes and reloads.</p>
+          <div class="tl-pbs-section" style="max-width:26rem;margin:0">
+            <p id="profSpeedLabel" class="tl-pbs-label">Playback speed</p>
+            <div class="tl-pbs-pills" role="radiogroup" aria-labelledby="profSpeedLabel">
+              <button type="button" class="tl-pbs-pill" role="radio" data-prof-speed="0.75" aria-checked="false">0.75x</button>
+              <button type="button" class="tl-pbs-pill" role="radio" data-prof-speed="1" aria-checked="true">1x</button>
+              <button type="button" class="tl-pbs-pill" role="radio" data-prof-speed="1.25" aria-checked="false">1.25x</button>
+              <button type="button" class="tl-pbs-pill" role="radio" data-prof-speed="1.5" aria-checked="false">1.5x</button>
+              <button type="button" class="tl-pbs-pill" role="radio" data-prof-speed="2" aria-checked="false">2x</button>
+            </div>
+          </div>
+          <div class="tl-pbs-row" style="max-width:26rem">
+            <span id="profAutoplayLabel" class="tl-pbs-row-label">Autoplay next episode</span>
+            <button type="button" id="profAutoplayToggle" class="tl-switch is-on" role="switch" aria-checked="true" aria-labelledby="profAutoplayLabel"><span class="tl-switch-thumb" aria-hidden="true"></span></button>
+          </div>
+          <div class="tl-prof-actions">
+            <button type="button" class="tl-btn tl-btn-ghost tl-btn-sm" data-open-playback-settings aria-haspopup="dialog" aria-controls="playbackSettingsSheet">Open playback sheet</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="tl-prof-panel" data-prof-panel="privacy" aria-label="Privacy settings">
+        <div class="tl-prof-panel-card">
+          <h2>Privacy</h2>
+          <p class="tl-sub">Manage this profile's viewing history and read our privacy policy.</p>
+          <div class="tl-prof-linklist">
+            {{if .HasPrivacyPage}}<a class="tl-btn tl-btn-ghost" href="/pages/privacy">Privacy Policy</a>{{end}}
+            <a class="tl-btn tl-btn-ghost" href="/mylist#history">View watch history</a>
+          </div>
+          <div class="tl-pbs-row" style="align-items:flex-start;flex-direction:column;gap:.6rem">
+            <div>
+              <strong>Clear watch history</strong>
+              <p class="tl-sub">Removes all saved playback positions and finished episode records for this profile.</p>
+            </div>
+            <div class="tl-prof-actions">
+              <button type="button" id="clearHistoryBtn" class="tl-btn tl-btn-danger">Clear watch history</button>
+              <span id="privacyStatus" class="tl-sub" role="status" aria-live="polite"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="accountSheetBackdrop" class="tl-pbs-backdrop" hidden></div>
+  <section id="accountSheet" class="tl-pbs-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="accountSheetTitle">
+    <div class="tl-pbs-grab" aria-hidden="true"></div>
+    <div class="tl-pbs-head">
+      <h2 id="accountSheetTitle" class="tl-pbs-title">Account</h2>
+      <button type="button" id="closeAccountSheet" class="tl-pbs-close" aria-label="Close account">✕</button>
+    </div>
+    <form class="tl-prof-form" data-profile-edit-form>
+      <label class="tl-field">
+        <span class="tl-label">Profile name</span>
+        <input class="tl-input" type="text" maxlength="20" required value="{{.Profile.Name}}" data-profile-name-input aria-label="Profile name">
+      </label>
+      <label class="tl-toggle-row">
+        <span><strong>Kids profile</strong><small>Hides mature dramas and keeps this profile out of admin tools.</small></span>
+        <input type="checkbox" data-profile-kids-input {{if .Profile.IsKids}}checked{{end}}>
+      </label>
+      <button type="submit" class="tl-btn tl-btn-primary tl-btn-block">Save changes</button>
+      <p class="tl-sub" data-form-status role="status" aria-live="polite"></p>
+    </form>
+    <div class="tl-prof-linklist" style="margin-top:.75rem">
+      <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/profiles">Manage all profiles</a>
+      <a class="tl-btn tl-btn-ghost tl-btn-sm" href="/onboarding">Taste preferences</a>
+    </div>
+  </section>
+
+  <nav class="bottomnav tl-prof-bottomnav" aria-label="Main">
+    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
+    <a href="/discover"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a>
+    <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My list</span></a>
+  </nav>
+  <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "playback-settings.js"}}" defer></script>
+  <script src="{{asset "profile.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
+</body>
+</html>{{end}}
+
 {{define "onboarding"}}<!doctype html>
 <html lang="en">
 <head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
@@ -743,7 +981,7 @@
     <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a>
     <a class="active" href="/discover?tab=categories" aria-current="page"><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a>
     <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
-    <a href="/profiles"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a>
+    <a href="/profile"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a>
   </nav>
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "pwa.js"}}" defer></script>
@@ -1323,7 +1561,7 @@
     <section id="likesPanel" hidden aria-label="Liked dramas"><div class="secheadrow"><h2>Liked dramas</h2><span class="sub smallnote">Every heart you tapped</span></div><div id="likesRows"></div></section>
     <section id="listsPanel" hidden aria-label="Your lists"><div class="secheadrow"><h2>My lists</h2><span class="sub smallnote">Your custom lists</span></div><div id="listsRows"></div></section>
   </main>
-  <nav class="bottomnav" aria-label="Main"><a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a><a href="/discover?tab=categories"><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a><a class="active" href="/mylist" aria-current="page"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a><a href="/profiles"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a></nav>
+  <nav class="bottomnav" aria-label="Main"><a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a><a href="/discover?tab=categories"><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a><a class="active" href="/mylist" aria-current="page"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a><a href="/profile"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a></nav>
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "pwa.js"}}" defer></script>
   <script src="{{asset "social.js"}}" defer></script>

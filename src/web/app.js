@@ -2747,7 +2747,7 @@
         if (color) a.style.color = color;
         menu.append(a);
       };
-      addLink('/profiles', 'Profile & settings');
+      addLink('/profile', 'Profile & settings');
       addLink('/mylist', 'Watch history & My List');
       addLink('/onboarding', 'Taste preferences');
       if (s.is_admin) addLink('/admin', 'Admin console', '#fde68a');

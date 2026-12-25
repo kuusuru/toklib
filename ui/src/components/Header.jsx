@@ -12,7 +12,7 @@ export const MOBILE_NAV = [
   ['/', 'Discover', 'home'],
   ['/discover?tab=categories', 'Browse', 'browse'],
   ['/mylist', 'My List', 'mylist'],
-  ['/profiles', 'Profile', 'profile'],
+  ['/profile', 'Profile', 'profile'],
 ];
 
 function NavGlyph({ name }) {
@@ -166,7 +166,7 @@ function ProfileMenu({ session }) {
           ) : (
             <p className="mb-1 border-b border-white/[.08] px-2.5 pb-2 text-sm font-bold text-white">{name}</p>
           )}
-          <a role="menuitem" href="/profiles" className="block rounded-xl px-2.5 py-2 text-sm no-underline hover:bg-white/[.07]">Profile &amp; settings</a>
+          <a role="menuitem" href="/profile" className="block rounded-xl px-2.5 py-2 text-sm no-underline hover:bg-white/[.07]">Profile &amp; settings</a>
           <a role="menuitem" href="/mylist" className="block rounded-xl px-2.5 py-2 text-sm no-underline hover:bg-white/[.07]">Watch history &amp; My List</a>
           <a role="menuitem" href="/onboarding" className="block rounded-xl px-2.5 py-2 text-sm no-underline hover:bg-white/[.07]">Taste preferences</a>
           {session.is_admin ? (

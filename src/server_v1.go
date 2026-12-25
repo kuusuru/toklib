@@ -16,6 +16,7 @@ func (s *Server) routesV1() {
 	f("POST /api/v1/auth/session", s.handleAuthSession)
 	f("POST /api/v1/auth/signout", s.handleAuthSignout)
 	// Profiles.
+	f("GET /api/v1/profile/stats", s.handleAPIProfileStats)
 	f("GET /api/v1/profiles", s.handleAPIProfilesList)
 	f("POST /api/v1/profiles", s.handleAPIProfilesCreate)
 	f("POST /api/v1/profiles/select", s.handleAPIProfilesSelect)
