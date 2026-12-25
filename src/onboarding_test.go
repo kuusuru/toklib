@@ -189,6 +189,43 @@ func TestOnboardingGenreArtworkAPI(t *testing.T) {
 	}
 }
 
+func TestOnboardingGenreArtworkPrefersCachedMedia(t *testing.T) {
+	env := newSignedInStage2TestEnv(t, "active")
+	uncached := "7719000000000000601" // higher views, no cached poster
+	cached := "7719000000000000602"   // lower views, cached poster media
+	putDrama(t, env.st, Drama{ID: uncached, Title: "Cold Hit", Cover: "https://cdn.example/601.jpg", Views: 900, Themes: []DramaTag{{Name: "Alpha"}, {Name: "Beta"}}}, "theme:1", 1)
+	putDrama(t, env.st, Drama{ID: cached, Title: "Warm Hit", Cover: "https://cdn.example/602.jpg", Views: 400, Themes: []DramaTag{{Name: "Alpha"}, {Name: "Beta"}, {Name: "Gamma"}}}, "theme:1", 1)
+	if err := env.st.MediaPut(ProxyStream{Key: "d:" + cached, URL: env.upstream.URL + "/cover/602.jpg", Kind: "image", ContentType: "image/jpeg"}); err != nil {
+		t.Fatal(err)
+	}
+	status, body := env.get(t, "/api/onboarding/genres")
+	if status != http.StatusOK {
+		t.Fatalf("GET onboarding genres = %d body=%s", status, body)
+	}
+	var out struct {
+		Genres []struct {
+			Slug  string `json:"slug"`
+			Image string `json:"image"`
+		} `json:"genres"`
+	}
+	if err := json.Unmarshal([]byte(body), &out); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"alpha": "/s/d/" + cached + "?w=720",   // cached preferred over higher-view cold hit
+		"beta":  "/s/d/" + uncached + "?w=720", // cached one taken: unique unused covered fallback
+		"gamma": "/s/d/" + cached + "?w=720",   // all covered used: cached reused before cold hit
+	}
+	if len(out.Genres) != len(want) {
+		t.Fatalf("genres = %+v, want %d", out.Genres, len(want))
+	}
+	for _, g := range out.Genres {
+		if g.Image != want[g.Slug] {
+			t.Fatalf("genre %q image = %q, want %q", g.Slug, g.Image, want[g.Slug])
+		}
+	}
+}
+
 func TestOnboardingGenreArtworkEmptyCatalogFallback(t *testing.T) {
 	env := newSignedInStage2TestEnv(t, "active")
 	if _, err := env.st.db.Exec(`INSERT INTO genres(slug,name,created_at,updated_at) VALUES('solo','Solo',1,1)`); err != nil {

@@ -70,12 +70,14 @@ type onboardingGenre struct {
 	Image string `json:"image"`
 }
 
-// onboardingCoveredIDs lists every published catalog drama that has poster art,
-// ordered views DESC, id ASC so every choice is deterministic.
+// onboardingCoveredIDs lists every published catalog drama that has poster art.
+// Cached poster media (key d:<id>) is preferred first, then views DESC, id ASC
+// so every choice is deterministic and most chosen images are instant.
 func (s *Store) onboardingCoveredIDs() ([]string, error) {
-	rows, err := s.reader().Query(`SELECT id FROM drama_catalog
-		WHERE hq_status='published' AND TRIM(COALESCE(json_extract(data,'$.cover'),'')) <> ''
-		ORDER BY views DESC, id ASC`)
+	rows, err := s.reader().Query(`SELECT c.id FROM drama_catalog c
+		WHERE c.hq_status='published' AND TRIM(COALESCE(json_extract(c.data,'$.cover'),'')) <> ''
+		ORDER BY CASE WHEN EXISTS(SELECT 1 FROM media m WHERE m.key='d:'||c.id) THEN 0 ELSE 1 END,
+			c.views DESC, c.id ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -94,12 +96,14 @@ func (s *Store) onboardingCoveredIDs() ([]string, error) {
 }
 
 // onboardingGenreDramaIDs maps each genre to its covered dramas in the same
-// deterministic views DESC, id ASC order.
+// deterministic cached-first, then views DESC, id ASC order.
 func (s *Store) onboardingGenreDramaIDs() (map[int64][]string, error) {
 	rows, err := s.reader().Query(`SELECT dg.genre_id, c.id
 		FROM drama_genres dg JOIN drama_catalog c ON c.id=dg.drama_id
 		WHERE c.hq_status='published' AND TRIM(COALESCE(json_extract(c.data,'$.cover'),'')) <> ''
-		ORDER BY dg.genre_id ASC, c.views DESC, c.id ASC`)
+		ORDER BY dg.genre_id ASC,
+			CASE WHEN EXISTS(SELECT 1 FROM media m WHERE m.key='d:'||c.id) THEN 0 ELSE 1 END,
+			c.views DESC, c.id ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -120,9 +124,9 @@ func (s *Store) onboardingGenreDramaIDs() (map[int64][]string, error) {
 
 // assignOnboardingGenreImages picks one poster per genre, preferring a unique
 // covered drama within the genre, then any unused covered drama, then any
-// covered drama (highest views first). Genres are processed in GenreList order,
-// so the first genres claim their best art. fallbackURL is used only when the
-// catalog has no covered drama at all.
+// covered drama. Callers pass candidate lists cached-first, then highest views.
+// Genres are processed in GenreList order, so the first genres claim their best
+// art. fallbackURL is used only when the catalog has no covered drama at all.
 func assignOnboardingGenreImages(genres []Genre, covered []string, byGenre map[int64][]string, fallbackURL string) []onboardingGenre {
 	used := make(map[string]bool, len(covered))
 	out := make([]onboardingGenre, 0, len(genres))
