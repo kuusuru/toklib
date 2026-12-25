@@ -125,6 +125,11 @@ func loadTemplates() (*template.Template, error) {
 		"moneyMajor": func(minor int64) string {
 			return strconv.FormatFloat(float64(minor)/100, 'f', -1, 64)
 		},
+		// money renders stored minor units with their currency for read-only
+		// analytics tables, e.g. R79.50. It never parses user input.
+		"money":   moneyLabel,
+		"percent": analyticsPercent,
+
 		"hubasset": func(name string) string {
 			v := hub[name]
 			if v == "" {

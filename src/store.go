@@ -113,6 +113,10 @@ func OpenStore(path string) (*Store, error) {
 	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN translate_attempts INTEGER NOT NULL DEFAULT 0`)
 	_, _ = db.Exec(`ALTER TABLE drama_catalog ADD COLUMN translate_next_at INTEGER NOT NULL DEFAULT 0`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_drama_catalog_translated_at ON drama_catalog(translated_at)`)
+	// Phase 7: active users read saved progress by profile and last-seen time. The
+	// index belongs here because migrateProfileScope rebuilds the table with a
+	// profile_id key after the migrations run.
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_progress_profile_time ON progress(profile_id, updated_at)`)
 	// Shelf ordering indexes, created after the column migrations because two of them
 	// reference migrated columns (release_at, episodes). Each matches one HomeData query
 	// exactly, so SQLite can read the shelf in order instead of scanning every catalog

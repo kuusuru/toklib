@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -228,6 +229,7 @@ func (s *Server) routes() {
 	f("GET /admin/feed", s.adminOnly(s.handleAdminFeed))
 	f("POST /admin/translations/translate", s.adminOnly(s.handleAdminTranslateNudge))
 	f("POST /admin/settings", s.adminOnly(s.handleAdminSettingsSave))
+	f("GET /admin/settings", s.adminOnly(s.handleAdminSettingsPage))
 	f("GET /admin/api/translations", s.adminOnly(s.handleAdminTranslationsAPI))
 	f("GET /admin/login/qr.png", s.adminOnly(s.handleLoginQR))
 	f("GET /admin/api/login/status", s.adminOnly(s.handleAPILoginStatus))
@@ -280,6 +282,11 @@ func (s *Server) routes() {
 	f("POST /admin/coins/active", s.adminOnly(s.handleAdminCoinActive))
 	f("POST /admin/coins/move", s.adminOnly(s.handleAdminCoinMove))
 	f("GET /admin/orders", s.adminOnly(s.handleAdminOrdersPage))
+	// Phase 7: the single admin console and the analytics views behind the same gate.
+	f("GET /admin/overview", s.adminOnly(s.handleAdminOverviewPage))
+	f("GET /admin/analytics", s.adminOnly(s.handleAdminAnalyticsPage))
+	f("GET /admin/api/overview", s.adminOnly(s.handleAdminOverviewAPI))
+	f("GET /admin/api/analytics", s.adminOnly(s.handleAdminAnalyticsAPI))
 	f("POST /admin/users/role", s.adminOnly(s.handleAdminUserRole))
 	f("POST /admin/users/revoke", s.adminOnly(s.handleAdminUserRevoke))
 	f("GET /api/library", s.handleAPILibrary)
@@ -355,6 +362,14 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) render(w http.ResponseWriter, name string, data any, status int) {
+	// Render into a buffer first so a template error never ships a half page
+	// with a 200 status.
+	var buf bytes.Buffer
+	if err := s.tpl.ExecuteTemplate(&buf, name, data); err != nil {
+		log.Printf("template %s: %v", name, err)
+		http.Error(w, "template error", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// HTML is never edge-cached: Cloudflare honours this even where it would cache by
 	// default extension rules.
@@ -363,9 +378,7 @@ func (s *Server) render(w http.ResponseWriter, name string, data any, status int
 		w.Header().Set("Cache-Control", "no-store")
 	}
 	w.WriteHeader(status)
-	if err := s.tpl.ExecuteTemplate(w, name, data); err != nil {
-		log.Printf("template %s: %v", name, err)
-	}
+	_, _ = w.Write(buf.Bytes())
 }
 
 // renderHead writes the first half of a streamed page: headers, status and the
