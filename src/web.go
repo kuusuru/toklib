@@ -60,12 +60,60 @@ func computeShellVersion(fsys fs.FS) string {
 		if name == "web/sw.js" {
 			b = bytes.ReplaceAll(b, []byte(swVersionPlaceholder), nil)
 		}
+		// The customer shell version covers only the app shell assets. Admin
+		// pages and admin.css/admin.js have their own adminShellVersion, so a
+		// change here never bumps the customer cache or gzip budget.
+		if pathIsAdminAsset(name) {
+			continue
+		}
 		_, _ = h.Write([]byte(name))
 		_, _ = h.Write([]byte{0})
 		_ = binary.Write(h, binary.BigEndian, uint64(len(b)))
 		_, _ = h.Write(b)
 	}
 	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+// adminShellVersion is the same short hash over the admin-only assets. It
+// drives the versioned URLs on /admin* pages via assetAdminURL.
+var adminShellVersion = computeAdminShellVersion()
+
+func computeAdminShellVersion() string {
+	h := sha256.New()
+	var names []string
+	_ = fs.WalkDir(webFS, "web", func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && pathIsAdminAsset(path) {
+			names = append(names, path)
+		}
+		return nil
+	})
+	sort.Strings(names)
+	for _, name := range names {
+		b, err := fs.ReadFile(webFS, name)
+		if err != nil {
+			continue
+		}
+		_, _ = h.Write([]byte(name))
+		_, _ = h.Write([]byte{0})
+		_ = binary.Write(h, binary.BigEndian, uint64(len(b)))
+		_, _ = h.Write(b)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+// pathIsAdminAsset reports whether an embedded web asset is only ever loaded
+// by /admin* pages. pages.html.tmpl is not: it renders the customer app too.
+func pathIsAdminAsset(name string) bool {
+	switch name {
+	case "web/admin.css", "web/admin.js":
+		return true
+	}
+	return false
+}
+
+// assetAdminURL versions admin-only assets with their own hash.
+func assetAdminURL(name string) string {
+	return "/static/" + name + "?v=" + adminShellVersion
 }
 
 func readEmbeddedAsset(name string) ([]byte, error) {
@@ -116,6 +164,7 @@ func loadTemplates() (*template.Template, error) {
 	hub := hubAssetVersions
 	return template.New("pages").Funcs(template.FuncMap{
 		"asset":       assetURL,
+		"assetAdmin":  assetAdminURL,
 		"add":         func(a, b int) int { return a + b },
 		"urlquery":    func(s string) string { return url.QueryEscape(s) },
 		"listPeriods": func() []string { return planBillingPeriods },
@@ -129,6 +178,19 @@ func loadTemplates() (*template.Template, error) {
 		// analytics tables, e.g. R79.50. It never parses user input.
 		"money":   moneyLabel,
 		"percent": analyticsPercent,
+		// Admin visual pass helpers: chart geometry (never parses input) and
+		// the console nav filter.
+		"max":                 maxInt,
+		"sub":                 func(a, b int) int { return a - b },
+		"linePoints":          linePoints,
+		"areaPoints":          areaPoints,
+		"lower":               strings.ToLower,
+		"visibleNav":          visibleNav,
+		"templateCurrent":     templateCurrent,
+		"analyticsBarWidth":   analyticsBarWidth,
+		"analyticsBarVisible": analyticsBarVisible,
+		"daysHaveCount":       daysHaveCount,
+		"analyticsDayCount":   analyticsDayCount,
 
 		"hubasset": func(name string) string {
 			v := hub[name]

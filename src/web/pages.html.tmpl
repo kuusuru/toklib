@@ -96,7 +96,7 @@
 
 {{define "feed"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="feedpage"{{if .Admin}} data-admin="1"{{end}} data-kind="{{.Kind}}" data-series-id="{{if .Series}}{{.Series.ID}}{{end}}" data-start-ms="{{.StartMs}}">
   <header class="topbar overlay">
     <button id="menuBtn" class="iconbtn" type="button" aria-label="Library">☰</button>
@@ -161,7 +161,7 @@
 
 {{define "login"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell"{{if .ClerkPK}} data-clerk-pk="{{.ClerkPK}}" data-clerk-script="{{.ClerkScript}}"{{end}}>
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
@@ -216,15 +216,17 @@
       {{range .Users}}
       <div class="admin-userrow">
         <span class="sub"><strong>{{.MaskedID}}</strong> <span class="admin-badge off">{{.Role}}</span>{{if .Profiles}} · {{range $i, $n := .Profiles}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</span>
-        <form class="inlineform" action="/admin/users/role" method="post">
-          <input type="hidden" name="user_id" value="{{.ID}}">
-          <select name="role" aria-label="Role"><option value="user"{{if eq .Role "user"}} selected{{end}}>user</option><option value="admin"{{if eq .Role "admin"}} selected{{end}}>admin</option></select>
-          <button type="submit">Save role</button>
-        </form>
-        <form class="inlineform" action="/admin/users/revoke" method="post" onsubmit="return confirm('Sign this user out everywhere?')">
-          <input type="hidden" name="user_id" value="{{.ID}}">
-          <button type="submit">Revoke sessions</button>
-        </form>
+        <div class="admin-useracts">
+          <form class="inlineform" action="/admin/users/role" method="post">
+            <input type="hidden" name="user_id" value="{{.ID}}">
+            <select name="role" aria-label="Role"><option value="user"{{if eq .Role "user"}} selected{{end}}>user</option><option value="admin"{{if eq .Role "admin"}} selected{{end}}>admin</option></select>
+            <button type="submit">Save role</button>
+          </form>
+          <form class="inlineform" action="/admin/users/revoke" method="post" data-confirm="Sign this user out everywhere?">
+            <input type="hidden" name="user_id" value="{{.ID}}">
+            <button type="submit">Revoke sessions</button>
+          </form>
+        </div>
       </div>
       {{end}}
       {{if gt .UsersOffset 0}}<a href="/admin?users_offset={{add .UsersOffset -25}}">Previous users</a>{{end}} {{if gt .UsersTotal (add .UsersOffset 25)}}<a href="/admin?users_offset={{add .UsersOffset 25}}">Next users</a>{{end}}
@@ -275,7 +277,7 @@
       </div>
     </div>
 
-    <div class="admin-grid">
+    <div class="admin-grid" id="settings">
       <section class="admin-card" aria-label="Featured and seasonal shelf">
         <h3>Featured / Seasonal Shelf</h3>
         <p class="sub">Status: <span class="admin-badge{{if ne (index .Center.Settings "featured_shelf_enabled") "1"}} warn{{end}}">{{if eq (index .Center.Settings "featured_shelf_enabled") "1"}}Enabled{{else}}Disabled{{end}}</span> · Genre: <strong>{{if index .Center.Settings "featured_shelf_genre"}}{{index .Center.Settings "featured_shelf_genre"}}{{else}}none{{end}}</strong> · Label: <strong>{{if index .Center.Settings "featured_shelf_label"}}{{index .Center.Settings "featured_shelf_label"}}{{else}}genre name{{end}}</strong></p>
@@ -373,13 +375,13 @@
     </div>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
-  <script src="{{asset "admin.js"}}" defer></script>
+  <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
 {{define "admin_genres"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
@@ -446,13 +448,13 @@
     </section>
   </main>
   <script src="{{asset "app.js"}}" defer></script>
-  <script src="{{asset "admin.js"}}" defer></script>
+  <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
 {{define "admin_reviews"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
@@ -1306,7 +1308,7 @@
 
 {{define "admin_hq"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
@@ -1458,10 +1460,11 @@
 </html>{{end}}
 
 {{define "adminnav"}}
+  {{$cur := templateCurrent .}}
   <nav class="admin-nav" aria-label="Admin sections">
-    <a href="/admin/overview">Overview</a>
-    <a href="/admin/analytics">Analytics</a>
-    <a href="/admin">Users &amp; worker</a>
+    <a href="/admin/overview"{{if eq $cur "/admin/overview"}} aria-current="page"{{end}}>Overview</a>
+    <a href="/admin/analytics"{{if eq $cur "/admin/analytics"}} aria-current="page"{{end}}>Analytics</a>
+    <a href="/admin"{{if eq $cur "/admin"}} aria-current="page"{{end}}>Users &amp; worker</a>
     <a href="/admin/reviews">Reviews</a>
     <a href="/admin/help">Help &amp; FAQ</a>
     <a href="/admin/support">Support</a>
@@ -1471,15 +1474,15 @@
     <a href="/admin/plans">Plans</a>
     <a href="/admin/coins">Coins</a>
     <a href="/admin/orders">Orders</a>
-    <a href="/admin/settings">Settings</a>
+    <a href="/admin/settings"{{if eq $cur "/admin/settings"}} aria-current="page"{{end}}>Settings</a>
     <a href="/admin#audit">Audit</a>
-    <a href="/">Open App ↗</a>
+    <a class="admin-navapp" href="/">Open App ↗</a>
   </nav>
 {{end}}
 
 {{define "admin_help"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
@@ -1578,13 +1581,13 @@
       </section>
     </div>
   </main>
-  <script src="{{asset "admin.js"}}" defer></script>
+  <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
 {{define "admin_support"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
@@ -1640,13 +1643,13 @@
       {{if gt .Total (add .Offset 20)}}<a href="/admin/support?status={{.Status}}&amp;q={{urlquery .Query}}&amp;offset={{add .Offset 20}}">Next</a>{{end}}</p>
     {{else}}<p class="admin-empty">No tickets yet. Messages from the public help page land here.</p>{{end}}
   </main>
-  <script src="{{asset "admin.js"}}" defer></script>
+  <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
 {{define "admin_support_ticket"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
@@ -1699,13 +1702,13 @@
       </form>
     </section>
   </main>
-  <script src="{{asset "admin.js"}}" defer></script>
+  <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
 {{define "admin_pages"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
@@ -1776,7 +1779,7 @@
       {{end}}
     </div>
   </main>
-  <script src="{{asset "admin.js"}}" defer></script>
+  <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
@@ -1900,7 +1903,7 @@
 
 {{define "admin_plans"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
@@ -1964,13 +1967,13 @@
     </section>
     {{end}}
   </main>
-  <script src="{{asset "admin.js"}}" defer></script>
+  <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
 {{define "admin_coins"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
@@ -2028,13 +2031,13 @@
     </section>
     {{end}}
   </main>
-  <script src="{{asset "admin.js"}}" defer></script>
+  <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
 {{define "admin_orders"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin">TokLib admin</a>
@@ -2051,51 +2054,53 @@
     <section aria-label="Orders">
       <h2>Orders ({{.OrdersTotal}})</h2>
       {{if .Orders}}
-      <table>
+      <div class="tablewrap"><table>
         <thead><tr><th>Order</th><th>Item</th><th>Amount</th><th>Status</th><th>Profile</th><th>When</th></tr></thead>
         <tbody>
         {{range .Orders}}<tr><td>{{.Code}}</td><td>{{.ItemName}}</td><td>{{.PriceLabel}}</td><td>{{.Status}}{{if .ProviderRef}}<br><span class="sub">{{.ProviderRef}}</span>{{end}}{{if .FailureReason}}<br><span class="sub">{{.FailureReason}}</span>{{end}}</td><td>{{.ProfileID}}</td><td class="sub">{{.When}}</td></tr>{{end}}
         </tbody>
-      </table>
+      </table></div>
       {{else}}<p class="sub">No orders yet.</p>{{end}}
     </section>
     <section aria-label="Receipts">
       <h2>Receipts ({{.ReceiptsTotal}})</h2>
       {{if .Receipts}}
-      <table>
+      <div class="tablewrap"><table>
         <thead><tr><th>Receipt</th><th>Order</th><th>Description</th><th>Amount</th><th>Date</th></tr></thead>
         <tbody>
         {{range .Receipts}}<tr><td>{{.Code}}</td><td>{{.OrderID}}</td><td>{{.Description}}</td><td>{{.PriceLabel}}</td><td class="sub">{{.When}}</td></tr>{{end}}
         </tbody>
-      </table>
+      </table></div>
       {{else}}<p class="sub">No receipts yet.</p>{{end}}
     </section>
     <section aria-label="Entitlements">
       <h2>Entitlements ({{.EntitlementsTotal}})</h2>
       {{if .Entitlements}}
-      <table>
+      <div class="tablewrap"><table>
         <thead><tr><th>ID</th><th>Kind</th><th>Profile</th><th>Drama</th><th>Until</th><th>Granted</th></tr></thead>
         <tbody>
         {{range .Entitlements}}<tr><td>{{.ID}}</td><td>{{.Kind}}</td><td>{{.ProfileID}}</td><td>{{if .DramaID}}{{.DramaID}}{{else}}all{{end}}</td><td>{{.Until}}</td><td class="sub">{{.Granted}}</td></tr>{{end}}
         </tbody>
-      </table>
+      </table></div>
       {{else}}<p class="sub">No entitlements yet.</p>{{end}}
     </section>
     <p>{{if gt .Offset 0}}<a href="/admin/orders?offset={{add .Offset -25}}">Previous</a>{{end}} {{if gt .OrdersTotal (add .Offset 25)}}<a href="/admin/orders?offset={{add .Offset 25}}">Next</a>{{end}}</p>
   </main>
-  <script src="{{asset "admin.js"}}" defer></script>
+  <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
 {{define "admin_console_nav"}}
   <nav class="admin-console-nav" aria-label="Admin console subsystems">
-    {{range .Nav}}
-    <a class="admin-navcard" href="{{.Href}}">
-      <span class="admin-kpi-label">{{.Group}}</span>
+    {{range visibleNav .Nav}}
+    {{if .Current}}{{else}}
+    <a class="admin-navcard" href="{{.Href}}"{{if .Badge}} aria-label="{{.Label}}, {{.Badge}}"{{end}}>
+      <span class="admin-navcard-top"><span class="admin-kpi-label">{{.Group}}</span>{{if .Badge}}<span class="admin-badge">{{.Badge}}</span>{{end}}</span>
       <span class="admin-navlabel">{{.Label}}</span>
       {{if .Count}}<span class="admin-kpi-val">{{.Count}}</span>{{end}}
       <span class="admin-kpi-sub">{{.Note}}</span>
     </a>
+    {{end}}
     {{end}}
   </nav>
 {{end}}
@@ -2104,17 +2109,17 @@
   {{if .Orders}}
   <div class="tablewrap">
   <table>
-    <thead><tr><th>Order</th><th>User</th><th>Plan / item</th><th>Amount</th><th>Status</th><th>Provider</th><th>When</th></tr></thead>
+    <thead><tr><th>Order</th><th>User</th><th>Plan / item</th><th>Amount</th><th>Status</th><th>Pay method</th><th>When (UTC)</th></tr></thead>
     <tbody>
     {{range .Orders}}
     <tr>
       <td>#{{.ID}}</td>
-      <td>{{if .UserMasked}}{{.UserMasked}}{{else}}user #{{.UserID}}{{end}}{{if .ProfileID}}<br><span class="sub">profile #{{.ProfileID}}</span>{{end}}</td>
+      <td class="admin-usercell">{{if .UserMasked}}{{.UserMasked}}{{else}}user #{{.UserID}}{{end}}{{if .ProfileID}}<br><span class="sub">profile #{{.ProfileID}}</span>{{end}}</td>
       <td>{{.ItemName}}</td>
       <td>{{.AmountLabel}}</td>
       <td><span class="statuspill {{.StatusClass}}">{{.Status}}</span></td>
-      <td>{{.Provider}}{{if .Placeholder}}<br><span class="sub">test order · not real money</span>{{end}}</td>
-      <td class="sub">{{.CreatedAt}}</td>
+      <td>{{.Provider}}{{if .Placeholder}}<br><span class="sub nowrap">test order · not real money</span>{{end}}</td>
+      <td class="sub nowrap">{{.WhenText}}</td>
     </tr>
     {{end}}
     </tbody>
@@ -2129,7 +2134,7 @@
 
 {{define "admin_overview"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin/overview">TokLib admin</a>
@@ -2139,81 +2144,93 @@
     <a class="modeswitch" href="/admin/plans">Plans</a>
     {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
   </header>
-  <main class="loginwrap">
+  <main class="loginwrap admin-console">
     {{template "adminnav" .}}
-    <div class="admin-hero">
-      <h1>Admin overview</h1>
-      <p class="sub">One console for every admin subsystem. Counts are all-time unless the window says otherwise ({{.WindowFrom}} to {{.WindowTo}}, {{.Days}} days UTC).</p>
+    <div class="admin-hero admin-overview-hero">
+      <div>
+        <h1>Admin overview</h1>
+        <p class="sub">One console for every admin subsystem. Counts are all-time unless the window says otherwise ({{.WindowFrom}} to {{.WindowTo}} UTC).</p>
+      </div>
+      <form class="admin-form-row admin-window" method="get" action="/admin/overview">
+        <label><span>Window</span>
+          <select name="days" data-autosubmit>
+            {{$d := .Days}}
+            {{range .DaysOptions}}<option value="{{.}}"{{if eq . $d}} selected{{end}}>{{.}} days</option>{{end}}
+            {{if not (or (eq $d 7) (eq $d 30) (eq $d 60) (eq $d 90))}}<option value="{{$d}}" selected>{{$d}} days</option>{{end}}
+          </select>
+        </label>
+        <noscript><button type="submit">Apply</button></noscript>
+      </form>
     </div>
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
     {{if .Flash}}<p class="sub" role="status">{{.Flash}}</p>{{end}}
 
-    <section aria-label="Headline counts">
-      <h2>Headline counts</h2>
-      <div class="admin-kpis">
-        <div class="admin-kpi"><span class="admin-kpi-label">Revenue (paid, stored)</span><span class="admin-kpi-val">{{.Revenue.RealRevenueText}}</span><span class="admin-kpi-sub">{{.Revenue.PlaceholderText}}</span></div>
-        <div class="admin-kpi"><span class="admin-kpi-label">Paid orders</span><span class="admin-kpi-val">{{.Revenue.RealPaidOrders}}</span><span class="admin-kpi-sub">real provider · {{.Revenue.PlaceholderCnt}} placeholder</span></div>
-        <div class="admin-kpi"><span class="admin-kpi-label">Users</span><span class="admin-kpi-val">{{.Counts.Users}}</span><span class="admin-kpi-sub">{{.Counts.Profiles}} profiles · {{.Counts.KidsProfiles}} kids</span></div>
-        <div class="admin-kpi"><span class="admin-kpi-label">Active (30 days)</span><span class="admin-kpi-val">{{.Users.Active30d}}</span><span class="admin-kpi-sub">{{.Counts.Sessions}} live sessions</span></div>
-        <div class="admin-kpi"><span class="admin-kpi-label">Orders</span><span class="admin-kpi-val">{{.Counts.Orders}}</span><span class="admin-kpi-sub">{{.Counts.PaidOrders}} paid · {{.Counts.Orders}} total</span></div>
-        <div class="admin-kpi"><span class="admin-kpi-label">Plays (window)</span><span class="admin-kpi-val">{{.Activity.PlaysTotal}}</span><span class="admin-kpi-sub">{{.Activity.ProgressTotal}} progress saves</span></div>
-        <div class="admin-kpi"><span class="admin-kpi-label">Plans &amp; coin packs</span><span class="admin-kpi-val">{{.Counts.Plans}} · {{.Counts.CoinPacks}}</span><span class="admin-kpi-sub">coins stay off (coinsEnabled=false)</span></div>
-        <div class="admin-kpi"><span class="admin-kpi-label">Support open</span><span class="admin-kpi-val">{{.Counts.SupportOpen}}</span><span class="admin-kpi-sub">{{.Counts.HelpTopics}} help topics · {{.Counts.HelpFAQs}} FAQs</span></div>
-        <div class="admin-kpi"><span class="admin-kpi-label">Pages &amp; audit</span><span class="admin-kpi-val">{{.Counts.Pages}} · {{.Counts.AuditRows}}</span><span class="admin-kpi-sub">legal/FAQ pages · audit rows</span></div>
+    <section aria-label="Headline counts" class="admin-overview-grid">
+      <div class="admin-overview-main">
+        <h2>Headline counts</h2>
+        <div class="admin-kpis admin-kpis-lead">
+          <div class="admin-kpi admin-kpi-hero"><span class="admin-kpi-label">Revenue (paid, stored)</span><span class="admin-kpi-val">{{.Revenue.RealRevenueText}}</span><span class="admin-kpi-sub">{{.Revenue.PlaceholderText}}</span></div>
+          <div class="admin-kpi"><span class="admin-kpi-label">Paid orders</span><span class="admin-kpi-val">{{.Revenue.RealPaidOrders}}</span><span class="admin-kpi-sub">real provider · {{.Revenue.PlaceholderCnt}} placeholder</span></div>
+          <div class="admin-kpi"><span class="admin-kpi-label">Users</span><span class="admin-kpi-val">{{.Counts.Users}}</span><span class="admin-kpi-sub">{{.Counts.Profiles}} profiles · {{.Counts.KidsProfiles}} kids</span></div>
+          <div class="admin-kpi"><span class="admin-kpi-label">Active (30 days)</span><span class="admin-kpi-val">{{.Users.Active30d}}</span><span class="admin-kpi-sub">{{.Counts.Sessions}} live sessions</span></div>
+          <div class="admin-kpi"><span class="admin-kpi-label">Orders</span><span class="admin-kpi-val">{{.Counts.Orders}}</span><span class="admin-kpi-sub">{{.Counts.PaidOrders}} paid · {{.Counts.Orders}} total</span></div>
+          <div class="admin-kpi"><span class="admin-kpi-label">Plays (window)</span><span class="admin-kpi-val">{{.Activity.PlaysTotal}}</span><span class="admin-kpi-sub">{{.Activity.ProgressTotal}} progress saves</span></div>
+        </div>
+        <h3 class="admin-overline">Also in the console</h3>
+        <div class="admin-kpis admin-kpis-quiet">
+          <div class="admin-kpi"><span class="admin-kpi-label">Plans &amp; coin packs</span><span class="admin-kpi-val">{{.Counts.Plans}} · {{.Counts.CoinPacks}}</span><span class="admin-kpi-sub">coins stay off</span></div>
+          <div class="admin-kpi"><span class="admin-kpi-label">Support open</span><span class="admin-kpi-val">{{.Counts.SupportOpen}}</span><span class="admin-kpi-sub">{{.Counts.HelpTopics}} help topics · {{.Counts.HelpFAQs}} FAQs</span></div>
+          <div class="admin-kpi"><span class="admin-kpi-label">Pages &amp; audit</span><span class="admin-kpi-val">{{.Counts.Pages}} · {{.Counts.AuditRows}}</span><span class="admin-kpi-sub">pages · audit entries</span></div>
+        </div>
       </div>
+      <aside class="admin-overview-side" aria-label="Revenue snapshot">
+        <h2>Revenue · {{.Days}} days</h2>
+        <p class="sub">Paid orders only, from the stored order amount, each currency on its own. Test orders are counted separately and are not income.</p>
+        <div class="admin-kpis admin-kpis-stack">
+          <div class="admin-kpi"><span class="admin-kpi-label">Real revenue</span><span class="admin-kpi-val">{{if .ShowReal}}{{.Revenue.RealRevenueText}}{{else}}0{{end}}</span><span class="admin-kpi-sub">{{.Revenue.RealPaidOrders}} paid order(s) on a real provider</span></div>
+          <div class="admin-kpi admin-kpi-test"><span class="admin-kpi-label">Placeholder orders (test only, NOT real money)</span><span class="admin-kpi-val">{{if .Revenue.PlaceholderCnt}}{{.Revenue.PlaceholderCnt}}{{else}}0{{end}}</span><span class="admin-kpi-sub">{{if .Revenue.PlaceholderCnt}}{{.Revenue.PlaceholderMoneyText}} stored on test orders · never counted as real revenue{{else}}none in this window{{end}}</span></div>
+          {{range .Revenue.ByCurrency}}
+          <div class="admin-kpi"><span class="admin-kpi-label">{{.Currency}} paid (stored)</span><span class="admin-kpi-val">{{.Label}}</span><span class="admin-kpi-sub">{{if .RealOrders}}{{.RealOrders}} real paid{{else}}0 real paid{{end}} · {{.PlaceholderOrders}} test</span></div>
+          {{end}}
+        </div>
+        {{if .Revenue.ByPlan}}
+        <h3 class="admin-overline">Revenue by plan</h3>
+        <ul class="admin-planlist">
+          {{range .Revenue.ByPlan}}<li><span class="admin-planlist-name">{{.PlanName}} <span class="sub">{{.Currency}} · {{.PlaceholderCnt}} test</span></span><span class="admin-planlist-val">{{.RealLabel}}</span></li>{{end}}
+        </ul>
+        {{end}}
+        <a class="modeswitch admin-link-arrow" href="/admin/analytics?days={{.Days}}">Open analytics →</a>
+      </aside>
     </section>
 
     <section aria-label="Admin subsystems">
-      <h2>Admin subsystems</h2>
+      <div class="admin-panelhead">
+        <h2>Admin subsystems</h2>
+        <span class="sub">Jump to any part of the console</span>
+      </div>
       {{template "admin_console_nav" .}}
     </section>
 
-    <section aria-label="Revenue snapshot">
-      <h2>Revenue · {{.Days}} days</h2>
-      <p class="sub">Paid orders only, summed from the stored order amount in its own currency. Test orders from the placeholder provider are counted separately and are not income.</p>
-      <div class="admin-kpis">
-        <div class="admin-kpi"><span class="admin-kpi-label">Real revenue</span><span class="admin-kpi-val">{{if .ShowReal}}{{.Revenue.RealRevenueText}}{{else}}0{{end}}</span><span class="admin-kpi-sub">{{.Revenue.RealPaidOrders}} paid order(s) on a real provider</span></div>
-        <div class="admin-kpi"><span class="admin-kpi-label">Placeholder orders</span><span class="admin-kpi-val">{{.Revenue.PlaceholderCnt}}</span><span class="admin-kpi-sub">{{if .Revenue.PlaceholderCnt}}{{.Revenue.PlaceholderMoneyText}} in test orders · not real money{{else}}none yet{{end}}</span></div>
-        {{range .Revenue.ByCurrency}}
-        <div class="admin-kpi"><span class="admin-kpi-label">{{.Currency}} paid (stored)</span><span class="admin-kpi-val">{{.Label}}</span><span class="admin-kpi-sub">{{.Orders}} paid order(s) · {{.RealOrders}} real · {{.PlaceholderOrders}} placeholder</span></div>
-        {{end}}
-      </div>
-      {{if .Revenue.ByPlan}}
-      <div class="tablewrap">
-      <table>
-        <thead><tr><th>Plan</th><th>Currency</th><th>Real revenue</th><th>Real paid orders</th><th>Placeholder paid (test)</th></tr></thead>
-        <tbody>
-        {{range .Revenue.ByPlan}}<tr><td>{{.PlanName}}</td><td>{{.Currency}}</td><td>{{.RealLabel}}</td><td>{{.RealOrders}}</td><td>{{.PlaceholderLabel}} · {{.PlaceholderCnt}}</td></tr>{{end}}
-        </tbody>
-      </table>
-      </div>
-      {{else}}<p class="sub">No paid orders in this window.</p>{{end}}
-      <p><a class="modeswitch" href="/admin/analytics?days={{.Days}}">Open analytics</a></p>
-    </section>
-
     <section aria-label="Recent orders">
-      <h2>Recent orders ({{.OrdersTotal}})</h2>
-      <p class="sub">Newest first, 20 per page. Each line shows the payer, the plan, the stored amount, the status and the provider. No card data is stored or shown.</p>
+      <div class="admin-panelhead">
+        <h2>Recent orders ({{.OrdersTotal}})</h2>
+        <span class="sub">Newest first, 20 per page · showing {{len .Orders}} now</span>
+      </div>
       {{template "admin_orders_table" .OrdersView}}
       <p class="pager">
-        {{if .HasOrderPrev}}<a href="/admin/overview?orders_offset={{.OrderPrevOff}}&amp;days={{.Days}}">Previous</a>{{end}}
-        <span class="pagerinfo">Showing {{len .Orders}} of {{.OrdersTotal}}</span>
-        {{if .HasOrderNext}}<a href="/admin/overview?orders_offset={{.OrderNextOff}}&amp;days={{.Days}}">Next</a>{{end}}
+        {{if .HasOrderPrev}}<a href="/admin/overview?orders_offset={{.OrderPrevOff}}&amp;days={{.Days}}">← Previous</a>{{end}}
+        <span class="pagerinfo">Showing {{len .Orders}} of {{.OrdersTotal}}{{if .Orders}} · orders #{{.OrderFrom}} to #{{.OrderTo}}{{end}}</span>
+        {{if .HasOrderNext}}<a href="/admin/overview?orders_offset={{.OrderNextOff}}&amp;days={{.Days}}">Next →</a>{{end}}
       </p>
     </section>
-
-    <section aria-label="Settings">
-      <h2>Settings</h2>
-      <p class="sub">Translation, player UX, paywall and shelf panels live on the existing admin dashboard: <a href="/admin">open the admin dashboard</a>. Payment settings (plans, coin packs, orders) are unchanged by this phase.</p>
-    </section>
   </main>
-  <script src="{{asset "admin.js"}}" defer></script>
+  <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
 {{define "admin_analytics"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin/overview">TokLib admin</a>
@@ -2222,126 +2239,209 @@
     <a class="modeswitch" href="/admin/orders">Orders</a>
     {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
   </header>
-  <main class="loginwrap">
+  <main class="loginwrap admin-console">
     {{template "adminnav" .}}
-    <div class="admin-hero">
-      <h1>Analytics</h1>
-      <p class="sub">Read-only aggregates over the existing tables: orders, users, profiles, play_events, progress and drama_catalog. Window {{.WindowFrom}} to {{.WindowTo}} ({{.Days}} days, UTC).</p>
+    <div class="admin-hero admin-overview-hero">
+      <div>
+        <h1>Analytics</h1>
+        <p class="sub">Read-only totals from orders, users, profiles, plays, progress and the drama catalog. Checking {{.WindowFrom}} to {{.WindowTo}} UTC.</p>
+      </div>
+      <form class="admin-form-row admin-window" method="get" action="/admin/analytics">
+        <label><span>Window</span>
+          <select name="days" data-autosubmit>
+            {{$d := .Days}}
+            {{range .DaysOptions}}<option value="{{.}}"{{if eq . $d}} selected{{end}}>{{.}} days</option>{{end}}
+            {{if not (or (eq $d 7) (eq $d 30) (eq $d 60) (eq $d 90))}}<option value="{{$d}}" selected>{{$d}} days</option>{{end}}
+          </select>
+        </label>
+        <noscript><button type="submit">Apply</button></noscript>
+      </form>
     </div>
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-    <form class="admin-form-row" method="get" action="/admin/analytics">
-      <label>Window (days, 1–{{.DaysMax}}) <input name="days" type="number" min="{{.DaysMin}}" max="{{.DaysMax}}" value="{{.Days}}"></label>
-      <button type="submit">Apply</button>
-    </form>
 
-    <section aria-label="Revenue">
+    <nav class="admin-anchors" aria-label="On this page">
+      <a href="#revenue">Revenue</a>
+      <a href="#users">Users</a>
+      <a href="#orders">Orders</a>
+      <a href="#activity">Activity</a>
+    </nav>
+
+    <section aria-label="Revenue" id="revenue">
       <h2>Revenue</h2>
-      <p class="sub">Source: orders where status='paid', grouped by UTC day of paid_at and by plan. Amounts are the server-stored amount_minor in their own currency; currencies are never added together. A pending, failed or declined order counts for nothing.</p>
+      <p class="sub">Paid orders only, grouped by UTC day of payment and by plan. Amounts are the stored server amount in each currency, never added across currencies. Pending, failed and declined orders count for nothing.</p>
       <div class="admin-kpis">
-        <div class="admin-kpi"><span class="admin-kpi-label">Real revenue</span><span class="admin-kpi-val">{{if .ShowReal}}{{.Revenue.RealRevenueText}}{{else}}0{{end}}</span><span class="admin-kpi-sub">{{.Revenue.RealPaidOrders}} paid order(s) on a real provider</span></div>
-        <div class="admin-kpi"><span class="admin-kpi-label">{{.PlaceholderLabel}}</span><span class="admin-kpi-val">{{.Revenue.PlaceholderCnt}}</span><span class="admin-kpi-sub">{{if .Revenue.PlaceholderCnt}}{{.Revenue.PlaceholderMoneyText}} stored on test orders · never counted as real revenue{{else}}none in this window{{end}}</span></div>
+        <div class="admin-kpi admin-kpi-hero"><span class="admin-kpi-label">Real revenue</span><span class="admin-kpi-val">{{if .ShowReal}}{{.Revenue.RealRevenueText}}{{else}}0{{end}}</span><span class="admin-kpi-sub">{{.Revenue.RealPaidOrders}} paid order(s) on a real provider</span></div>
+        <div class="admin-kpi admin-kpi-test"><span class="admin-kpi-label">Placeholder orders (test only, NOT real money)</span><span class="admin-kpi-val">{{.Revenue.PlaceholderCnt}}</span><span class="admin-kpi-sub">{{if .Revenue.PlaceholderCnt}}{{.Revenue.PlaceholderMoneyText}} stored on test orders · never counted as real revenue{{else}}none in this window{{end}}</span></div>
       </div>
       {{if .Revenue.ByCurrency}}
       <div class="tablewrap">
       <table>
-        <thead><tr><th>Currency</th><th>Real revenue</th><th>Real paid orders</th><th>Placeholder orders (test only)</th></tr></thead>
+        <thead><tr><th>Currency</th><th class="num">Real revenue</th><th class="num">Real paid orders</th><th class="num">Placeholder orders (test)</th></tr></thead>
         <tbody>
-        {{range .Revenue.ByCurrency}}<tr><td>{{.Currency}}</td><td>{{.RealLabel}}</td><td>{{.RealOrders}}</td><td>{{.PlaceholderLabel}} · {{.PlaceholderOrders}} test order(s)</td></tr>{{end}}
+        {{range .Revenue.ByCurrency}}<tr><td>{{.Currency}}</td><td class="num">{{.RealLabel}}</td><td class="num">{{.RealOrders}}</td><td class="num">{{.PlaceholderLabel}} · {{.PlaceholderOrders}} test</td></tr>{{end}}
         </tbody>
       </table>
       </div>
       {{else}}<p class="sub">R0 · no paid orders in this window.</p>{{end}}
       <h3>Revenue by day (real providers only)</h3>
       {{if .Revenue.PrimaryCurrency}}
-      <div class="tablewrap">
-      <table>
-        <thead><tr><th>Day</th><th>Real revenue ({{.Revenue.PrimaryCurrency}})</th><th>Real paid orders</th></tr></thead>
-        <tbody>
         {{$cur := .Revenue.PrimaryCurrency}}
-        {{range .Revenue.RealDays}}<tr><td>{{.Day}}</td><td>{{.AmountText $cur}}</td><td>{{.Count}}</td></tr>{{end}}
-        </tbody>
-      </table>
-      </div>
+        {{$max := .Revenue.RealDaysMax}}
+        {{$any := daysHaveCount .Revenue.RealDays true}}
+        {{if and $any (gt $max 0)}}
+        <div class="admin-bars" role="table" aria-label="Real revenue by day in {{$cur}}">
+          <div class="admin-bars-row admin-bars-head" role="row"><span role="columnheader">Day</span><span role="columnheader">Share of peak</span><span role="columnheader" class="num">Paid</span></div>
+          {{range .Revenue.RealDays}}{{if gt .Amount 0}}<div class="admin-bars-row" role="row">
+            <span class="admin-bars-day" role="cell">{{.Day}}</span>
+            <span class="admin-bars-track{{if analyticsBarVisible (analyticsDayCount . true) $max}} has-val{{end}}" role="cell"><span class="admin-bars-rail"><span class="admin-bars-fill" style="--w:{{if analyticsBarVisible (analyticsDayCount . true) $max}}{{max 3 (analyticsBarWidth (analyticsDayCount . true) $max)}}{{else}}0{{end}}%"></span></span><span class="admin-bars-val">{{.AmountText $cur}}</span></span>
+            <span class="admin-bars-n num" role="cell">{{.Count}}</span>
+          </div>{{end}}{{end}}
+        </div>
+        <p class="sub admin-bars-note">Days with no paid orders are left out.</p>
+        {{else}}
+        <p class="admin-empty"><strong>No real revenue in this window.</strong> Paid orders on a real provider will appear here by day.</p>
+        {{end}}
       {{else}}<p class="sub">No revenue rows for this window.</p>{{end}}
       <h3>Revenue by plan</h3>
       {{if .Revenue.ByPlan}}
       <div class="tablewrap">
       <table>
-        <thead><tr><th>Plan</th><th>Currency</th><th>Real revenue</th><th>Real paid orders</th><th>Placeholder paid (test)</th></tr></thead>
+        <thead><tr><th>Plan</th><th>Currency</th><th class="num">Real revenue</th><th class="num">Real paid orders</th><th class="num">Placeholder paid (test)</th></tr></thead>
         <tbody>
-        {{range .Revenue.ByPlan}}<tr><td>{{.PlanName}}</td><td>{{.Currency}}</td><td>{{.RealLabel}}</td><td>{{.RealOrders}}</td><td>{{.PlaceholderLabel}} · {{.PlaceholderCnt}}</td></tr>{{end}}
+        {{range .Revenue.ByPlan}}<tr><td>{{.PlanName}}</td><td>{{.Currency}}</td><td class="num">{{.RealLabel}}</td><td class="num">{{.RealOrders}}</td><td class="num">{{.PlaceholderLabel}} · {{.PlaceholderCnt}}</td></tr>{{end}}
         </tbody>
       </table>
       </div>
       {{else}}<p class="sub">No paid plan orders in this window.</p>{{end}}
     </section>
 
-    <section aria-label="Users">
+    <section aria-label="Users" id="users">
       <h2>Users</h2>
-      <p class="sub">Users: count of users.created_at per UTC day. Profiles: profiles.is_kids split. Active: distinct profiles with saved progress in the last 30 days, plus profiles holding a live session.</p>
+      <p class="sub">Sign-ups count accounts created per UTC day. Active means a profile with saved progress in the last 30 days, or a live session.</p>
       <div class="admin-kpis">
         <div class="admin-kpi"><span class="admin-kpi-label">Sign-ups (window)</span><span class="admin-kpi-val">{{.Users.SignupsTotal}}</span><span class="admin-kpi-sub">accounts created</span></div>
         <div class="admin-kpi"><span class="admin-kpi-label">Profiles</span><span class="admin-kpi-val">{{.Users.Profiles}}</span><span class="admin-kpi-sub">{{.Users.NormalProfiles}} normal · {{.Users.KidsProfiles}} kids</span></div>
         <div class="admin-kpi"><span class="admin-kpi-label">Active (30 days)</span><span class="admin-kpi-val">{{.Users.Active30d}}</span><span class="admin-kpi-sub">profiles with progress</span></div>
-        <div class="admin-kpi"><span class="admin-kpi-label">Live sessions</span><span class="admin-kpi-val">{{.Users.ActiveSessions}}</span><span class="admin-kpi-sub">unrevoked, unexpired</span></div>
+        <div class="admin-kpi"><span class="admin-kpi-label">Live sessions</span><span class="admin-kpi-val">{{.Users.ActiveSessions}}</span><span class="admin-kpi-sub">signed in, not expired</span></div>
       </div>
-      <div class="tablewrap">
-      <table>
-        <thead><tr><th>Day</th><th>Sign-ups</th></tr></thead>
-        <tbody>
-        {{$max := .Users.SignupsMax}}
-        {{range .Users.SignupsByDay}}<tr><td>{{.Day}}</td><td>{{.Count}}</td></tr>{{end}}
-        </tbody>
-      </table>
+      <h3>Sign-ups by day</h3>
+      {{$smax := .Users.SignupsMax}}
+      {{if daysHaveCount .Users.SignupsByDay false}}
+      <div class="admin-bars" role="table" aria-label="Sign-ups by day">
+        <div class="admin-bars-row admin-bars-head" role="row"><span role="columnheader">Day</span><span role="columnheader">Share of peak</span><span role="columnheader" class="num">Sign-ups</span></div>
+        {{range .Users.SignupsByDay}}{{if gt .Count 0}}<div class="admin-bars-row" role="row">
+          <span class="admin-bars-day" role="cell">{{.Day}}</span>
+          <span class="admin-bars-track" role="cell"><span class="admin-bars-rail"><span class="admin-bars-fill" style="--w:{{if analyticsBarVisible .Count $smax}}{{max 3 (analyticsBarWidth .Count $smax)}}{{else}}0{{end}}%"></span></span></span>
+          <span class="admin-bars-n num" role="cell">{{.Count}}</span>
+        </div>{{end}}{{end}}
       </div>
+      <p class="sub admin-bars-note">Days with no sign-ups are left out.</p>
+      {{else}}
+      <p class="admin-empty"><strong>No sign-ups in this window.</strong> New accounts will appear here by day.</p>
+      {{end}}
+      {{if eq .Line "signups"}}
+      <h3>Sign-ups trend</h3>
+      {{template "admin_line_chart" .}}
+      {{end}}
     </section>
 
-    <section aria-label="Orders">
+    <section aria-label="Orders" id="orders">
       <h2>Recent orders</h2>
-      <p class="sub">Source: orders joined to users, plans and coin_packs. Newest first, 20 per page. No card data is stored anywhere, so none is shown.</p>
+      <p class="sub">Newest first, 20 per page. No card details are stored anywhere, so none are shown.</p>
       {{template "admin_orders_table" .}}
       <p class="pager">
-        {{if gt .Offset 0}}<a href="/admin/analytics?days={{.Days}}&amp;offset={{.PrevOffset}}">Previous</a>{{end}}
-        <span class="pagerinfo">Showing {{len .Orders}} of {{.OrdersTot}}</span>
-        {{if .HasNext}}<a href="/admin/analytics?days={{.Days}}&amp;offset={{.NextOffset}}">Next</a>{{end}}
+        {{if gt .Offset 0}}<a href="/admin/analytics?days={{.Days}}&amp;offset={{.PrevOffset}}">← Previous</a>{{end}}
+        <span class="pagerinfo">Showing {{len .Orders}} of {{.OrdersTot}}{{if .Orders}} · orders #{{.OrderFrom}} to #{{.OrderTo}}{{end}}</span>
+        {{if .HasNext}}<a href="/admin/analytics?days={{.Days}}&amp;offset={{.NextOffset}}">Next →</a>{{end}}
       </p>
     </section>
 
-    <section aria-label="Activity">
+    <section aria-label="Activity" id="activity">
       <h2>Activity</h2>
-      <p class="sub">Plays: play_events rows per UTC day (RecordPlay writes one per viewed drama with a 30-minute dedupe). Progress: progress rows saved per UTC day. Top dramas: play_events count in the window, with the catalog's stored lifetime views and likes beside it. play_events keeps 90 days.</p>
+      <p class="sub">Plays: play_events rows per UTC day (one per drama viewed, deduplicated for 30 minutes). Progress: progress rows saved per UTC day. Top dramas: play_events count in the window next to the catalog's lifetime views and likes. play_events keeps 90 days.</p>
       <div class="admin-kpis">
         <div class="admin-kpi"><span class="admin-kpi-label">Plays (window)</span><span class="admin-kpi-val">{{.Activity.PlaysTotal}}</span><span class="admin-kpi-sub">play_events rows</span></div>
         <div class="admin-kpi"><span class="admin-kpi-label">Progress saves</span><span class="admin-kpi-val">{{.Activity.ProgressTotal}}</span><span class="admin-kpi-sub">progress rows updated</span></div>
       </div>
-      <div class="tablewrap">
-      <table>
-        <thead><tr><th>Day</th><th>Plays</th><th>Progress saves</th></tr></thead>
-        <tbody>
-        {{range $i, $d := .Activity.PlaysByDay}}<tr><td>{{$d.Day}}</td><td>{{$d.Count}}</td><td>{{(index $.Activity.ProgressByDay $i).Count}}</td></tr>{{end}}
-        </tbody>
-      </table>
+      <h3>Plays and progress saves by day</h3>
+      {{$pmax := .Activity.PlaysMax}}
+      {{$rmax := .Activity.ProgressMax}}
+      {{if daysHaveCount .Activity.PlaysByDay false}}
+      <div class="admin-bars admin-bars-duo" role="table" aria-label="Plays and progress saves by day">
+        <div class="admin-bars-row admin-bars-head" role="row"><span role="columnheader">Day</span><span role="columnheader"><span class="admin-key admin-key-plays"></span>Plays</span><span role="columnheader"><span class="admin-key admin-key-saves"></span>Progress saves</span><span role="columnheader" class="num">Plays</span><span role="columnheader" class="num">Saves</span></div>
+        {{range $i, $d := .Activity.PlaysByDay}}{{$p := index $.Activity.ProgressByDay $i}}{{if or (gt $d.Count 0) (gt $p.Count 0)}}
+        <div class="admin-bars-row" role="row">
+          <span class="admin-bars-day" role="cell">{{$d.Day}}</span>
+          <span class="admin-bars-track" role="cell"><span class="admin-bars-rail"><span class="admin-bars-fill admin-fill-plays" style="--w:{{if analyticsBarVisible $d.Count $pmax}}{{max 3 (analyticsBarWidth $d.Count $pmax)}}{{else}}0{{end}}%"></span></span></span>
+          <span class="admin-bars-track" role="cell"><span class="admin-bars-rail"><span class="admin-bars-fill admin-fill-saves" style="--w:{{if analyticsBarVisible $p.Count $rmax}}{{max 3 (analyticsBarWidth $p.Count $rmax)}}{{else}}0{{end}}%"></span></span></span>
+          <span class="admin-bars-n num" role="cell">{{$d.Count}}</span>
+          <span class="admin-bars-n num" role="cell">{{$p.Count}}</span>
+        </div>{{end}}{{end}}
       </div>
+      <p class="sub admin-bars-note">Days with no plays or saves are left out.</p>
+      <p class="admin-legend"><span class="admin-key admin-key-plays"></span>Plays <span class="admin-key admin-key-saves"></span>Progress saves</p>
+      {{else}}
+      <p class="admin-empty"><strong>No plays recorded in this window.</strong> Plays and saved progress will appear here by day.</p>
+      {{end}}
+      {{if eq .Area "activity"}}
+      <h3>Activity trend (plays vs progress saves)</h3>
+      {{template "admin_area_chart" .}}
+      {{end}}
       <h3>Top dramas by plays (window)</h3>
       {{if .Activity.TopDramas}}
       <div class="tablewrap">
       <table>
-        <thead><tr><th>Drama</th><th>Plays</th><th>Catalog views (lifetime)</th><th>Likes</th></tr></thead>
+        <thead><tr><th>Drama</th><th class="num">Plays</th><th class="num">Catalog views (lifetime)</th><th class="num">Likes</th></tr></thead>
         <tbody>
-        {{range .Activity.TopDramas}}<tr><td>{{.DisplayTitle}}</td><td>{{.Plays}}</td><td>{{.Views}}</td><td>{{.Likes}}</td></tr>{{end}}
+        {{range .Activity.TopDramas}}<tr><td>{{.DisplayTitle}}</td><td class="num">{{.Plays}}</td><td class="num">{{.Views}}</td><td class="num">{{.Likes}}</td></tr>{{end}}
         </tbody>
       </table>
       </div>
       {{else}}<p class="sub">No plays recorded in this window.</p>{{end}}
     </section>
   </main>
-  <script src="{{asset "admin.js"}}" defer></script>
+  <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}
 
+{{/* Inline SVG line chart: one series, drawn from the same day buckets as the bars. */}}
+{{define "admin_line_chart"}}
+  {{$pts := .LineSeries}}{{$max := .LineMax}}{{$label := .LineLabel}}
+  {{if and $pts (gt $max 0)}}
+  <figure class="admin-chart">
+    <figcaption>{{$label}} per day · peak {{$max}}</figcaption>
+    <svg viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Line chart of {{$label}} per day, peak {{$max}}">
+      <line x1="0" y1="119" x2="600" y2="119" stroke="rgba(255,255,255,.16)" stroke-width="1"/>
+      <polyline fill="none" stroke="#fe2c55" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="{{linePoints $pts $max}}"/>
+    </svg>
+    <div class="admin-chart-axis"><span>{{(index $pts 0).Day}}</span><span>{{(index $pts (sub (len $pts) 1)).Day}}</span></div>
+  </figure>
+  {{else}}
+  <p class="admin-empty">No {{lower $label}} in this window.</p>
+  {{end}}
+{{end}}
+
+{{/* Inline SVG area chart: plays (accent) over progress saves (info line), two series on one axis. */}}
+{{define "admin_area_chart"}}
+  {{$pl := .Activity.PlaysByDay}}{{$pr := .Activity.ProgressByDay}}{{$max := .Activity.PlaysMax}}
+  {{if and $pl (gt $max 0)}}
+  <figure class="admin-chart">
+    <figcaption><span class="admin-key admin-key-plays"></span>Plays <span class="admin-key admin-key-saves"></span>Progress saves · peak {{$max}}</figcaption>
+    <svg viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Area chart of plays and progress saves per day, peak {{$max}}">
+      <line x1="0" y1="119" x2="600" y2="119" stroke="rgba(255,255,255,.16)" stroke-width="1"/>
+      <polygon fill="rgba(254,44,85,.22)" stroke="#fe2c55" stroke-width="2" vector-effect="non-scaling-stroke" points="{{areaPoints $pl $max}}"/>
+      <polyline fill="none" stroke="#60a5fa" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" points="{{linePoints $pr $max}}"/>
+    </svg>
+    <div class="admin-chart-axis"><span>{{(index $pl 0).Day}}</span><span>{{(index $pl (sub (len $pl) 1)).Day}}</span></div>
+  </figure>
+  {{else}}
+  <p class="admin-empty">No plays recorded in this window.</p>
+  {{end}}
+{{end}}
+
 {{define "admin_settings"}}<!doctype html>
 <html lang="en">
-<head>{{template "head" .}}<link rel="stylesheet" href="{{asset "admin.css"}}"></head>
+<head>{{template "head" .}}<link rel="stylesheet" href="{{assetAdmin "admin.css"}}"></head>
 <body class="loginpage admin-shell">
   <header class="topbar">
     <a class="brand" href="/admin/overview">TokLib admin</a>
@@ -2350,31 +2450,49 @@
     <a class="modeswitch" href="/admin">Admin dashboard</a>
     {{if .SignedIn}}<button id="adminSignOut" class="modeswitch" type="button">Sign out</button>{{end}}
   </header>
-  <main class="loginwrap">
+  <main class="loginwrap admin-console">
     {{template "adminnav" .}}
     <div class="admin-hero">
-      <h1>Settings</h1>
-      <p class="sub">The editable settings panels (translation, player UX, paywall and shelf) live on the existing admin dashboard. This page is a read-only map of where each settings group is changed.</p>
+      <div>
+        <h1>Settings</h1>
+        <p class="sub">Where each settings group lives. Editing happens on the admin dashboard and the plans pages.</p>
+      </div>
     </div>
     {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-    <div class="tablewrap">
-    <table>
-      <thead><tr><th>Settings group</th><th>Where it is changed</th></tr></thead>
-      <tbody>
-        <tr><td>Translation &amp; AI queue</td><td><a href="/admin#settings">Admin dashboard · settings</a></td></tr>
-        <tr><td>Player UX</td><td><a href="/admin#settings">Admin dashboard · settings</a></td></tr>
-        <tr><td>Paywall &amp; shelf</td><td><a href="/admin#settings">Admin dashboard · settings</a></td></tr>
-        <tr><td>Plans &amp; prices</td><td><a href="/admin/plans">Plans</a> · <a href="/admin/coins">Coin packs</a></td></tr>
-        <tr><td>Orders (read-only)</td><td><a href="/admin/orders">Orders</a></td></tr>
-      </tbody>
-    </table>
-    </div>
+
+    <section aria-label="Settings groups" class="panel-flush">
+      {{$open := .SettingsOpen}}
+      {{range .Groups}}
+      {{if not (index $open .Href)}}
+      <div class="admin-setrow">
+        <div class="admin-setmain">
+          <h3>{{.Name}}</h3>
+          <p class="sub">{{.Note}}</p>
+        </div>
+        <a class="modeswitch admin-link-arrow" href="{{.Href}}">{{.Link}} →</a>
+      </div>
+      {{end}}
+      {{end}}
+    </section>
+
     <section aria-label="Admin subsystems">
-      <h2>All admin subsystems</h2>
-      {{template "admin_console_nav" .}}
+      <div class="admin-panelhead">
+        <h2>All admin subsystems</h2>
+        <span class="sub">Every part of the console apart from this page</span>
+      </div>
+      <nav class="admin-console-nav" aria-label="Admin console subsystems">
+        {{range visibleNav .Nav}}
+        <a class="admin-navcard" href="{{.Href}}"{{if .Badge}} aria-label="{{.Label}}, {{.Badge}}"{{end}}>
+          <span class="admin-navcard-top"><span class="admin-kpi-label">{{.Group}}</span>{{if .Badge}}<span class="admin-badge">{{.Badge}}</span>{{end}}</span>
+          <span class="admin-navlabel">{{.Label}}</span>
+          {{if .Count}}<span class="admin-kpi-val">{{.Count}}</span>{{end}}
+          <span class="admin-kpi-sub">{{.Note}}</span>
+        </a>
+        {{end}}
+      </nav>
     </section>
   </main>
-  <script src="{{asset "admin.js"}}" defer></script>
+  <script src="{{assetAdmin "admin.js"}}" defer></script>
 </body>
 </html>{{end}}

@@ -17,4 +17,10 @@
     const form = ev.target.closest('form[data-confirm]');
     if (form && !window.confirm(form.getAttribute('data-confirm'))) ev.preventDefault();
   });
+  // Window pickers on the analytics pages submit themselves when a new range
+  // is chosen; inline onchange is blocked by the script CSP.
+  document.addEventListener('change', (ev) => {
+    const el = ev.target.closest('select[data-autosubmit]');
+    if (el && el.form) el.form.requestSubmit();
+  });
 })();

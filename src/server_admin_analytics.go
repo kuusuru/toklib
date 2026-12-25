@@ -48,7 +48,60 @@ type AdminAnalyticsView struct {
 	ShowReal         bool
 	Error            string
 	Notice           string
+	// DaysOptions are the window presets in the picker.
+	DaysOptions []int
+	// Line and Area are the optional chart variants from ?line= / ?area=.
+	Line string
+	Area string
+	// SignupLabel is the most recent day bucket, used by the summary line.
+	SignupLabel string
+	// OrderFrom / OrderTo bound the order rows shown on this page.
+	OrderFrom int
+	OrderTo   int
+	// Nav is the admin console nav so analytics sits inside the console, like
+	// the overview page.
+	Nav []AdminNavLink
 }
+
+// LineSeries is the one series the optional line chart draws (the shared axis).
+func (v *AdminAnalyticsView) LineSeries() []analyticsDay {
+	switch v.Line {
+	case "signups":
+		return v.Users.SignupsByDay
+	case "plays":
+		return v.Activity.PlaysByDay
+	case "saves":
+		return v.Activity.ProgressByDay
+	}
+	return nil
+}
+
+func (v *AdminAnalyticsView) LineMax() int64 {
+	switch v.Line {
+	case "signups":
+		return v.Users.SignupsMax()
+	case "plays":
+		return v.Activity.PlaysMax()
+	case "saves":
+		return v.Activity.ProgressMax()
+	}
+	return 0
+}
+
+func (v *AdminAnalyticsView) LineLabel() string {
+	switch v.Line {
+	case "signups":
+		return "Sign-ups"
+	case "plays":
+		return "Plays"
+	case "saves":
+		return "Progress saves"
+	}
+	return ""
+}
+
+// AreaIsActivity reports whether the optional area variant plots activity.
+func (v *AdminAnalyticsView) AreaIsActivity() bool { return v.Area == "activity" }
 
 func clampAnalyticsDays(raw string) int {
 	n, err := strconv.Atoi(strings.TrimSpace(raw))
@@ -70,6 +123,9 @@ func (s *Server) analyticsData(r *http.Request) (AdminAnalyticsView, error) {
 		Days: clampAnalyticsDays(r.URL.Query().Get("days")), DaysMin: 1, DaysMax: analyticsDaysMax,
 		Offset:           parsePageParam(r, "offset", 0, 1000000),
 		PlaceholderLabel: "Placeholder orders (test only, NOT real money)",
+		DaysOptions:      []int{7, 30, 60, 90},
+		Line:             optionalName(r.URL.Query().Get("line"), "signups", "plays", "saves"),
+		Area:             optionalName(r.URL.Query().Get("area"), "activity"),
 	}
 	now := time.Now().UTC()
 	rg := analyticsRangeFor(v.Days, now)
@@ -100,6 +156,20 @@ func (s *Server) analyticsData(r *http.Request) (AdminAnalyticsView, error) {
 			v.PrevOffset = 0
 		}
 	}
+	if len(v.Orders) > 0 {
+		v.OrderFrom, v.OrderTo = int(v.Orders[0].ID), int(v.Orders[0].ID)
+		for _, o := range v.Orders {
+			if int(o.ID) < v.OrderFrom {
+				v.OrderFrom = int(o.ID)
+			}
+			if int(o.ID) > v.OrderTo {
+				v.OrderTo = int(o.ID)
+			}
+		}
+	}
+	if n := len(v.Users.SignupsByDay); n > 0 {
+		v.SignupLabel = v.Users.SignupsByDay[n-1].Day
+	}
 	return v, nil
 }
 
@@ -108,6 +178,14 @@ func (s *Server) handleAdminAnalyticsPage(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		log.Printf("admin analytics: %v", err)
 		v.Error = "Could not read analytics."
+	}
+	if c, cerr := s.st.OverviewCounts(); cerr == nil {
+		v.Nav = s.adminNavLinks(c, s.adminCenterData(r))
+		for i := range v.Nav {
+			if v.Nav[i].Href == "/admin/analytics" {
+				v.Nav[i].Current = true
+			}
+		}
 	}
 	s.render(w, "admin_analytics", v, http.StatusOK)
 }
@@ -180,23 +258,34 @@ type AdminOverviewView struct {
 	Nav          []AdminNavLink
 	Flash        string
 	Error        string
+
+	// DaysOptions are the window presets in the picker.
+	DaysOptions []int
+	// Line is the optional line-chart series variant requested by ?line=<name>.
+	Line string
+	// OrderFrom / OrderTo bound the order rows shown on this page.
+	OrderFrom int
+	OrderTo   int
 }
 
 // AdminNavLink is one admin console nav entry: a real route and the headline
 // count that belongs to it (0 means none is shown).
 type AdminNavLink struct {
-	Group string
-	Label string
-	Href  string
-	Count int64
-	Note  string
+	Group   string
+	Label   string
+	Href    string
+	Count   int64
+	Note    string
+	Current bool
+	// Badge is an optional urgency hint ("Open", "3 pending"). Empty when none.
+	Badge string
 }
 
 // adminNavLinks is the single admin nav. Every subsystem route sits in this
 // list, so the overview page, the nav template and the /admin/api/overview JSON
 // all read from one place.
 func (s *Server) adminNavLinks(c OverviewCounts, center AdminCenterData) []AdminNavLink {
-	return []AdminNavLink{
+	links := []AdminNavLink{
 		{Group: "Overview", Label: "Overview", Href: "/admin/overview", Note: "Headline counts and links to every subsystem"},
 		{Group: "Analytics", Label: "Analytics", Href: "/admin/analytics", Note: "Revenue, users, orders and activity"},
 		{Group: "Catalog", Label: "Genres", Href: "/admin/genres", Count: int64(center.GenreCount), Note: "Genre editor and reorder"},
@@ -206,15 +295,30 @@ func (s *Server) adminNavLinks(c OverviewCounts, center AdminCenterData) []Admin
 		{Group: "Commerce", Label: "Coin packs", Href: "/admin/coins", Count: c.CoinPacks, Note: "Coin packs (coins off)"},
 		{Group: "Commerce", Label: "Orders & receipts", Href: "/admin/orders", Count: c.Orders, Note: "Every order, receipt and entitlement"},
 		{Group: "People", Label: "Users & profiles", Href: "/admin", Count: c.Users, Note: fmt.Sprintf("%d profiles, %d kids", c.Profiles, c.KidsProfiles)},
-		{Group: "People", Label: "Reviews", Href: "/admin/reviews", Count: int64(center.ReviewPending), Note: "Moderation queue (pending count)"},
-		{Group: "Support", Label: "Support inbox", Href: "/admin/support", Count: c.SupportOpen, Note: "Open tickets"},
-		{Group: "Support", Label: "Help & FAQ", Href: "/admin/help", Count: c.HelpFAQs, Note: "Help topics and FAQ editor"},
+		{Group: "People", Label: "Reviews", Href: "/admin/reviews", Count: int64(center.ReviewPending), Note: "Reviews waiting to be checked"},
+		{Group: "Support", Label: "Support inbox", Href: "/admin/support", Count: c.SupportOpen, Note: "Open tickets waiting for a reply"},
+		{Group: "Support", Label: "Help & FAQ", Href: "/admin/help", Count: c.HelpFAQs, Note: "Help topics and answers"},
 		{Group: "Support", Label: "Legal & pages", Href: "/admin/pages", Count: c.Pages, Note: "Terms, privacy, refunds, contact, about"},
-		{Group: "System", Label: "Settings", Href: "/admin/settings", Note: "Translation, player UX, paywall, shelf"},
+		{Group: "System", Label: "Settings", Href: "/admin/settings", Note: "Where each setting is changed"},
 		{Group: "System", Label: "Audit log", Href: "/admin#audit", Count: c.AuditRows, Note: "Who changed what"},
-		{Group: "System", Label: "Worker sign-in", Href: "/admin", Note: "TikTok sign-in QR and worker state"},
+		{Group: "System", Label: "Worker sign-in", Href: "/admin", Note: "TikTok sign-in and worker state"},
 		{Group: "System", Label: "Open app", Href: "/", Note: "Leave the admin area"},
 	}
+	// Quiet urgency hints, set from the headline counts: an open support inbox
+	// and a pending review queue are the two things that wait on someone.
+	for i := range links {
+		switch links[i].Href {
+		case "/admin/support":
+			if c.SupportOpen > 0 {
+				links[i].Badge = fmt.Sprintf("%d open", c.SupportOpen)
+			}
+		case "/admin/reviews":
+			if center.ReviewPending > 0 {
+				links[i].Badge = fmt.Sprintf("%d pending", center.ReviewPending)
+			}
+		}
+	}
+	return links
 }
 
 func (s *Server) overviewData(r *http.Request, withConsole bool) AdminOverviewView {
@@ -222,6 +326,8 @@ func (s *Server) overviewData(r *http.Request, withConsole bool) AdminOverviewVi
 		Title: "Admin · Overview", SignedIn: s.viewer(r).SignedIn(),
 		Days: clampAnalyticsDays(r.URL.Query().Get("days")), DaysMin: 1, DaysMax: analyticsDaysMax,
 		OrderPage: parsePageParam(r, "orders_offset", 0, 1000000), OrderLimit: analyticsOrdersLimit,
+		DaysOptions: []int{7, 30, 60, 90},
+		Line:        optionalName(r.URL.Query().Get("line"), "signups", "plays", "saves"),
 	}
 	now := time.Now().UTC()
 	rg := analyticsRangeFor(v.Days, now)
@@ -257,7 +363,23 @@ func (s *Server) overviewData(r *http.Request, withConsole bool) AdminOverviewVi
 			v.OrderPrevOff = 0
 		}
 	}
+	if len(v.Orders) > 0 {
+		v.OrderFrom, v.OrderTo = int(v.Orders[0].ID), int(v.Orders[0].ID)
+		for _, o := range v.Orders {
+			if int(o.ID) < v.OrderFrom {
+				v.OrderFrom = int(o.ID)
+			}
+			if int(o.ID) > v.OrderTo {
+				v.OrderTo = int(o.ID)
+			}
+		}
+	}
 	v.Nav = s.adminNavLinks(v.Counts, center)
+	for i := range v.Nav {
+		if v.Nav[i].Href == "/admin/overview" {
+			v.Nav[i].Current = true
+		}
+	}
 	if withConsole {
 		switch r.URL.Query().Get("error") {
 		case "settings":
@@ -309,6 +431,19 @@ type AdminSettingsView struct {
 	Nav      []AdminNavLink
 	Notice   string
 	Error    string
+	Groups   []adminSettingsGroup
+	// GroupsAudit is the read-only hint that audit entries are on the dashboard.
+	SettingsOpen map[string]bool
+}
+
+// adminSettingsGroup is one settings group on /admin/settings: the link to
+// where it is edited and the panels that live there.
+type adminSettingsGroup struct {
+	Name  string
+	Note  string
+	Href  string
+	Link  string
+	Items []string
 }
 
 func (s *Server) handleAdminSettingsPage(w http.ResponseWriter, r *http.Request) {
@@ -316,7 +451,161 @@ func (s *Server) handleAdminSettingsPage(w http.ResponseWriter, r *http.Request)
 	v.Notice, v.Error = adminFlash(r.URL.Query().Get("saved"), r.URL.Query().Get("error"))
 	c, _ := s.st.OverviewCounts()
 	v.Nav = s.adminNavLinks(c, s.adminCenterData(r))
+	for i := range v.Nav {
+		if v.Nav[i].Href == "/admin/settings" {
+			v.Nav[i].Current = true
+		}
+	}
+	// Entries that only land on the admin dashboard heading, which is the same
+	// page as Users & worker, are marked open so the list does not show a
+	// button that only repeats a link already in the subsystem directory.
+	v.SettingsOpen = map[string]bool{"/admin#settings": true}
+	v.Groups = []adminSettingsGroup{
+		{Name: "Translation & AI queue", Note: "Languages, subtitle lines and the translation queue.", Href: "/admin#settings", Link: "Open on the admin dashboard", Items: []string{"Languages", "Translation queue"}},
+		{Name: "Player UX", Note: "Playback controls and how episodes advance.", Href: "/admin#settings", Link: "Open on the admin dashboard", Items: []string{"Player controls"}},
+		{Name: "Paywall & shelf", Note: "Free episode limits and which shelf appears on the home screen.", Href: "/admin#settings", Link: "Open on the admin dashboard", Items: []string{"Paywall", "Home shelf"}},
+		{Name: "Plans & prices", Note: "Subscription plans, the 30-day pass and coin pack prices.", Href: "/admin/plans", Link: "Open plans", Items: []string{"Plans and prices", "Coin packs"}},
+		{Name: "Orders", Note: "Every checkout attempt and its receipt. Read-only here.", Href: "/admin/orders", Link: "Open orders", Items: []string{"Orders", "Receipts"}},
+	}
 	s.render(w, "admin_settings", v, http.StatusOK)
+}
+
+// analyticsDayCount is the series value a bar chart plots for one day: the
+// count, or the stored amount when the series is money.
+func analyticsDayCount(d analyticsDay, amount bool) int64 {
+	if amount {
+		return d.Amount
+	}
+	return d.Count
+}
+
+// analyticsBarWidth is the bar width, as a whole percent of the series peak,
+// floored to the nearest whole percent. Zero stays zero.
+func analyticsBarWidth(v, max int64) int {
+	return analyticsPercent(v, max)
+}
+
+// linePoints turns a day series into SVG polyline points on a 600x120 box
+// (baseline y=116, peak y=6). Values are clamped to the peak so a series that
+// shares another series' peak can never leave the box.
+func linePoints(days []analyticsDay, max int64) string {
+	var b strings.Builder
+	n := len(days)
+	for i, d := range days {
+		x := 0.0
+		if n > 1 {
+			x = float64(i) * 600.0 / float64(n-1)
+		}
+		v := float64(d.Count)
+		if v > float64(max) {
+			v = float64(max)
+		}
+		y := 116.0
+		if max > 0 {
+			y = 116.0 - v/float64(max)*110.0
+		}
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		fmt.Fprintf(&b, "%.1f,%.1f", x, y)
+	}
+	return b.String()
+}
+
+// areaPoints is linePoints with the baseline closed, for the filled chart.
+func areaPoints(days []analyticsDay, max int64) string {
+	pts := linePoints(days, max)
+	if pts == "" {
+		return "0,119 600,119"
+	}
+	return pts + " 600,119 0,119"
+}
+
+// maxInt is the template helper behind chart bar floor widths (max 3 pct).
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// analyticsBar has a floor of 3% so a non-zero day is still visible next to a
+// peak much bigger than it.
+func analyticsBarVisible(v, max int64) bool { return v > 0 && max > 0 }
+
+// RealDaysMax is the peak real-revenue day in the primary currency, for the
+// bar chart scale.
+func (r RevenueReport) RealDaysMax() int64 {
+	var max int64
+	for _, d := range r.RealDays {
+		if d.Amount > max {
+			max = d.Amount
+		}
+	}
+	return max
+}
+
+// hasCount reports whether any row in the day series is non-zero.
+func daysHaveCount(days []analyticsDay, amount bool) bool {
+	for _, d := range days {
+		if analyticsDayCount(d, amount) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// overviewDaysMax is the largest window the overview picker offers (the same
+// cap as the analytics page).
+const overviewDaysMax = analyticsDaysMax
+
+// optionalName returns raw when it is one of the allowed variant names, else
+// empty. Unknown values are ignored, never echoed.
+func optionalName(raw string, names ...string) string {
+	for _, n := range names {
+		if raw == n {
+			return n
+		}
+	}
+	return ""
+}
+
+// templateCurrent is the href of the page's own nav entry, if the view carries
+// a Nav list (overview, analytics, settings). Other admin pages render the
+// same rail without a current item, which was the behaviour before the pass.
+func templateCurrent(data any) string {
+	switch v := data.(type) {
+	case AdminOverviewView:
+		for _, l := range v.Nav {
+			if l.Current {
+				return l.Href
+			}
+		}
+	case AdminAnalyticsView:
+		for _, l := range v.Nav {
+			if l.Current {
+				return l.Href
+			}
+		}
+	case AdminSettingsView:
+		for _, l := range v.Nav {
+			if l.Current {
+				return l.Href
+			}
+		}
+	}
+	return ""
+}
+
+// visibleNav hides the entry for the page you are already on.
+func visibleNav(nav []AdminNavLink) []AdminNavLink {
+	out := make([]AdminNavLink, 0, len(nav))
+	for _, n := range nav {
+		if !n.Current {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // adminAnalyticsJSONMarshal is used by tests and the API to prove the payload
@@ -385,13 +674,19 @@ func (d analyticsDay) Label() string {
 	return d.Day
 }
 
+// WhenText is the order time in UTC, the timezone the analytics window uses,
+// so a row and the window header never disagree by two hours.
+func (o OrderRow) WhenText() string {
+	return time.Unix(o.CreatedAt, 0).UTC().Format("2006-01-02 15:04") + " UTC"
+}
+
 // AmountText is a day bucket's amount in the given currency. The revenue chart
 // uses one currency at a time (the first in the window); other currencies stay
 // in the table.
 func (d analyticsDay) AmountText(cur string) string { return moneyLabel(d.Amount, cur) }
 
 // SignupsMax returns the tallest sign-up day, for bar widths.
-func (u UserReport) SignupsMax() int64 { return maxSeries(u.SignupsByDay, true) }
+func (u UserReport) SignupsMax() int64 { return maxSeries(u.SignupsByDay, false) }
 
 // PlaysMax returns the tallest play day.
 func (a ActivityReport) PlaysMax() int64 { return maxSeries(a.PlaysByDay, false) }
