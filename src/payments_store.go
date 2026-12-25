@@ -52,6 +52,11 @@ func parseMoneyMinor(raw string) (int64, error) {
 	if raw == "" {
 		return 0, errors.New("a price is required")
 	}
+	if strings.HasPrefix(raw, "-") {
+		// A leading minus is rejected outright: "-0.01" would otherwise parse
+		// as a zero whole part with an unsigned 1 cent and pass as +0.01.
+		return 0, errors.New("the price must be a positive number")
+	}
 	parts := strings.Split(raw, ".")
 	if len(parts) > 2 {
 		return 0, errors.New("the price has at most two decimals")
