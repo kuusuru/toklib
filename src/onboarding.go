@@ -63,6 +63,120 @@ func (s *Store) ProfileGenres(profileID int64) ([]int64, error) {
 	return out, rows.Err()
 }
 
+// onboardingGenre is the onboarding API item: the unchanged Genre fields plus
+// the same-origin card artwork picked for it.
+type onboardingGenre struct {
+	Genre
+	Image string `json:"image"`
+}
+
+// onboardingCoveredIDs lists every published catalog drama that has poster art,
+// ordered views DESC, id ASC so every choice is deterministic.
+func (s *Store) onboardingCoveredIDs() ([]string, error) {
+	rows, err := s.reader().Query(`SELECT id FROM drama_catalog
+		WHERE hq_status='published' AND TRIM(COALESCE(json_extract(data,'$.cover'),'')) <> ''
+		ORDER BY views DESC, id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		if id != "" {
+			out = append(out, id)
+		}
+	}
+	return out, rows.Err()
+}
+
+// onboardingGenreDramaIDs maps each genre to its covered dramas in the same
+// deterministic views DESC, id ASC order.
+func (s *Store) onboardingGenreDramaIDs() (map[int64][]string, error) {
+	rows, err := s.reader().Query(`SELECT dg.genre_id, c.id
+		FROM drama_genres dg JOIN drama_catalog c ON c.id=dg.drama_id
+		WHERE c.hq_status='published' AND TRIM(COALESCE(json_extract(c.data,'$.cover'),'')) <> ''
+		ORDER BY dg.genre_id ASC, c.views DESC, c.id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]string{}
+	for rows.Next() {
+		var gid int64
+		var id string
+		if err := rows.Scan(&gid, &id); err != nil {
+			return nil, err
+		}
+		if id != "" {
+			out[gid] = append(out[gid], id)
+		}
+	}
+	return out, rows.Err()
+}
+
+// assignOnboardingGenreImages picks one poster per genre, preferring a unique
+// covered drama within the genre, then any unused covered drama, then any
+// covered drama (highest views first). Genres are processed in GenreList order,
+// so the first genres claim their best art. fallbackURL is used only when the
+// catalog has no covered drama at all.
+func assignOnboardingGenreImages(genres []Genre, covered []string, byGenre map[int64][]string, fallbackURL string) []onboardingGenre {
+	used := make(map[string]bool, len(covered))
+	out := make([]onboardingGenre, 0, len(genres))
+	for _, g := range genres {
+		picked := ""
+		for _, id := range byGenre[g.ID] {
+			if id != "" && !used[id] {
+				picked = id
+				break
+			}
+		}
+		if picked == "" {
+			for _, id := range covered {
+				if id != "" && !used[id] {
+					picked = id
+					break
+				}
+			}
+		}
+		if picked == "" {
+			for _, id := range covered {
+				if id != "" {
+					picked = id
+					break
+				}
+			}
+		}
+		image := fallbackURL
+		if picked != "" {
+			used[picked] = true
+			image = "/s/d/" + picked + "?w=720"
+		}
+		out = append(out, onboardingGenre{Genre: g, Image: image})
+	}
+	return out
+}
+
+// OnboardingGenres returns the genre list with one card artwork URL per genre.
+func (s *Store) OnboardingGenres(fallbackURL string) ([]onboardingGenre, error) {
+	genres, err := s.GenreList()
+	if err != nil {
+		return nil, err
+	}
+	covered, err := s.onboardingCoveredIDs()
+	if err != nil {
+		return nil, err
+	}
+	byGenre, err := s.onboardingGenreDramaIDs()
+	if err != nil {
+		return nil, err
+	}
+	return assignOnboardingGenreImages(genres, covered, byGenre, fallbackURL), nil
+}
+
 // ForYouCatalog returns top dramas in any of the given genres, views-first.
 func (s *Store) ForYouCatalog(genreIDs []int64, limit int) ([]CatalogRow, error) {
 	if len(genreIDs) == 0 || limit <= 0 {
@@ -130,7 +244,7 @@ func (s *Server) handleAPIOnboardingGenres(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if r.Method == http.MethodGet {
-		genres, err := s.st.GenreList()
+		genres, err := s.st.OnboardingGenres(assetURL("onboarding-fallback.jpg"))
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "genres unavailable"})
 			return

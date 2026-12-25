@@ -141,51 +141,72 @@ body.editing-profiles .profilecard .profileedit { display: block; }
   padding: calc(env(safe-area-inset-top) + 1.2rem) 1rem calc(env(safe-area-inset-bottom) + 7rem);
   display: grid; gap: 1.15rem;
 }
-.tl-onboard-top { display: flex; align-items: center; justify-content: space-between; }
-.tl-steps { display: flex; gap: .4rem; }
+.tl-onboard-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.tl-steps { grid-column: 2; display: flex; gap: .4rem; }
 .tl-steps span { width: 2rem; height: .32rem; border-radius: 999px; background: var(--tl-surface-3); }
 .tl-steps .on { background: var(--tl-accent); }
-.tl-onboard-skip { color: var(--tl-fg-muted); text-decoration: none; font-size: .9rem; font-weight: 600; padding: .5rem .7rem; border-radius: var(--tl-radius-pill); }
+.tl-onboard-skip { grid-column: 3; justify-self: end; color: var(--tl-fg-muted); text-decoration: none; font-size: .9rem; font-weight: 600; padding: .5rem .7rem; border-radius: var(--tl-radius-pill); }
 .tl-onboard-skip:hover { color: var(--tl-fg); background: rgba(255,255,255,.05); }
 .tl-onboard-title { margin: .4rem 0 0; font-size: clamp(1.8rem, 7.4vw, 2.7rem); line-height: 1.04; font-weight: 900; letter-spacing: -.035em; text-align: center; text-wrap: balance; }
 .tl-onboard-sub { text-align: center; max-width: 34rem; justify-self: center; font-size: .95rem; }
 .tl-genrepicks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin: 0; width: 100%; max-width: none; }
 @media (min-width: 600px) { .tl-genrepicks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1000px) { .tl-genrepicks { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-#onboardingGenres .tl-genrepick { display: grid; justify-items: center; gap: .5rem; text-align: center; padding: 1rem .75rem; }
-.tl-genre-ico { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; background: rgba(254,44,85,.14); color: var(--tl-accent-text); }
-.tl-genre-ico svg { width: 1.4rem; height: 1.4rem; }
-.tl-genre-name { font-weight: 700; font-size: .9rem; line-height: 1.25; }
-#onboardingGenres .profilecard {
-  position: relative; aspect-ratio: 16 / 10; padding: .8rem;
-  display: flex; align-items: flex-end; justify-content: flex-start;
-  border-radius: 16px; border: 1.5px solid var(--tl-border);
+#onboardingGenres .tl-genrepick {
+  position: relative; display: block; aspect-ratio: 5 / 4; padding: 0;
+  overflow: hidden; border-radius: 16px; border: 1.5px solid var(--tl-border);
   background: linear-gradient(150deg, #2a101b, #181218 62%);
-  font-size: .95rem; font-weight: 800; color: var(--tl-fg);
-  text-align: left;
+  color: var(--tl-fg); cursor: pointer; isolation: isolate;
+  transition: border-color .16s ease, box-shadow .16s ease;
 }
-#onboardingGenres .profilecard:nth-child(3n+2) { background: linear-gradient(150deg, #241626, #181218 62%); }
-#onboardingGenres .profilecard:nth-child(3n) { background: linear-gradient(150deg, #2a1a12, #181218 62%); }
-#onboardingGenres .profilecard input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-#onboardingGenres .profilecard::after {
-  content: ""; position: absolute; top: .55rem; right: .55rem;
+#onboardingGenres .tl-genrepick:hover { border-color: rgba(254,44,85,.6); }
+#onboardingGenres .tl-genrepick input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+#onboardingGenres .tl-genre-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+#onboardingGenres .tl-genre-scrim {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(13,8,12,0) 32%, rgba(13,8,12,.58) 68%, rgba(13,8,12,.94) 100%);
+}
+#onboardingGenres .tl-genre-name {
+  position: absolute; left: .8rem; right: 2.2rem; bottom: .65rem; z-index: 1;
+  color: #fff; font-size: .95rem; font-weight: 800; line-height: 1.2; text-align: left;
+  overflow-wrap: anywhere; text-shadow: 0 1px 8px rgba(0,0,0,.55);
+}
+#onboardingGenres .tl-genre-check {
+  position: absolute; top: .55rem; right: .55rem; z-index: 1;
   width: 1.5rem; height: 1.5rem; border-radius: 50%;
-  border: 1.5px solid var(--tl-border-strong); background: rgba(13,8,12,.35);
+  border: 1.5px solid rgba(255,255,255,.75); background: rgba(13,8,12,.32);
+  display: grid; place-items: center;
 }
-#onboardingGenres .profilecard:hover { border-color: rgba(254,44,85,.55); }
-#onboardingGenres .profilecard:has(input:checked) { border-color: var(--tl-accent); box-shadow: 0 0 0 1px var(--tl-accent), 0 10px 26px rgba(254,44,85,.2); }
-#onboardingGenres .profilecard:has(input:checked)::after {
-  content: "✓"; display: grid; place-items: center;
-  background: var(--tl-accent); border-color: var(--tl-accent); color: #fff;
-  font-size: .78rem; font-weight: 900;
+#onboardingGenres .tl-genre-check::after {
+  content: ""; width: .46rem; height: .24rem;
+  border-left: 2px solid #fff; border-bottom: 2px solid #fff;
+  transform: translateY(-.06rem) rotate(-45deg) scale(0); opacity: 0;
+  transition: transform .14s ease, opacity .14s ease;
 }
-#onboardingGenres .profilecard:has(input:focus-visible) { outline: 2px solid var(--tl-accent); outline-offset: 2px; }
+#onboardingGenres .tl-genrepick:has(input:checked) {
+  border-color: var(--tl-accent);
+  box-shadow: 0 0 0 1px var(--tl-accent), 0 10px 26px rgba(254,44,85,.22);
+}
+#onboardingGenres .tl-genrepick:has(input:checked) .tl-genre-check {
+  background: var(--tl-accent); border-color: var(--tl-accent);
+}
+#onboardingGenres .tl-genrepick:has(input:checked) .tl-genre-check::after {
+  transform: translateY(-.06rem) rotate(-45deg) scale(1); opacity: 1;
+}
+#onboardingGenres .tl-genrepick:has(input:focus-visible) { outline: 2px solid var(--tl-accent); outline-offset: 2px; }
 .tl-onboard-cta {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   padding: .8rem 1rem calc(env(safe-area-inset-bottom) + .9rem);
   background: linear-gradient(transparent, var(--tl-bg) 32%);
 }
-.tl-onboard-cta .tl-btn { width: min(100%, 44rem); margin-inline: auto; display: flex; min-height: 52px; font-size: 1rem; }
+.tl-onboard-cta .tl-btn {
+  width: min(100%, 44rem); margin-inline: auto;
+  display: flex; flex-direction: column; gap: .05rem;
+  min-height: 52px; padding: .5rem 1rem;
+  font-size: 1rem; font-weight: 800; line-height: 1.15;
+}
+.tl-onboard-cta .tl-btn.has-count { min-height: 62px; }
+.tl-onboard-count { font-size: .76rem; font-weight: 500; opacity: .92; }
 
 /* ============================================================
    My List

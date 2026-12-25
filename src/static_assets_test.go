@@ -34,8 +34,13 @@ func TestStaticAssetsReferencedByPagesAreServed(t *testing.T) {
 		}
 		ct := resp.Header.Get("Content-Type")
 		want := "text/javascript"
-		if strings.HasSuffix(name, ".css") {
+		switch {
+		case strings.HasSuffix(name, ".css"):
 			want = "text/css"
+		case strings.HasSuffix(name, ".jpg"), strings.HasSuffix(name, ".jpeg"):
+			want = "image/jpeg"
+		case strings.HasSuffix(name, ".png"):
+			want = "image/png"
 		}
 		if !strings.Contains(ct, want) {
 			t.Fatalf("/static/%s content-type = %q, want %s", name, ct, want)

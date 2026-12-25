@@ -673,9 +673,12 @@
     </header>
     <h1 class="tl-onboard-title">What do you love watching?</h1>
     <p class="tl-sub tl-onboard-sub">Pick a few genres so your For You shelf starts close to your taste. You can change this later.</p>
-    <div id="onboardingGenres" class="profilegrid tl-genrepicks" role="group" aria-label="Genres"></div>
+    <div id="onboardingGenres" class="profilegrid tl-genrepicks" role="group" aria-label="Genres" data-fallback="{{asset "onboarding-fallback.jpg"}}"></div>
     <div class="tl-onboard-cta">
-      <button id="onboardingSave" class="tl-btn tl-btn-primary tl-btn-block" type="button">Start watching</button>
+      <button id="onboardingSave" class="tl-btn tl-btn-primary tl-btn-block" type="button">
+        <span class="tl-onboard-cta-main">Start watching</span>
+        <span id="onboardingCount" class="tl-onboard-count" aria-live="polite" hidden></span>
+      </button>
     </div>
   </main>
   <script src="{{asset "app.js"}}" defer></script>

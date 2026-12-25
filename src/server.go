@@ -366,6 +366,7 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		"admin.css":      "text/css; charset=utf-8",
 		"admin-feed.js":  "text/javascript; charset=utf-8",
 	}
+	types["onboarding-fallback.jpg"] = "image/jpeg"
 	if ct, ok := types[r.PathValue("name")]; ok {
 		s.serveEmbedded(w, r, r.PathValue("name"), ct)
 		return

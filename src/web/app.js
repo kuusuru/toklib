@@ -2593,46 +2593,60 @@
     };
   }
 
-  // Onboarding: genre picks from the existing genre list only.
+  // Onboarding: two-column artwork cards, one covered drama per genre from
+  // the API. Artwork is same-origin /s/d only; a local raster fallback keeps a
+  // card intact if a poster fails to load.
   const onboardingEl = document.getElementById('onboardingGenres');
   if (onboardingEl) {
+    const save = document.getElementById('onboardingSave');
+    const countEl = document.getElementById('onboardingCount');
+    const fallbackArt = onboardingEl.dataset.fallback || '/static/onboarding-fallback.jpg';
+    const safeArt = (src) => {
+      const s = String(src || '');
+      return /^\/s\/d\/[A-Za-z0-9_-]+(?:\?|$)/.test(s) ? s : fallbackArt;
+    };
+    const updateCount = () => {
+      const n = onboardingEl.querySelectorAll('input[type=checkbox]:checked').length;
+      if (countEl) {
+        countEl.textContent = n ? n + ' selected' : '';
+        countEl.hidden = n === 0;
+      }
+      if (save) save.classList.toggle('has-count', n > 0);
+    };
+    onboardingEl.addEventListener('change', updateCount);
     fetch('/api/onboarding/genres')
       .then((res) => res.json())
       .then((d) => {
         const picks = new Set((d.picks || []).map(Number));
-        const genreIcon = (name) => {
-          const n = String(name || '').toLowerCase();
-          if (/romance|love|marriage/.test(n)) return 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
-          if (/horror|thriller|mystery|suspense/.test(n)) return 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM8.5 9.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z';
-          if (/action|adventure|war|spy|crime/.test(n)) return 'M13 2 4 14h6l-1 8 9-12h-6l1-8z';
-          if (/comedy|funny/.test(n)) return 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM8.5 9a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM8 15.5c1 1.2 2.2 1.8 4 1.8s3-.6 4-1.8H8z';
-          if (/fantasy|magic|supernatural|wuxia|historical|epic/.test(n)) return 'M12 2l2.4 6.1L21 9l-5.3 4.5L17.5 20 12 16.8 6.5 20l1.8-6.5L3 9l6.6-.9L12 2z';
-          if (/family|kids|child/.test(n)) return 'M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm-7 10c0-3.3 3.1-5 7-5s7 1.7 7 5v1H5v-1z';
-          if (/drama|melodrama/.test(n)) return 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm2 4h12v2H6V9zm0 4h8v2H6v-2z';
-          return 'M12 2l2.4 6.1L21 9l-5.3 4.5L17.5 20 12 16.8 6.5 20l1.8-6.5L3 9l6.6-.9L12 2z';
-        };
         for (const g of d.genres || []) {
           const label = document.createElement('label');
           label.className = 'profilecard tl-genrepick';
           const cb = document.createElement('input');
           cb.type = 'checkbox'; cb.value = String(g.id); cb.checked = picks.has(Number(g.id));
-          const ico = document.createElement('span'); ico.className = 'tl-genre-ico'; ico.setAttribute('aria-hidden', 'true');
-          const svg = document.createElement('svg');
-          svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'currentColor');
-          const path = document.createElement('path');
-          path.setAttribute('d', genreIcon(g.name)); svg.appendChild(path); ico.appendChild(svg);
+          const img = document.createElement('img');
+          img.className = 'tl-genre-art'; img.alt = ''; img.width = 720; img.height = 576;
+          img.decoding = 'async';
+          img.src = safeArt(g.image);
+          img.onerror = () => {
+            if (img.dataset.fallback === '1') { img.onerror = null; img.style.visibility = 'hidden'; return; }
+            img.dataset.fallback = '1';
+            img.src = fallbackArt;
+          };
+          const scrim = document.createElement('span'); scrim.className = 'tl-genre-scrim'; scrim.setAttribute('aria-hidden', 'true');
           const name = document.createElement('span'); name.className = 'tl-genre-name'; name.textContent = g.name;
-          label.append(cb, ico, name);
+          const check = document.createElement('span'); check.className = 'tl-genre-check'; check.setAttribute('aria-hidden', 'true');
+          label.append(cb, img, scrim, name, check);
           onboardingEl.appendChild(label);
         }
+        updateCount();
       })
       .catch(() => {});
-    const save = document.getElementById('onboardingSave');
     if (save) save.addEventListener('click', () => {
       const ids = Array.from(onboardingEl.querySelectorAll('input[type=checkbox]:checked')).map((cb) => Number(cb.value));
       fetch('/api/onboarding/genres', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ genre_ids: ids }) })
-        .then(() => { location.href = '/'; })
-        .catch(() => { location.href = '/'; });
+        .then((res) => res.text())
+        .catch(() => {})
+        .then(() => { location.href = '/'; });
     });
   }
 
