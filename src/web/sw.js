@@ -22,7 +22,8 @@ function announceVersion() {
 
 async function cacheFresh(cache, url) {
   const res = await fetch(new Request(url, { cache: 'reload' }));
-  if (!res || !res.ok) throw new Error('shell cache: ' + url);
+  if (!res.ok) throw Error('cache ' + url);
+  if (res.redirected) return;
   await cache.put(url, res);
 }
 
@@ -56,7 +57,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
     fetch(req)
     .then((res) => {
-      if (shell && res && res.ok && !(res.headers.get('set-cookie')||'').match(/session/i)) {
+      if (shell && res && res.ok && !res.redirected && !res.headers.get('set-cookie')?.match(/session/i)) {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put('/', copy)).catch(() => {});
       }
@@ -71,7 +72,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
   fetch(new Request(req, { cache: 'no-cache' }))
   .then((res) => {
-    if (res && res.ok && !/^\/(login|sso-callback|logout|admin)(\/|$)/.test(url.pathname) && !(res.headers.get('set-cookie')||'').match(/session/i)) {
+    if (res && res.ok && !res.redirected && !/^\/(login|sso-callback|logout|admin)(\/|$)/.test(url.pathname) && !res.headers.get('set-cookie')?.match(/session/i)) {
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
     }
