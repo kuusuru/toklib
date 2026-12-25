@@ -1945,8 +1945,9 @@
         <label>Slug <input name="slug" type="text" maxlength="64" value="{{.Edit.Slug}}" placeholder="monthly"></label>
         <label>Kind <select name="kind"><option value="subscription"{{if eq .Edit.Kind "subscription"}} selected{{end}}>Subscription</option><option value="pass"{{if eq .Edit.Kind "pass"}} selected{{end}}>Pass</option></select></label>
         <label>Price <input name="price" type="text" inputmode="decimal" value="{{moneyMajor .Edit.PriceMinor}}" required aria-describedby="priceHint"></label>
-        <span id="priceHint" class="sub">Price in rand: 79 or 79.00 (stored as 7900 cents).</span>
-        <label>Currency <input name="currency" type="text" maxlength="3" value="{{if .Edit.Currency}}{{.Edit.Currency}}{{else}}ZAR{{end}}"></label>
+        <span id="priceHint" class="sub">Price in the currency code below, in major units: 79 or 79.00 (stored as 7900 minor units).</span>
+        <label>Currency <input name="currency" type="text" maxlength="3" value="{{if .Edit.Currency}}{{.Edit.Currency}}{{else}}ZAR{{end}}" aria-describedby="currencyHint"></label>
+        <span id="currencyHint" class="sub">3-letter currency code, e.g. ZAR, USD or GBP. The price is in this currency.</span>
         <label>Billing period <select name="billing_period">{{range $p := listPeriods}}<option value="{{$p}}"{{if eq $.Edit.BillingPeriod $p}} selected{{end}}>{{$p}}</option>{{end}}</select></label>
         <label>Access days <input name="period_days" type="number" min="0" max="3660" value="{{.Edit.PeriodDays}}"></label>
         <label>Benefits (one per line, max 10) <textarea name="benefits" rows="5" maxlength="2000">{{.Edit.Benefits}}</textarea></label>
@@ -2012,7 +2013,8 @@
         <label>Name <input name="name" type="text" maxlength="80" value="{{.Edit.Name}}" required></label>
         <label>Slug <input name="slug" type="text" maxlength="64" value="{{.Edit.Slug}}"></label>
         <label>Coins <input name="coins" type="number" min="0" max="1000000" value="{{.Edit.Coins}}"></label>
-        <label>Price <input name="price" type="text" inputmode="decimal" value="{{moneyMajor .Edit.PriceMinor}}" required></label>
+        <label>Price <input name="price" type="text" inputmode="decimal" value="{{moneyMajor .Edit.PriceMinor}}" required aria-describedby="coinPriceHint"></label>
+        <span id="coinPriceHint" class="sub">Price in the currency code below, in major units: 79 or 79.00 (stored as 7900 minor units).</span>
         <label>Currency <input name="currency" type="text" maxlength="3" value="{{if .Edit.Currency}}{{.Edit.Currency}}{{else}}ZAR{{end}}"></label>
         <label><input type="checkbox" name="active" value="1" {{if .Edit.Active}}checked{{end}}> Active (still refused while coins are off)</label>
         <button type="submit">Save coin pack</button>
