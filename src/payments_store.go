@@ -56,9 +56,15 @@ func parseMoneyMinor(raw string) (int64, error) {
 	if len(parts) > 2 {
 		return 0, errors.New("the price has at most two decimals")
 	}
+	// Bound before multiplying: whole*100 must never be able to wrap. The
+	// largest accepted total is 100000000 minor units = 1000000 whole units.
+	const maxWhole = 1000000
 	whole, err := strconv.ParseInt(parts[0], 10, 64)
 	if err != nil || whole < 0 {
 		return 0, errors.New("the price must be a positive number")
+	}
+	if whole > maxWhole {
+		return 0, errors.New("that price is too high")
 	}
 	var cents int64
 	if len(parts) == 2 {
