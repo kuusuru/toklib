@@ -406,6 +406,137 @@ func (s *Store) CatalogPageSorted(offset, limit int, sort string) ([]CatalogRow,
 		WHERE hq_status='published' ORDER BY `+order+` LIMIT ? OFFSET ?`, limit, offset)
 }
 
+// CatalogFilter controls read-only filtering and sorting over published catalog rows.
+type CatalogFilter struct {
+	GenreSlug string
+	Sort      string
+	Episodes  string // "", "short", "medium", "long", "century"
+	Offset    int
+	Limit     int
+}
+
+var catalogSortOrderAliasedMap = map[string]string{
+	"views":    `c.views DESC, c.id ASC`,
+	"newest":   `(CASE WHEN c.release_at>0 THEN c.release_at ELSE c.first_seen END) DESC, c.id DESC`,
+	"episodes": `c.episodes DESC, c.views DESC, c.id ASC`,
+	"rank":     `(CASE WHEN c.rank>0 THEN 0 ELSE 1 END), c.rank ASC, c.views DESC, c.id ASC`,
+	"title":    `c.title COLLATE NOCASE ASC, c.id ASC`,
+}
+
+func catalogSortOrderAliased(sort string) string {
+	return catalogSortOrderAliasedMap[NormalizeCatalogSort(sort)]
+}
+
+// NormalizeEpisodesFilter returns an allow-listed episode-count bucket or "".
+func NormalizeEpisodesFilter(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "short", "medium", "long", "century":
+		return strings.ToLower(strings.TrimSpace(v))
+	default:
+		return ""
+	}
+}
+
+func episodesClause(bucket string) string {
+	switch NormalizeEpisodesFilter(bucket) {
+	case "short":
+		return `c.episodes > 0 AND c.episodes <= 30`
+	case "medium":
+		return `c.episodes >= 31 AND c.episodes <= 60`
+	case "long":
+		return `c.episodes >= 61 AND c.episodes < 100`
+	case "century":
+		return `c.episodes >= 100`
+	default:
+		return ""
+	}
+}
+
+// CatalogPublishedCount returns the number of published catalog rows.
+func (s *Store) CatalogPublishedCount() (int, error) {
+	var total int
+	err := s.reader().QueryRow(`SELECT COUNT(*) FROM drama_catalog WHERE hq_status='published'`).Scan(&total)
+	return total, err
+}
+
+// CatalogQuery returns filtered, sorted, paginated published dramas and the real total count.
+func (s *Store) CatalogQuery(f CatalogFilter) ([]CatalogRow, int, error) {
+	if f.Offset < 0 {
+		f.Offset = 0
+	}
+	if f.Limit <= 0 {
+		f.Limit = 24
+	}
+	if f.Limit > 100 {
+		f.Limit = 100
+	}
+	from := `FROM drama_catalog c`
+	wheres := []string{`c.hq_status='published'`}
+	args := []any{}
+	if slug := strings.TrimSpace(f.GenreSlug); slug != "" {
+		g, ok, err := s.GenreBySlug(slug)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !ok {
+			return []CatalogRow{}, 0, nil
+		}
+		from += ` JOIN drama_genres dg ON dg.drama_id=c.id`
+		wheres = append(wheres, `dg.genre_id=?`)
+		args = append(args, g.ID)
+	}
+	if epSQL := episodesClause(f.Episodes); epSQL != "" {
+		wheres = append(wheres, epSQL)
+	}
+	whereSQL := `WHERE ` + strings.Join(wheres, ` AND `)
+	var total int
+	if err := s.reader().QueryRow(`SELECT COUNT(*) `+from+` `+whereSQL, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	queryArgs := append(append([]any{}, args...), f.Limit, f.Offset)
+	rows, err := s.catalogRowsQuery(
+		`SELECT c.data,c.sources,c.rank,c.first_seen,c.release_at,c.last_seen,c.updated_at,c.title_en,c.description_en,c.source_lang,c.translated_hash,c.translated_at,c.translate_attempts,c.translate_next_at `+
+			from+` `+whereSQL+` ORDER BY `+catalogSortOrderAliased(f.Sort)+` LIMIT ? OFFSET ?`,
+		queryArgs...,
+	)
+	return rows, total, err
+}
+
+// PrimaryGenresByDramaIDs returns one canonical genre name per drama ID (alphabetical first).
+func (s *Store) PrimaryGenresByDramaIDs(ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	rows, err := s.reader().Query(
+		`SELECT dg.drama_id, g.name FROM drama_genres dg
+		 JOIN genres g ON g.id=dg.genre_id
+		 WHERE g.merged_into=0 AND dg.drama_id IN (`+strings.Join(placeholders, ",")+`)
+		 ORDER BY dg.drama_id ASC, g.name ASC`,
+		args...,
+	)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var did, name string
+		if err := rows.Scan(&did, &name); err != nil {
+			continue
+		}
+		if _, exists := out[did]; !exists && name != "" {
+			out[did] = name
+		}
+	}
+	return out, rows.Err()
+}
+
 // CatalogByIDs loads published catalog rows for a set of ids, keyed by id. It
 // never goes upstream: a missing drama is simply absent from the map.
 func (s *Store) CatalogByIDs(ids []string) (map[string]CatalogRow, error) {

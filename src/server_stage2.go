@@ -13,10 +13,15 @@ import (
 
 type DramaItemView struct {
 	Drama
-	Rank       int
-	EPLabel    string
-	ViewsLabel string
-	Href       string
+	Rank         int
+	EPLabel      string
+	EpisodesText string
+	ViewsLabel   string
+	PrimaryGenre string
+	Description  string
+	PlayHref     string
+	Saved        bool
+	Href         string
 }
 
 type EpisodeView struct {
@@ -36,8 +41,19 @@ type DiscoverView struct {
 	Tab                  string
 	Query                string
 	CategoryID           string
+	GenreSlug            string
+	GenreName            string
+	Sort                 string
+	EpisodesFilter       string
 	SearchMode           bool
+	Total                int
+	CatalogTotal         int
 	Items                []DramaItemView
+	TopMatch             *DramaItemView
+	RestItems            []DramaItemView
+	Genres               []onboardingGenre
+	GenresTop            []onboardingGenre
+	ShowAllGenres        bool
 	Categories           []DramaCategory
 	CategoriesTop        []DramaCategory
 	SelectedCategoryName string
@@ -46,6 +62,9 @@ type DiscoverView struct {
 	Cursor               string
 	HasMore              bool
 	UpdatedLabel         string
+	Heading              string
+	IsRank               bool
+	UsingLocal           bool
 }
 
 type DramaPageView struct {
@@ -215,14 +234,60 @@ func formatUpdated(epoch int64) string {
 }
 
 func dramaItemView(d Drama, rank int) DramaItemView {
-	v := DramaItemView{Drama: d, Rank: rank, Href: "/drama/" + d.ID}
+	v := DramaItemView{
+		Drama:       d,
+		Rank:        rank,
+		Href:        "/drama/" + d.ID,
+		PlayHref:    "/drama/" + d.ID + "?play=1",
+		Description: CleanText(d.Description, 400),
+	}
 	if d.NumVideos > 0 {
 		v.EPLabel = strconv.Itoa(d.NumVideos) + " EP"
+		if d.NumVideos == 1 {
+			v.EpisodesText = "1 episode"
+		} else {
+			v.EpisodesText = strconv.Itoa(d.NumVideos) + " episodes"
+		}
 	}
 	if d.Views > 0 {
 		v.ViewsLabel = formatViews(d.Views) + " views"
 	}
+	if len(d.Themes) > 0 {
+		v.PrimaryGenre = CleanText(d.Themes[0].Name, 40)
+	}
 	return v
+}
+
+func (s *Server) catalogRowsToItemViews(rows []CatalogRow, rankStart int) []DramaItemView {
+	ids := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.ID != "" {
+			ids = append(ids, r.ID)
+		}
+	}
+	primaryGenres, _ := s.st.PrimaryGenresByDramaIDs(ids)
+	out := make([]DramaItemView, 0, len(rows))
+	for _, row := range rows {
+		d := row.Drama
+		if d.Paid {
+			continue
+		}
+		d.Title = row.DisplayTitle()
+		d.Description = row.DisplayDescription()
+		if row.ReleaseAt > 0 && d.ReleaseAt == 0 {
+			d.ReleaseAt = row.ReleaseAt
+		}
+		rank := 0
+		if rankStart > 0 {
+			rank = rankStart + len(out)
+		}
+		v := dramaItemView(d, rank)
+		if g := primaryGenres[d.ID]; g != "" {
+			v.PrimaryGenre = g
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 func dramaItemViews(list []Drama, rankStart int) []DramaItemView {
@@ -368,12 +433,15 @@ func (s *Server) dramaSaved(id string, profile int64) bool {
 func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := CleanText(r.URL.Query().Get("q"), 80)
-	tab := r.URL.Query().Get("tab")
+	tab := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tab")))
 	switch tab {
 	case "popular", "new", "ranking", "categories":
 	default:
 		tab = "popular"
 	}
+	rawSort := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("sort")))
+	genreParam := strings.TrimSpace(r.URL.Query().Get("genre"))
+	epFilter := NormalizeEpisodesFilter(r.URL.Query().Get("episodes"))
 	cat := r.URL.Query().Get("cat")
 	if cid, ok := CanonicalVideoID(cat); ok {
 		cat = cid
@@ -381,7 +449,71 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 		cat = ""
 	}
 	force := s.adminParam(r, "refresh")
-	v := DiscoverView{Title: "Discover", Tab: tab, Query: q, CategoryID: cat}
+
+	// Load canonical genres with onboarding card artwork.
+	allGenres, _ := s.st.OnboardingGenres(assetURL("onboarding-fallback.jpg"))
+	activeGenres := make([]onboardingGenre, 0, len(allGenres))
+	for _, g := range allGenres {
+		if g.Count > 0 {
+			activeGenres = append(activeGenres, g)
+		}
+	}
+	genresTop := activeGenres
+	if len(genresTop) > 8 {
+		genresTop = genresTop[:8]
+	}
+
+	publishedTotal, _ := s.st.CatalogPublishedCount()
+	v := DiscoverView{
+		Title:          "Discover",
+		Tab:            tab,
+		Query:          q,
+		CategoryID:     cat,
+		EpisodesFilter: epFilter,
+		CatalogTotal:   publishedTotal,
+		Genres:         activeGenres,
+		GenresTop:      genresTop,
+		ShowAllGenres:  r.URL.Query().Get("all") == "1",
+		Heading:        "Discover dramas",
+	}
+
+	if genreParam != "" {
+		if g, ok, err := s.st.GenreBySlug(genreParam); err == nil && ok {
+			v.GenreSlug = g.Slug
+			v.GenreName = g.Name
+			v.Heading = g.Name
+			v.Title = g.Name + " · Discover"
+		} else {
+			v.GenreSlug = genreSlug(genreParam)
+			v.GenreName = CleanText(genreParam, 60)
+			v.Heading = v.GenreName
+		}
+	}
+
+	// Map tab to allow-listed catalog sort unless an explicit ?sort= parameter is set.
+	effSort := "views"
+	switch tab {
+	case "new":
+		effSort = "newest"
+	case "ranking":
+		effSort = "rank"
+	}
+	if rawSort != "" && rawSort != "default" {
+		effSort = NormalizeCatalogSort(rawSort)
+		if v.GenreSlug == "" && tab != "categories" {
+			switch effSort {
+			case "newest":
+				v.Tab = "new"
+			case "rank":
+				v.Tab = "ranking"
+			case "views":
+				v.Tab = "popular"
+			}
+		}
+	}
+	v.Sort = effSort
+	v.IsRank = v.Tab == "ranking" || effSort == "rank"
+
 	if q != "" {
 		v.SearchMode = true
 		v.Title = "Search · " + q
@@ -391,7 +523,34 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 			v.Error = friendlyDramaError(err)
 		} else if list != nil {
 			v.Items = dramaItemViews(list.Items, 0)
+			v.Total = len(v.Items)
 			v.HasMore = list.HasMore
+		}
+	} else if publishedTotal > 0 && !force && cat == "" {
+		v.UsingLocal = true
+		rows, total, err := s.st.CatalogQuery(CatalogFilter{
+			GenreSlug: v.GenreSlug,
+			Sort:      effSort,
+			Episodes:  epFilter,
+			Offset:    0,
+			Limit:     48,
+		})
+		if err != nil {
+			log.Printf("discover local catalog: %v", err)
+			v.Error = "Could not load dramas right now. Try again in a moment."
+		} else {
+			rankStart := 0
+			if v.IsRank {
+				rankStart = 1
+			}
+			v.Items = s.catalogRowsToItemViews(rows, rankStart)
+			v.Total = total
+			v.HasMore = total > len(v.Items)
+			if v.GenreName != "" {
+				v.SelectedCategoryName = v.GenreName
+			} else if v.Tab == "categories" {
+				v.SelectedCategoryName = "All categories"
+			}
 		}
 	} else if tab == "categories" {
 		cats, cerr := s.svc.DiscoverCategories(ctx, force)
@@ -421,6 +580,7 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 				}
 			} else if list != nil {
 				v.Items = dramaItemViews(list.Items, 0)
+				v.Total = len(v.Items)
 			}
 		} else {
 			// All categories: popular feed, no category filter.
@@ -432,6 +592,7 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 					v.Error = friendlyDramaError(err)
 				} else if list != nil {
 					v.Items = dramaItemViews(list.Items, 0)
+					v.Total = len(v.Items)
 				}
 			}
 		}
@@ -446,6 +607,7 @@ func (s *Server) handleDiscoverPage(w http.ResponseWriter, r *http.Request) {
 				rankStart = 1
 			}
 			v.Items = dramaItemViews(list.Items, rankStart)
+			v.Total = len(v.Items)
 			v.HasMore = list.HasMore
 			v.Cursor = list.Cursor
 			if list.UpdatedAt > 0 {

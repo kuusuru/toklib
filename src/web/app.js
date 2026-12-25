@@ -2659,63 +2659,6 @@
     });
   }
 
-  // Discover: live results as you type, no Search button. Debounced fetch of the
-  // discoverItems fragment; clearing restores the list that was on the page.
-  const dishInput = document.getElementById('dishSearch');
-  const discResults = document.getElementById('discResults');
-  if (dishInput && discResults) {
-    const initialHTML = discResults.innerHTML;
-    let discTimer = 0, discSeq = 0;
-    dishInput.addEventListener('input', () => {
-      clearTimeout(discTimer);
-      const q = dishInput.value.trim();
-      if (!q) { discSeq++; discResults.removeAttribute('aria-busy'); discResults.innerHTML = initialHTML; return; }
-      discTimer = setTimeout(() => {
-        const seq = ++discSeq;
-        discResults.setAttribute('aria-busy', 'true');
-        fetch('/discover?q=' + encodeURIComponent(q) + '&format=html', { headers: { Accept: 'text/html' } })
-          .then((r) => r.ok ? r.text() : Promise.reject(new Error(r.status)))
-          .then((html) => { if (seq === discSeq) { discResults.innerHTML = html; applyDiscoverSort(); } })
-          .catch(() => { if (seq === discSeq) discResults.innerHTML = '<div class="tl-errorstate" role="alert"><span class="tl-errorstate-icon" aria-hidden="true">!</span><h2>Search did not load</h2><p>Check your connection and type again.</p></div>'; })
-          .finally(() => { if (seq === discSeq) discResults.removeAttribute('aria-busy'); });
-      }, 300);
-    });
-  }
-
-  // Discover sort: /discover has no server sort parameter, so the control
-  // reorders the rendered rows by their real numbers. The choice lives in the
-  // URL (?sort=) so it survives a reload and the back button.
-  const sortSelect = document.getElementById('discoverSort');
-  function applyDiscoverSort() {
-    if (!sortSelect) return;
-    const list = document.querySelector('#discResults .dramalist');
-    if (!list) return;
-    const rows = Array.from(list.children).filter((n) => n.classList && n.classList.contains('dramarow'));
-    rows.forEach((row, i) => { if (row.dataset.orig === undefined) row.dataset.orig = String(i); });
-    const num = (row, key) => Number(row.dataset[key]) || 0;
-    const cmp = {
-      views: (a, b) => num(b, 'views') - num(a, 'views'),
-      episodes: (a, b) => num(b, 'episodes') - num(a, 'episodes'),
-      newest: (a, b) => num(b, 'release') - num(a, 'release'),
-      title: (a, b) => String(a.dataset.title || '').localeCompare(String(b.dataset.title || ''), 'en', { sensitivity: 'base' }),
-    }[sortSelect.value];
-    const ordered = rows.slice().sort(cmp || ((a, b) => num(a, 'orig') - num(b, 'orig')));
-    ordered.forEach((row) => list.append(row));
-    list.classList.toggle('is-sorted', !!cmp);
-  }
-  if (sortSelect) {
-    const initialSort = new URLSearchParams(location.search).get('sort');
-    if (initialSort && Array.from(sortSelect.options).some((o) => o.value === initialSort)) sortSelect.value = initialSort;
-    applyDiscoverSort();
-    sortSelect.addEventListener('change', () => {
-      const url = new URL(location.href);
-      if (sortSelect.value === 'default') url.searchParams.delete('sort');
-      else url.searchParams.set('sort', sortSelect.value);
-      history.replaceState(null, '', url);
-      applyDiscoverSort();
-    });
-  }
-
   const watchRootEl = document.getElementById('watchRoot');
   if (watchRootEl) initWatch(watchRootEl);
 

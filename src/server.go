@@ -364,6 +364,7 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		"player.js":            "text/javascript; charset=utf-8",
 		"playback-settings.js": "text/javascript; charset=utf-8",
 		"profile.js":           "text/javascript; charset=utf-8",
+		"discover.js":          "text/javascript; charset=utf-8",
 		"social.js":            "text/javascript; charset=utf-8",
 		"hq.js":          "text/javascript; charset=utf-8",
 		"admin.js":       "text/javascript; charset=utf-8",

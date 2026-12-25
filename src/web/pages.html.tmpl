@@ -928,86 +928,141 @@
 <html lang="en">
 <head>{{template "head" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
 <body class="discoverpage tl-discover">
-  <header class="dischead">
-    <div class="discheadrow">
-      <a class="sitenav-brand" href="/"><span class="sitenav-mark" aria-hidden="true">TL</span><span>TokLib</span></a>
-      <span class="spacer"></span>
-      <div id="siteProfileSlot"></div>
-    </div>
-    <form class="dsearch" action="/discover" method="get" autocomplete="off">
-      <span class="dsearchicon" aria-hidden="true">⌕</span>
-      <input id="dishSearch" name="q" type="search" value="{{.Query}}" placeholder="Search dramas..." aria-label="Search dramas" autocomplete="off">
+  <header class="sitenav tl-header tl-disc-header">
+    <a class="sitenav-brand" href="/"><span class="sitenav-mark" aria-hidden="true">TL</span><span>TokLib</span></a>
+    <nav class="sitenav-links" aria-label="Main">
+      <a href="/">Home</a>
+      <a href="/discover" aria-current="page">Discover</a>
+      <a href="/mylist">My List</a>
+    </nav>
+    <form class="tl-headsearch tl-disc-search" action="/discover" method="get" role="search" autocomplete="off">
+      <span aria-hidden="true">⌕</span>
+      <input id="dishSearch" name="q" type="search" value="{{.Query}}" placeholder="Search dramas" aria-label="Search dramas" autocomplete="off">
     </form>
+    <div id="siteProfileSlot" class="tl-disc-profslot"></div>
   </header>
-  <main class="discwrap">
-    {{if .SearchMode}}
-      <div class="discheadline"><a class="backchip" href="/discover">← Discover</a><h1>Results for “{{.Query}}”</h1></div>
-    {{else}}
-      <nav class="disctabs" aria-label="Discover">
-        <a class="{{if eq .Tab "popular"}}active{{end}}" href="/discover?tab=popular">Popular</a>
-        <a class="{{if eq .Tab "new"}}active{{end}}" href="/discover?tab=new">New</a>
-        <a class="{{if eq .Tab "ranking"}}active{{end}}" href="/discover?tab=ranking">Ranking</a>
-        <a class="{{if eq .Tab "categories"}}active{{end}}" href="/discover?tab=categories">Categories</a>
+
+  <main id="discoverPage" class="discwrap tl-disc-shell{{if .SearchMode}} is-search{{end}}{{if and (eq .Tab "categories") (not .GenreSlug) (not .SearchMode)}} is-catview{{end}}">
+    {{if and .UsingLocal .Genres}}
+    <aside class="tl-disc-sidebar" aria-label="Genres">
+      <h2 class="tl-disc-sidetitle">Genres</h2>
+      <nav class="tl-disc-sidenavg">
+        <a class="tl-disc-genrelink{{if and (not .GenreSlug) (not .SearchMode)}} active{{end}}" href="/discover" data-disc-link data-disc-genre="" {{if and (not .GenreSlug) (not .SearchMode)}}aria-current="true"{{end}}>
+          <span>All genres</span>
+          {{if .CatalogTotal}}<span class="tl-disc-gcount">{{.CatalogTotal}}</span>{{end}}
+        </a>
+        {{range .Genres}}
+        <a class="tl-disc-genrelink{{if and (eq .Slug $.GenreSlug) (not $.SearchMode)}} active{{end}}" href="/discover?genre={{.Slug}}" data-disc-link data-disc-genre="{{.Slug}}" {{if and (eq .Slug $.GenreSlug) (not $.SearchMode)}}aria-current="true"{{end}}>
+          <span>{{.Name}}</span>
+          <span class="tl-disc-gcount">{{.Count}}</span>
+        </a>
+        {{end}}
       </nav>
+    </aside>
     {{end}}
-    {{if .UpdatedLabel}}<p class="discupdated">{{.UpdatedLabel}}</p>{{end}}
-    {{if .Notice}}<p class="discnotice">{{.Notice}}</p>{{end}}
-    <div class="discsortrow">
-      <label class="discsort" for="discoverSort">
-        <span class="discsortlabel" aria-hidden="true">⇅ Sort</span>
-        <select id="discoverSort" aria-label="Sort dramas">
-          <option value="default">Recommended</option>
-          <option value="views">Most viewed</option>
-          <option value="episodes">Most episodes</option>
-          <option value="newest">Newest</option>
-          <option value="title">Title A–Z</option>
-        </select>
-      </label>
-    </div>
-    {{if and (eq .Tab "categories") (not .SearchMode)}}
-      {{if .CategoriesTop}}
-      <section class="catsec" aria-label="Categories">
+
+    <div class="tl-disc-content">
+      <nav id="discTabs" class="disctabs tl-disc-tabs" aria-label="Discover" {{if .SearchMode}}hidden{{end}}>
+        <a class="{{if and (eq .Tab "popular") (not .GenreSlug)}}active{{end}}" href="/discover?tab=popular" data-disc-link data-disc-tab="popular">Popular</a>
+        <a class="{{if and (eq .Tab "new") (not .GenreSlug)}}active{{end}}" href="/discover?tab=new" data-disc-link data-disc-tab="new">New</a>
+        <a class="{{if and (eq .Tab "ranking") (not .GenreSlug)}}active{{end}}" href="/discover?tab=ranking" data-disc-link data-disc-tab="ranking">Ranking</a>
+        <a class="{{if and (eq .Tab "categories") (not .GenreSlug)}}active{{end}}" href="/discover?tab=categories" data-disc-link data-disc-tab="categories">Categories</a>
+      </nav>
+
+      {{if and .UsingLocal .Genres}}
+      <div class="tl-disc-chips" role="navigation" aria-label="Filter by genre" {{if .SearchMode}}hidden{{end}}>
+        <a class="tl-chip{{if and (not .GenreSlug) (not .SearchMode)}} tl-chip-active active{{end}}" href="/discover" data-disc-link data-disc-genre="">All genres</a>
+        {{range .Genres}}<a class="tl-chip{{if and (eq .Slug $.GenreSlug) (not $.SearchMode)}} tl-chip-active active{{end}}" href="/discover?genre={{.Slug}}" data-disc-link data-disc-genre="{{.Slug}}">{{.Name}}</a>{{end}}
+      </div>
+      {{end}}
+
+      <div id="discSortRow" class="tl-disc-toprow" {{if .SearchMode}}hidden{{end}}>
+        <div class="tl-disc-headtext">
+          <h1 id="discHeading" class="tl-disc-heading">{{if .Heading}}{{.Heading}}{{else}}Discover dramas{{end}}</h1>
+          <span id="discCount" class="tl-disc-count">{{if .Total}}{{.Total}} {{if eq .Total 1}}title{{else}}titles{{end}}{{end}}</span>
+        </div>
+        <label class="discsort tl-disc-sort" for="discoverSort">
+          <span class="discsortlabel" aria-hidden="true">Sort</span>
+          <select id="discoverSort" aria-label="Sort dramas">
+            <option value="views"{{if eq .Sort "views"}} selected{{end}}>Popular</option>
+            <option value="newest"{{if eq .Sort "newest"}} selected{{end}}>Newest</option>
+            <option value="rank"{{if eq .Sort "rank"}} selected{{end}}>Ranking</option>
+            <option value="episodes"{{if eq .Sort "episodes"}} selected{{end}}>Most episodes</option>
+            <option value="title"{{if eq .Sort "title"}} selected{{end}}>Title A–Z</option>
+          </select>
+        </label>
+      </div>
+
+      {{if .UpdatedLabel}}<p class="discupdated">{{.UpdatedLabel}}</p>{{end}}
+      {{if .Notice}}<p class="discnotice">{{.Notice}}</p>{{end}}
+
+      <section id="discCatCards" class="tl-catsec" aria-label="Categories" {{if or .SearchMode .GenreSlug (ne .Tab "categories")}}hidden{{end}}>
+        {{if and .UsingLocal .Genres}}
+        <div class="tl-catcards">
+          {{range $i, $g := .Genres}}
+          <a class="tl-catcard{{if and (ge $i 8) (not $.ShowAllGenres)}} is-extra{{end}}" href="/discover?genre={{$g.Slug}}" data-disc-link {{if and (ge $i 8) (not $.ShowAllGenres)}}hidden{{end}}>
+            <img src="{{$g.Image}}" alt="" loading="lazy" decoding="async">
+            <span class="tl-catcard-scrim" aria-hidden="true"></span>
+            <span class="tl-catcard-meta">
+              <strong>{{$g.Name}}</strong>
+              <small>{{$g.Count}} {{if eq $g.Count 1}}title{{else}}titles{{end}}</small>
+            </span>
+          </a>
+          {{end}}
+        </div>
+        {{if gt (len .Genres) 8}}
+        <button id="allCategoriesBtn" type="button" class="tl-btn tl-btn-ghost tl-btn-block tl-catmore" aria-expanded="{{if .ShowAllGenres}}true{{else}}false{{end}}">{{if .ShowAllGenres}}Show fewer categories{{else}}All categories{{end}}</button>
+        {{end}}
+        {{else if .CategoriesTop}}
         <div class="catgrid">
           <a class="catchip tl-chip {{if not .CategoryID}}active{{end}}" href="/discover?tab=categories">All categories</a>
           {{range .CategoriesTop}}<a class="catchip tl-chip {{if eq .ID $.CategoryID}}active{{end}}" href="/discover?tab=categories&cat={{.ID}}">{{.Name}}</a>{{end}}
         </div>
+        {{if .SelectedCategoryName}}<h2 class="sechead">{{.SelectedCategoryName}}</h2>{{end}}
+        {{end}}
       </section>
-      {{end}}
-      {{if .SelectedCategoryName}}<h2 class="sechead">{{.SelectedCategoryName}}</h2>{{end}}
-    {{end}}
-    <div id="discResults">{{template "discoverItems" .}}</div>
+
+      <div id="discResults">{{template "discoverItems" .}}</div>
+    </div>
   </main>
+
   <nav class="bottomnav" aria-label="Main">
-    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a>
-    <a class="active" href="/discover?tab=categories" aria-current="page"><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a>
+    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
+    <a class="active" href="/discover" aria-current="page"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a>
     <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
     <a href="/profile"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a>
   </nav>
   <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "discover.js"}}" defer></script>
   <script src="{{asset "pwa.js"}}" defer></script>
 </body>
 </html>{{end}}
 
-{{define "discoverItems"}}{{if .Error}}<div class="tl-errorstate" role="alert"><span class="tl-errorstate-icon" aria-hidden="true">!</span><h2>Something went wrong</h2><p>{{.Error}}</p><a class="tl-btn tl-btn-ghost" href="/discover{{if .Query}}?q={{.Query}}{{end}}">Try again</a></div>{{end}}{{if .Items}}
-    <ol class="dramalist {{if and (eq .Tab "ranking") (not .SearchMode)}}isrank{{end}}">
+{{define "discoverItems"}}<div class="tl-disc-frag" data-heading="{{if .Heading}}{{.Heading}}{{else}}Discover dramas{{end}}" data-count-text="{{if .Total}}{{.Total}} {{if eq .Total 1}}title{{else}}titles{{end}}{{end}}" data-doc-title="{{.Title}}" data-query="{{.Query}}" data-genre="{{.GenreSlug}}" data-sort="{{.Sort}}" data-tab="{{.Tab}}">
+  {{if .SearchMode}}<div class="discheadline tl-search-head"><a class="backchip" href="/discover" data-clear-search>← Discover</a><h1>Search results for “{{.Query}}”</h1>{{if .Total}}<span class="tl-search-count">{{.Total}} {{if eq .Total 1}}result{{else}}results{{end}}</span>{{end}}</div>{{end}}
+  {{if .Error}}<div class="tl-errorstate" role="alert"><span class="tl-errorstate-icon" aria-hidden="true">!</span><h2>Something went wrong</h2><p>{{.Error}}</p><button type="button" class="tl-btn tl-btn-ghost" data-discover-retry>Try again</button></div>{{end}}
+  {{if .Items}}
+    <ol class="dramalist {{if and .IsRank (not .SearchMode)}}isrank{{else}}tl-disc-grid{{end}}">
       {{range .Items}}
       <li class="dramarow" data-views="{{.Views}}" data-episodes="{{.NumVideos}}" data-release="{{.ReleaseAt}}" data-title="{{.Title}}">
         {{if .Rank}}<span class="ranknum {{if le .Rank 3}}top{{end}}" aria-label="Rank {{.Rank}}">{{.Rank}}</span>{{end}}
         <a class="dramacard" href="{{.Href}}">
-          <span class="dramaposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}</span>
+          <span class="dramaposter">{{if .Cover}}<img src="{{.Cover}}" alt="" loading="lazy" decoding="async">{{else}}<span class="posterfallback" aria-hidden="true">▶</span>{{end}}{{if or .LabelHot .LabelNew .IsLimitedFree}}<span class="badgerow tl-card-badges">{{if .LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}</span>{{end}}</span>
           <span class="dramainfo">
-            <span class="badgerow">{{if .LabelHot}}<span class="badge hot">HOT</span>{{end}}{{if .LabelNew}}<span class="badge new">NEW</span>{{end}}{{if .IsLimitedFree}}<span class="badge free">LIMITED FREE</span>{{end}}</span>
             <strong class="dramatitle">{{.Title}}</strong>
-            <span class="dramameta">{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}</span>
-            {{if .Themes}}<span class="minitags">{{range .Themes}}<span>{{.Name}}</span>{{end}}</span>{{end}}
+            <span class="dramameta">{{if and (not $.IsRank) .PrimaryGenre $.UsingLocal}}{{if .EpisodesText}}<span>{{.EpisodesText}}</span><span class="dotsep">·</span>{{end}}<span>{{.PrimaryGenre}}</span>{{else}}{{if .EPLabel}}<span>{{.EPLabel}}</span>{{end}}{{if .ViewsLabel}}<span class="dotsep">·</span><span>{{.ViewsLabel}}</span>{{end}}{{end}}</span>
           </span>
         </a>
       </li>
       {{end}}
     </ol>
-    {{else if and .SearchMode (not .Error) (eq (len .Items) 0)}}<div class="tl-empty"><span class="tl-empty-icon" aria-hidden="true">⌕</span><h2>No matches</h2><p>No dramas came back for that search. Try another title.</p><a class="tl-btn tl-btn-ghost" href="/discover?tab=categories">Browse categories</a></div>{{else if and .CategoryID (not .Error) (eq .Tab "categories")}}<div class="tl-empty"><span class="tl-empty-icon" aria-hidden="true">◎</span><h2>Nothing here yet</h2><p>No dramas came back for that category right now.</p><a class="tl-btn tl-btn-ghost" href="/discover?tab=categories">See all categories</a></div>{{end}}
-    {{if and (not .SearchMode) .HasMore}}<p class="discnotice">More results are available; refresh for the latest list.</p>{{end}}
-{{end}}
+  {{else if and .SearchMode (not .Error)}}
+    <div class="tl-empty"><span class="tl-empty-icon" aria-hidden="true">⌕</span><h2>No dramas found</h2><p>No dramas matched “{{.Query}}”. Try another title or clear your search.</p><a class="tl-btn tl-btn-ghost" href="/discover" data-clear-search>Clear search</a></div>
+  {{else if and (or .GenreSlug .CategoryID) (not .Error)}}
+    <div class="tl-empty"><span class="tl-empty-icon" aria-hidden="true">◎</span><h2>Nothing here yet</h2><p>No dramas are listed under that genre right now.</p><a class="tl-btn tl-btn-ghost" href="/discover" data-disc-link data-disc-genre="">All genres</a></div>
+  {{end}}
+  {{if and (not .SearchMode) .HasMore}}<p class="discnotice">Showing first {{len .Items}} of {{.Total}} titles.</p>{{end}}
+</div>{{end}}
 
 {{define "trending"}}<!doctype html>
 <html lang="en">

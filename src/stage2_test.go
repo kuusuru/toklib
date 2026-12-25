@@ -262,7 +262,7 @@ func TestStage2DiscoverPagesAndSearch(t *testing.T) {
 		t.Fatalf("/discover status=%d", status)
 	}
 	for _, want := range []string{
-		`Popular`, `New`, `Ranking`, `Categories`, `Search dramas...`,
+		`Popular`, `New`, `Ranking`, `Categories`, `Search dramas`,
 		`My GOD Only Says Yes`, `The Heiress He Divorced`, `HOT`, `LIMITED FREE`,
 		`63 EP`, `18.9M views`, `href="/drama/7713881830550082612"`, `/static/app.js`,
 	} {
@@ -314,13 +314,13 @@ func TestStage2DiscoverPagesAndSearch(t *testing.T) {
 	}
 
 	_, searchHTML := env.get(t, "/discover?q=my+god")
-	for _, want := range []string{`Results for “my god”`, `My GOD Only Says Yes`, `href="/drama/7715233405928641556"`, `The Billionaire&#39;s Runaway Bride`} {
+	for _, want := range []string{`Search results for “my god”`, `My GOD Only Says Yes`, `href="/drama/7715233405928641556"`, `The Billionaire&#39;s Runaway Bride`} {
 		if !strings.Contains(searchHTML, want) && !strings.Contains(searchHTML, strings.ReplaceAll(want, "&#39;", "'")) {
 			t.Fatalf("search missing %q", want)
 		}
 	}
 	_, emptyHTML := env.get(t, "/discover?q=empty")
-	if !strings.Contains(emptyHTML, "No dramas came back for that search") {
+	if !strings.Contains(emptyHTML, "No dramas found") {
 		t.Fatal("empty search state missing")
 	}
 
