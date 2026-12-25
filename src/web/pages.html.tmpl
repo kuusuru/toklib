@@ -2033,7 +2033,8 @@
         <label>Coins <input name="coins" type="number" min="0" max="1000000" value="{{.Edit.Coins}}"></label>
         <label>Price <input name="price" type="text" inputmode="decimal" value="{{moneyMajor .Edit.PriceMinor}}" required aria-describedby="coinPriceHint"></label>
         <span id="coinPriceHint" class="sub">Price in the currency code below, in major units: 79 or 79.00 (stored as 7900 minor units).</span>
-        <label>Currency <input name="currency" type="text" maxlength="3" value="{{if .Edit.Currency}}{{.Edit.Currency}}{{else}}ZAR{{end}}"></label>
+        <label>Currency <input name="currency" type="text" maxlength="3" value="{{if .Edit.Currency}}{{.Edit.Currency}}{{else}}ZAR{{end}}" aria-describedby="coinCurrencyHint"></label>
+        <span id="coinCurrencyHint" class="sub">3-letter currency code, e.g. ZAR, USD or GBP. The price is in this currency.</span>
         <label><input type="checkbox" name="active" value="1" {{if .Edit.Active}}checked{{end}}> Active (still refused while coins are off)</label>
         <button type="submit">Save coin pack</button>
         <a class="modeswitch" href="/admin/coins">Cancel</a>
