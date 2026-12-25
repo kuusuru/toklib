@@ -30,13 +30,36 @@ export function coverPlaceholderClass(i) {
   return styles[Math.abs(Number(i) || 0) % styles.length];
 }
 
-// Install prompt visibility: standalone, /watch/*, and a 14-day cooldown after
-// dismiss or install all hide it. Pure so the hub test can pin it without DOM.
+// Install prompt visibility: shown only on Home, signed in with a profile selected,
+// after watching at least 3 distinct episodes, when not standalone/installed, when
+// the browser can install (deferred prompt or iOS Share steps), and outside the
+// 14-day cooldown after dismiss or install.
 export const INSTALL_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
+export const INSTALL_MIN_EPISODES = 3;
 
-export function installPromptVisible({ standalone, path, dismissedAt, now } = {}) {
-  if (standalone) return false;
-  if (typeof path === 'string' && path.startsWith('/watch/')) return false;
+export function installPromptMode({ standalone, installed, platform, promptAvailable } = {}) {
+  if (standalone || installed) return 'none';
+  if (platform === 'ios') return 'ios';
+  if (promptAvailable) return 'native';
+  return 'none';
+}
+
+export function installPromptVisible({
+  standalone,
+  installed,
+  path,
+  signedIn,
+  profileSelected,
+  episodesWatched,
+  mode,
+  dismissedAt,
+  now,
+} = {}) {
+  if (standalone || installed) return false;
+  if (path !== '/') return false;
+  if (!signedIn || !profileSelected) return false;
+  if ((Number(episodesWatched) || 0) < INSTALL_MIN_EPISODES) return false;
+  if (mode === 'none') return false;
   const at = Number(dismissedAt) || 0;
   if (at && (Number(now) || Date.now()) - at < INSTALL_COOLDOWN_MS) return false;
   return true;

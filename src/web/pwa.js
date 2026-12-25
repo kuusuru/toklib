@@ -3,9 +3,11 @@
 // node test, src/pwa_node_test.js) so the rules can be checked without a browser.
 //
 // What it owns:
-//   1. Install prompt: Android/Chrome installs from the deferred beforeinstallprompt
-//      offer via window.TokLibInstall; iPhone/iPad get the Share > Add to Home Screen
-//      steps (Safari has no install API). Hidden when already installed or dismissed.
+//   1. Install decision helpers: Home renders the single install card
+//      (ui/src/components/InstallPrompt.jsx) using the deferred beforeinstallprompt
+//      offer captured by install.js on window.TokLibInstall, or Share > Add to Home
+//      Screen steps on iPhone/iPad. Hidden when already installed, not on Home,
+//      onboarding, signed out, <3 distinct watched episodes, unsupported, or dismissed.
 //   2. Update notice: the new service worker announces itself on activate; if its
 //      shell differs from the version this page loaded, a dismissible bar offers
 //      Reload. Never an auto-reload mid-watch.
@@ -22,6 +24,7 @@
   var ANDROID_RE = /Android/i;
   var INSTALL_DISMISS_KEY = 'toklib:installDismissedAt';
   var INSTALL_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
+  var INSTALL_MIN_EPISODES = 3;
   var NOTIFY_DISMISS_KEY = 'toklib:notifyDismissedAt';
   var NOTIFY_PREF_KEY = 'toklib:notifyChoice';
 
@@ -32,30 +35,36 @@
     return 'other';
   }
 
-  // Install offer visibility. Hidden when already installed (standalone), on the watch
-  // player, inside the cooldown after a dismiss, or once accepted.
-  function installVisible(o) {
-    o = o || {};
-    if (o.standalone) return false;
-    if (o.installed) return false;
-    if (typeof o.path === 'string' && o.path.indexOf('/watch/') === 0) return false;
-    var at = Number(o.dismissedAt) || 0;
-    if (at && (Number(o.now) || Date.now()) - at < INSTALL_COOLDOWN_MS) return false;
-    return true;
-  }
-
   // How an install can happen on this device right now.
   // android-native: Chrome/Edge deferred prompt is available.
-  // android-manual: Android browser with no deferred prompt (Chrome menu path).
   // ios: Safari share sheet path.
-  // other: generic hint.
+  // none: already installed or browser cannot install.
   function installMode(o) {
     o = o || {};
     if (o.standalone || o.installed) return 'none';
     if (o.platform === 'ios') return 'ios'; // Safari never fires beforeinstallprompt
     if (o.promptAvailable) return 'android-native';
-    if (o.platform === 'android') return 'android-manual';
-    return 'other';
+    return 'none';
+  }
+
+  // Install offer visibility. Shown only on Home, signed in with a profile selected,
+  // after watching at least 3 distinct episodes, when not standalone/installed, when
+  // installable, and outside the 14-day cooldown after dismiss.
+  function installVisible(o) {
+    o = o || {};
+    if (o.standalone) return false;
+    if (o.installed) return false;
+    if (o.path !== '/') return false;
+    if (!o.signedIn || !o.profileSelected) return false;
+    if ((Number(o.episodesWatched) || 0) < INSTALL_MIN_EPISODES) return false;
+    var mode = o.installMode;
+    if (mode === undefined && (o.platform !== undefined || o.promptAvailable !== undefined)) {
+      mode = installMode(o);
+    }
+    if (mode === 'none') return false;
+    var at = Number(o.dismissedAt) || 0;
+    if (at && (Number(o.now) || Date.now()) - at < INSTALL_COOLDOWN_MS) return false;
+    return true;
   }
 
   // Notifications opt-in: only offered after the app is installed (standalone), never on
@@ -78,6 +87,7 @@
     installMode: installMode,
     notifyGate: notifyGate,
     INSTALL_COOLDOWN_MS: INSTALL_COOLDOWN_MS,
+    INSTALL_MIN_EPISODES: INSTALL_MIN_EPISODES,
     KEYS: { installDismiss: INSTALL_DISMISS_KEY, notifyDismiss: NOTIFY_DISMISS_KEY, notifyPref: NOTIFY_PREF_KEY }
   };
   if (root) root.TokLibPWA = api;
@@ -114,77 +124,6 @@
     b.setAttribute('aria-label', label);
     b.addEventListener('click', onClose);
     return b;
-  }
-
-  // ---- 1. Install prompt ----
-  var installCard = null;
-  function buildInstallCard() {
-    // The home hub renders its own React install card (ui/src/components/InstallPrompt.jsx).
-    if (location.pathname === '/' && document.getElementById('toklib-root')) return null;
-    var mode = NAV.installMode({
-      standalone: isStandalone(),
-      installed: false,
-      promptAvailable: !!(root.TokLibInstall && root.TokLibInstall.available()),
-      platform: NAV.platform(root.navigator && root.navigator.userAgent)
-    });
-    if (!installVisible({ standalone: isStandalone(), path: location.pathname, dismissedAt: Number(store(INSTALL_DISMISS_KEY)) || 0, now: Date.now() })) return null;
-    if (mode === 'none') return null;
-
-    var card = el('aside', 'tl-pwa-install');
-    card.setAttribute('aria-label', 'Install TokLib');
-    card.setAttribute('role', 'region');
-
-    var icon = el('img', 'tl-pwa-install-icon');
-    icon.src = '/icons/icon-192.png';
-    icon.width = 36; icon.height = 36; icon.alt = '';
-    card.appendChild(icon);
-
-    var body = el('div', 'tl-pwa-install-body');
-    var title = el('p', 'tl-pwa-install-title', 'Install TokLib');
-    var text = el('p', 'tl-pwa-install-text');
-    body.appendChild(title);
-
-    if (mode === 'android-native') {
-      text.textContent = 'Add TokLib to your home screen for one-tap watching.';
-      var btn = el('button', 'tl-btn tl-btn-primary tl-btn-sm tl-pwa-install-btn', 'Install');
-      btn.type = 'button';
-      btn.addEventListener('click', function () {
-        var api = root.TokLibInstall;
-        if (!api) return;
-        api.prompt().then(function (choice) {
-          if (choice === 'accepted') {
-            store(INSTALL_DISMISS_KEY, Date.now());
-            card.remove(); installCard = null;
-          }
-        });
-      });
-      body.appendChild(text);
-      body.appendChild(btn);
-    } else if (mode === 'ios') {
-      text.innerHTML = 'Tap <span class="tl-pwa-share" aria-hidden="true">↑</span> Share, then <strong>Add to Home Screen</strong>.';
-      body.appendChild(text);
-    } else if (mode === 'android-manual') {
-      text.innerHTML = 'Open this page in Chrome, tap the menu <span aria-hidden="true">⋮</span>, then <strong>Add to Home screen</strong>.';
-      body.appendChild(text);
-    } else {
-      text.textContent = 'Add TokLib to your home screen for one-tap watching.';
-      body.appendChild(text);
-    }
-    card.appendChild(body);
-    card.appendChild(closeBtn('Dismiss install prompt', function () {
-      store(INSTALL_DISMISS_KEY, Date.now());
-      card.remove(); installCard = null;
-    }));
-    return card;
-  }
-
-  function refreshInstall() {
-    var card = buildInstallCard();
-    if (installCard) { installCard.remove(); installCard = null; }
-    if (card) {
-      installCard = card;
-      document.body.appendChild(card);
-    }
   }
 
   // ---- 2. Update notice ----
@@ -284,13 +223,8 @@
   }
 
   // ---- Boot ----
-  refreshInstall();
-  // The Chrome offer can arrive after this script runs.
-  root.addEventListener('toklib:install', refreshInstall);
-  root.addEventListener('beforeinstallprompt', refreshInstall);
   root.addEventListener('appinstalled', function () {
     store(INSTALL_DISMISS_KEY, null);
-    if (installCard) { installCard.remove(); installCard = null; }
     // Installing is the moment the opt-in may be offered, once the app is in standalone.
     setTimeout(offerNotifications, 600);
   });

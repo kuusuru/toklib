@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -245,5 +246,81 @@ func TestProfileGate(t *testing.T) {
 	}
 	if got := get("/", &http.Cookie{Name: profileCookieName, Value: strconv.FormatInt(env.profileID, 10)}); got != http.StatusOK {
 		t.Fatalf("GET / with profile cookie = %d, want 200", got)
+	}
+}
+
+func TestAPISessionEpisodesWatched(t *testing.T) {
+	env := newSignedInStage2TestEnv(t, "active")
+	u, err := env.st.UpsertUser("user_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := env.st.CreateProfile(u.ID, "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Record 3 distinct episodes for active profile (one duplicated via upsert) and 1 for another profile.
+	for _, vid := range []string{"ep1", "ep2", "ep3", "ep1"} {
+		if err := env.st.ProgressPut(Progress{VideoID: vid, SeriesID: "s_1111111111", PositionMs: 1000, DurationMs: 5000}, env.profileID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := env.st.ProgressPut(Progress{VideoID: "ep9", SeriesID: "s_2222222222", PositionMs: 1000, DurationMs: 5000}, other.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Without profile cookie/header, profile_selected is false.
+	out := env.getJSON(t, "/api/session")
+	if sel, _ := out["profile_selected"].(bool); sel {
+		t.Fatalf("expected profile_selected=false without profile cookie, got %v", out)
+	}
+	if got := int(out["episodes_watched"].(float64)); got != 3 {
+		t.Fatalf("episodes_watched = %d, want 3", got)
+	}
+
+	// With remembered profile cookie, profile_selected is true and matches active profile.
+	req := env.req(http.MethodGet, env.app.URL+"/api/session", nil)
+	req.AddCookie(&http.Cookie{Name: profileCookieName, Value: strconv.FormatInt(env.profileID, 10)})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("/api/session Cache-Control = %q, want no-store", cc)
+	}
+	var cookieOut map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&cookieOut); err != nil {
+		t.Fatal(err)
+	}
+	if sel, _ := cookieOut["profile_selected"].(bool); !sel {
+		t.Fatalf("expected profile_selected=true with profile cookie, got %v", cookieOut)
+	}
+	if got := int(cookieOut["episodes_watched"].(float64)); got != 3 {
+		t.Fatalf("cookie profile episodes_watched = %d, want 3", got)
+	}
+
+	req2 := env.req(http.MethodGet, env.app.URL+"/api/session", nil)
+	req2.Header.Set("X-Profile-Id", strconv.FormatInt(other.ID, 10))
+	resp2, err := http.DefaultClient.Do(req2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp2.Body.Close()
+	if resp2.StatusCode != http.StatusOK {
+		t.Fatalf("session with X-Profile-Id status=%d", resp2.StatusCode)
+	}
+	var otherOut map[string]any
+	if err := json.NewDecoder(resp2.Body).Decode(&otherOut); err != nil {
+		t.Fatal(err)
+	}
+	if sel, _ := otherOut["profile_selected"].(bool); !sel {
+		t.Fatalf("expected profile_selected=true with valid X-Profile-Id, got %v", otherOut)
+	}
+	if got := int(otherOut["episodes_watched"].(float64)); got != 1 {
+		t.Fatalf("other profile episodes_watched = %d, want 1", got)
+	}
+	if got := int64(otherOut["profile_id"].(float64)); got != other.ID {
+		t.Fatalf("other profile_id = %d, want %d", got, other.ID)
 	}
 }

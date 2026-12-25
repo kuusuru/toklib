@@ -6,8 +6,8 @@ import { ScrollRow, SectionHead } from '../components/SectionRow.jsx';
 // Loaded on demand: the dialog pulls in Radix Dialog, which first paint never needs.
 const SearchDialog = React.lazy(() => import('../components/SearchDialog.jsx').then((m) => ({ default: m.SearchDialog })));
 const SocialShelf = React.lazy(() => import('../components/SocialShelf.jsx').then((m) => ({ default: m.SocialShelf })));
-import { apiJSON, cx, featuredShelfOf, initialsOf } from '../lib.js';
-import { InstallPrompt } from '../components/InstallPrompt.jsx';
+import { apiJSON, cx, featuredShelfOf, initialsOf, INSTALL_MIN_EPISODES } from '../lib.js';
+const InstallPrompt = React.lazy(() => import('../components/InstallPrompt.jsx').then((m) => ({ default: m.InstallPrompt })));
 
 // Mount a rail only when it is within one screen of the viewport. The section keeps a
 // reserved height so the rails below it do not all share one sentinel position.
@@ -208,7 +208,9 @@ export function Home() {
   const [searchLoaded, setSearchLoaded] = useState(false);
   const [highOnly, setHighOnly] = useState(false);
   const [openRails, setOpenRails] = useState(() => new Set());
+  const [session, setSession] = useState(null);
   const revealRail = (id) => setOpenRails((set) => (set.has(id) ? set : new Set(set).add(id)));
+  const showInstall = !!(session && session.signed_in && session.profile_selected && (Number(session.episodes_watched) || 0) >= INSTALL_MIN_EPISODES);
 
   useEffect(() => { if (searchOpen) setSearchLoaded(true); }, [searchOpen]);
 
@@ -243,7 +245,7 @@ export function Home() {
   if (error) {
     return (
       <div className="min-h-dvh">
-        <Header onSearch={() => setSearchOpen(true)} />
+        <Header onSearch={() => setSearchOpen(true)} onSession={setSession} />
         <main className="mx-auto max-w-[1280px] px-4 py-16 text-center md:px-6">
           <p role="alert" className="text-rose-300">{error}</p>
           <a href="/" className="mt-4 inline-block rounded-full bg-primary px-5 py-2 text-sm font-bold no-underline text-primary-foreground">Retry</a>
@@ -255,10 +257,10 @@ export function Home() {
 
   return (
     <div className="min-h-dvh pb-[calc(var(--tl-bottom-nav)+1rem)] md:pb-10">
-      <Header onSearch={() => setSearchOpen(true)} active="home" />
+      <Header onSearch={() => setSearchOpen(true)} active="home" onSession={setSession} />
       <main className="mx-auto flex max-w-[1280px] flex-col gap-8 px-4 py-4 md:gap-10 md:px-6 md:py-6">
         <h1 className="sr-only">TokLib drama hub</h1>
-        <InstallPrompt />
+        {showInstall ? <Suspense fallback={null}><InstallPrompt session={session} /></Suspense> : null}
         {!data ? (
           <div aria-busy="true" className="flex flex-col gap-7">
             <div className="flex h-[19rem] animate-pulse flex-col justify-end gap-2.5 rounded-2xl border border-white/[.06] bg-card p-5 md:h-[24rem] md:p-8">

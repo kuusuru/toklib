@@ -186,7 +186,7 @@ function ProfileMenu({ session }) {
   );
 }
 
-export function Header({ onSearch, active = 'home' }) {
+export function Header({ onSearch, active = 'home', onSession }) {
   const [session, setSession] = useState(null);
 
   useEffect(() => {
@@ -196,6 +196,7 @@ export function Header({ onSearch, active = 'home' }) {
       apiJSON('/api/session').then((d) => {
         if (!alive) return;
         setSession(d);
+        if (onSession) onSession(d);
         if (d && d.signed_in === false && !retryTimer) {
           retryTimer = setTimeout(() => { retryTimer = null; load(); }, 800);
         }
@@ -211,7 +212,7 @@ export function Header({ onSearch, active = 'home' }) {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
     };
-  }, []);
+  }, [onSession]);
 
   useEffect(() => {
     const onKey = (event) => {

@@ -50,6 +50,22 @@ func clerkConfigured() bool {
 	return strings.TrimSpace(os.Getenv("CLERK_PUBLISHABLE_KEY")) != "" && clerkFrontendAPI() != ""
 }
 
+func (s *Server) profileSelected(r *http.Request, pv Viewer) bool {
+	if !pv.SignedIn() {
+		return false
+	}
+	if s.profileRemembered(r, pv) {
+		return true
+	}
+	if raw := strings.TrimSpace(r.Header.Get("X-Profile-Id")); raw != "" {
+		if pid, err := strconv.ParseInt(raw, 10, 64); err == nil && pid > 0 {
+			_, ok, perr := s.st.ProfileForUser(pv.UserID, pid)
+			return perr == nil && ok
+		}
+	}
+	return false
+}
+
 // handleAPISession is the public account state the hub header needs: whether Clerk is
 // configured and whether this visitor is signed in. It never carries a secret.
 func (s *Server) handleAPISession(w http.ResponseWriter, r *http.Request) {
@@ -57,6 +73,15 @@ func (s *Server) handleAPISession(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"clerk_enabled": clerkConfigured(), "signed_in": pv.SignedIn()}
 	if pv.SignedIn() {
 		out["is_admin"] = pv.Role == "admin"
+		out["profile_id"] = pv.ProfileID
+		out["profile_selected"] = s.profileSelected(r, pv)
+		episodesWatched := 0
+		if pv.ProfileID > 0 {
+			if n, err := s.st.ProfileEpisodesWatchedCount(pv.ProfileID); err == nil {
+				episodesWatched = n
+			}
+		}
+		out["episodes_watched"] = episodesWatched
 		if p, ok, err := s.st.ProfileForUser(pv.UserID, pv.ProfileID); err == nil && ok {
 			out["profile_name"] = p.Name
 		}
@@ -164,10 +189,18 @@ func (s *Server) handleAPIProfilesSelect(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var body struct {
-		ID       int64 `json:"id"`
-		Remember bool  `json:"remember"`
+		ID        int64 `json:"id"`
+		ProfileID int64 `json:"profile_id"`
+		Remember  bool  `json:"remember"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil || body.ID <= 0 {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeJSONError(w, ErrBadInput)
+		return
+	}
+	if body.ID <= 0 {
+		body.ID = body.ProfileID
+	}
+	if body.ID <= 0 {
 		writeJSONError(w, ErrBadInput)
 		return
 	}
