@@ -318,11 +318,20 @@ func (s *Server) routes() {
 	})
 	s.routesV1()
 	f("GET /icons/{name}", func(w http.ResponseWriter, r *http.Request) {
-		if n := r.PathValue("name"); n == "icon-192.png" || n == "icon-512.png" || n == "icon-maskable-512.png" || n == "apple-touch-icon.png" {
-			s.serveEmbedded(w, r, "icons/"+n, "image/png")
+		switch r.PathValue("name") {
+		case "icon-192.png", "icon-512.png", "icon-maskable-192.png", "icon-maskable-512.png", "apple-touch-icon.png":
+			s.serveEmbedded(w, r, "icons/"+r.PathValue("name"), "image/png")
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	f("GET /splash/{name}", func(w http.ResponseWriter, r *http.Request) {
+		n := r.PathValue("name")
+		if !strings.HasPrefix(n, "splash-") || !strings.HasSuffix(n, ".png") || strings.Contains(n, "/") || strings.Contains(n, "..") {
+			http.NotFound(w, r)
 			return
 		}
-		http.NotFound(w, r)
+		s.serveEmbedded(w, r, "splash/"+n, "image/png")
 	})
 }
 
@@ -339,6 +348,7 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		"drama.js":       "text/javascript; charset=utf-8",
 		"episodes.js":    "text/javascript; charset=utf-8",
 		"install.js":     "text/javascript; charset=utf-8",
+		"pwa.js":         "text/javascript; charset=utf-8",
 		"player.css":     "text/css; charset=utf-8",
 		"player.js":      "text/javascript; charset=utf-8",
 		"social.js":      "text/javascript; charset=utf-8",
