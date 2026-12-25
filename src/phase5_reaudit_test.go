@@ -21,6 +21,10 @@ func TestParseMoneyMinorBoundsBeforeMultiply(t *testing.T) {
 		"R1000001",
 		"R184467440737095516",
 		" 99999999999999999999 ",
+		"-0.01",
+		"-1",
+		"-0",
+		"R-0.01",
 	}
 	for _, in := range tooHigh {
 		got, err := parseMoneyMinor(in)
@@ -91,6 +95,9 @@ func TestPhase5AdminPriceHintNamesCurrencyCode(t *testing.T) {
 		}
 		if !strings.Contains(body, `name="currency"`) {
 			t.Errorf("%s has no currency field", path)
+		}
+		if !strings.Contains(low, "currency code, e.g. zar") {
+			t.Errorf("%s currency field has no currency-code hint of its own", path)
 		}
 	}
 	// Seeded plan price is prefilled in major units and round-trips exactly.
