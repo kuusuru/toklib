@@ -7,12 +7,12 @@
   if (!page || !results) return;
 
   var searchInput = document.getElementById('dishSearch');
-  var headSearchInput = document.getElementById('discHeadSearch');
   var sortSelect = document.getElementById('discoverSort');
   var headingEl = document.getElementById('discHeading');
   var countEl = document.getElementById('discCount');
   var catSection = document.getElementById('discCatCards');
   var tabsNav = document.getElementById('discTabs');
+  var chipsRow = document.querySelector('.tl-disc-chips');
   var sortRow = document.getElementById('discSortRow');
 
   var activeCtrl = null;
@@ -21,7 +21,6 @@
 
   function syncInputs(q) {
     if (searchInput && searchInput.value !== q) searchInput.value = q;
-    if (headSearchInput && headSearchInput.value !== q) headSearchInput.value = q;
   }
 
   function showSkeleton() {
@@ -56,6 +55,9 @@
       var g = genreLinks[i].getAttribute('data-disc-genre') || '';
       var on = !q && g === genre;
       genreLinks[i].classList.toggle('active', on);
+      if (genreLinks[i].classList.contains('tl-chip')) {
+        genreLinks[i].classList.toggle('tl-chip-active', on);
+      }
       if (on) genreLinks[i].setAttribute('aria-current', 'true');
       else genreLinks[i].removeAttribute('aria-current');
     }
@@ -73,6 +75,7 @@
       catSection.hidden = !!q || !!genre || tab !== 'categories';
     }
     if (tabsNav) tabsNav.hidden = !!q;
+    if (chipsRow) chipsRow.hidden = !!q;
     if (sortRow) sortRow.hidden = !!q;
     page.classList.toggle('is-search', !!q);
     page.classList.toggle('is-catview', !q && !genre && tab === 'categories');
@@ -99,6 +102,7 @@
     page.classList.toggle('is-catview', !q && !genre && tab === 'categories');
     if (catSection) catSection.hidden = !!q || !!genre || tab !== 'categories';
     if (tabsNav) tabsNav.hidden = !!q;
+    if (chipsRow) chipsRow.hidden = !!q;
     if (sortRow) sortRow.hidden = !!q;
   }
 
@@ -177,9 +181,6 @@
   if (searchInput) {
     searchInput.addEventListener('input', function () { handleSearchInput(searchInput.value); });
   }
-  if (headSearchInput) {
-    headSearchInput.addEventListener('input', function () { handleSearchInput(headSearchInput.value); });
-  }
 
   if (sortSelect) {
     sortSelect.addEventListener('change', function () {
@@ -219,7 +220,7 @@
       return;
     }
 
-    var clearAll = ev.target.closest('#filterClearAll');
+    var clearAll = ev.target.closest('[data-clear-filters], #filterClearAll');
     if (clearAll) {
       ev.preventDefault();
       var cur = new URL(location.href);

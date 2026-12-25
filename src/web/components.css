@@ -135,6 +135,7 @@
 .tl-badge-warn { background: rgba(251, 191, 36, .16); color: var(--tl-warn); }
 .tl-badge-danger { background: rgba(251, 113, 133, .16); color: var(--tl-danger); }
 .tl-badge-muted { background: var(--tl-surface-2); color: var(--tl-fg-muted); }
+.tl-badge[hidden] { display: none; }
 
 .tl-segment {
   display: inline-flex;

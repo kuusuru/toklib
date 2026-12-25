@@ -1077,7 +1077,7 @@
           <option value="title"{{if eq .Sort "title"}} selected{{end}}>Title A–Z</option>
         </select>
       </label>
-      <button type="button" id="filterClearAll" class="tl-btn tl-btn-ghost tl-btn-sm">Clear all</button>
+      <button type="button" id="filterClearAll" data-clear-filters class="tl-btn tl-btn-ghost tl-btn-sm">Clear all</button>
       {{end}}
     </div>
   {{end}}
@@ -1141,7 +1141,7 @@
       <p>No dramas matched “{{.Query}}”. Try another title{{if or .GenreSlug .EpisodesFilter}} or clear your filters{{end}}.</p>
       <div class="tl-prof-actions">
         <a class="tl-btn tl-btn-ghost" href="/discover" data-clear-search>Clear search</a>
-        {{if or .GenreSlug .EpisodesFilter}}<button type="button" class="tl-btn tl-btn-primary" id="filterClearAll">Clear filters</button>{{end}}
+        {{if or .GenreSlug .EpisodesFilter}}<button type="button" class="tl-btn tl-btn-primary" data-clear-filters>Clear filters</button>{{end}}
       </div>
     </div>
   {{else if and (or .GenreSlug .CategoryID) (not .Error)}}

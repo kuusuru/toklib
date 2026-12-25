@@ -277,9 +277,9 @@ body.editing-profiles .profilecard .profileedit { display: block; }
   .tl-mylistpage .listwrap, .tl-listhead { max-width: 72rem; }
   .tl-mylistpage .savedgrid { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.2rem 1rem; }
   .tl-listempty { padding-top: 4rem; }
-  .tl-discover .discwrap { max-width: 72rem; }
+  .tl-discover .discwrap:not(.tl-disc-shell) { max-width: 72rem; }
   .tl-discover .discheadrow { max-width: 72rem; }
-  .tl-discover .dramalist { grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); gap: 1rem 1.6rem; }
+  .tl-discover .dramalist:not(.tl-disc-grid) { grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); gap: 1rem 1.6rem; }
   .tl-discover .disctabs { gap: 1.6rem; }
 }
 
@@ -696,6 +696,7 @@ body.editing-profiles .profilecard .profileedit { display: block; }
 }
 .tl-disc-header .sitenav-brand { order: 1; }
 .tl-disc-header .sitenav-links { display: none; order: 2; }
+.tl-disc-header .sitenav-links a { white-space: nowrap; }
 .tl-disc-profslot { order: 3; margin-left: auto; flex: none; }
 .tl-disc-header .tl-disc-search {
   display: flex;
@@ -715,6 +716,10 @@ body.editing-profiles .profilecard .profileedit { display: block; }
 .tl-disc-sidebar { display: none; }
 .tl-disc-content { min-width: 0; }
 .tl-disc-chips { display: none; }
+.tl-disc-toprow[hidden],
+.tl-disc-tabs[hidden],
+.tl-disc-chips[hidden],
+.tl-catsec[hidden] { display: none !important; }
 .tl-disc-toprow {
   display: flex;
   align-items: center;
@@ -796,6 +801,7 @@ body.editing-profiles .profilecard .profileedit { display: block; }
 .tl-disc-grid .dramacard {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: .45rem;
   padding: 0;
   border: 0;
@@ -806,7 +812,9 @@ body.editing-profiles .profilecard .profileedit { display: block; }
 .tl-disc-grid .dramaposter {
   position: relative;
   display: block;
+  flex: none;
   width: 100%;
+  height: auto;
   aspect-ratio: 2 / 3;
   overflow: hidden;
   border: 1px solid var(--tl-border);
@@ -818,6 +826,7 @@ body.editing-profiles .profilecard .profileedit { display: block; }
   position: absolute;
   top: .4rem;
   left: .4rem;
+  right: .4rem;
   display: flex;
   flex-wrap: wrap;
   gap: .25rem;
@@ -848,7 +857,7 @@ body.editing-profiles .profilecard .profileedit { display: block; }
   .tl-disc-header .sitenav-links { display: flex; }
   .tl-disc-header .tl-disc-search {
     order: 3;
-    flex: 0 1 22rem;
+    flex: 0 1 18rem;
     margin-inline: auto 0;
   }
   .tl-disc-profslot { order: 4; margin-left: 0; }
