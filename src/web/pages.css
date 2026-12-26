@@ -5,8 +5,9 @@
 /* ============================================================
    Auth: sign in and registration
    ============================================================ */
-.tl-authpage { background: var(--tl-bg); }
-.tl-auth-shell { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; }
+.tl-authpage { background: var(--tl-bg); overflow-x: clip; }
+.tl-auth-shell { width: 100%; max-width: 100%; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; }
+.tl-auth-shell > * { min-width: 0; max-width: 100%; }
 .tl-auth-hero { position: relative; height: clamp(15rem, 40dvh, 22rem); overflow: hidden; }
 .tl-auth-collage {
   position: absolute; inset: -8%;
@@ -33,25 +34,33 @@
   text-shadow: 0 6px 30px rgba(0,0,0,.6); white-space: nowrap;
 }
 .tl-auth-mark { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: .7rem; background: var(--tl-accent); font-size: 1rem; letter-spacing: 0; box-shadow: 0 8px 24px rgba(254,44,85,.45); }
-.tl-auth-side { display: grid; align-content: start; gap: 1rem; padding: 0 1rem 2rem; margin-top: -1.6rem; position: relative; z-index: 2; }
-.tl-auth-copy { display: grid; gap: .5rem; text-align: center; max-width: 30rem; margin-inline: auto; }
+.tl-auth-side { display: grid; align-content: start; gap: 1rem; padding: 0 1rem 2rem; margin-top: -1.6rem; position: relative; z-index: 2; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.tl-auth-copy { display: grid; gap: .5rem; text-align: center; max-width: 30rem; min-width: 0; width: 100%; margin-inline: auto; box-sizing: border-box; }
 .tl-auth-title { margin: 0; font-size: clamp(1.7rem, 7.4vw, 2.3rem); line-height: 1.06; font-weight: 900; letter-spacing: -.03em; text-wrap: balance; }
 .tl-auth-sub { margin: 0; color: var(--tl-fg-muted); font-size: .95rem; line-height: 1.45; }
 .tl-auth-panel {
-  width: min(100%, 30rem); margin-inline: auto;
+  width: min(100%, 30rem); min-width: 0; max-width: 100%; margin-inline: auto; box-sizing: border-box;
   display: grid; gap: 1rem;
   padding: 1.35rem 1.15rem 1.2rem;
   border: 1px solid var(--tl-border); border-radius: 24px;
   background: var(--tl-surface-1);
   box-shadow: var(--tl-shadow-pop);
 }
-.tl-auth-panel .clerkbox { min-height: 12rem; }
+.tl-auth-panel .clerkbox { min-height: 12rem; width: 100%; max-width: 100%; min-width: 0; overflow-x: hidden; }
+.tl-auth-panel .clerkbox > *,
+.tl-auth-panel .cl-rootBox,
+.tl-auth-panel .cl-cardBox,
+.tl-auth-panel .cl-card { width: 100% !important; max-width: 100% !important; min-width: 0 !important; box-sizing: border-box; }
 .tl-auth-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .35rem; color: var(--tl-fg-muted); font-size: .86rem; }
 .tl-auth-foot a { color: var(--tl-accent-text); font-weight: 800; text-decoration: none; }
 .tl-auth-foot a:hover { text-decoration: underline; }
 .tl-auth-back { justify-self: center; color: var(--tl-fg-muted); font-size: .78rem; text-decoration: none; padding: .35rem .7rem; border-radius: var(--tl-radius-pill); }
 .tl-auth-back:hover { color: var(--tl-fg); background: rgba(255,255,255,.05); }
 .tl-authpage .pwa-signin-note { border-color: var(--tl-border); background: var(--tl-surface-2); color: var(--tl-fg-secondary); }
+@media (max-width: 420px) {
+  .tl-auth-side { padding: 0 .75rem 1.75rem; }
+  .tl-auth-panel { padding: 1.1rem .85rem 1rem; border-radius: 20px; }
+}
 @media (min-width: 900px) {
   .tl-auth-shell { grid-template-columns: 1.05fr .95fr; grid-template-rows: 1fr; }
   .tl-auth-hero { height: auto; min-height: 100dvh; }

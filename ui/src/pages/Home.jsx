@@ -316,7 +316,7 @@ export function Home() {
                 </ScrollRow>
               </section>
             ) : null}
-            <Suspense fallback={null}><SocialShelf /></Suspense>
+            {session && session.signed_in ? <Suspense fallback={null}><SocialShelf /></Suspense> : null}
             <SeasonalShelf shelf={seasonal} />
             {keep(forYou).length ? (
               <section aria-labelledby="foryou-heading">

@@ -2,6 +2,7 @@
 // Loaded only on drama, mylist and profiles pages; keeps app.js inside the shell gzip budget.
 (() => {
   'use strict';
+  const isSignedIn = () => !(document.body && document.body.dataset && document.body.dataset.signedIn === '0');
   async function api(path, opts) {
     const r = await fetch(path, opts);
     if (!r.ok) throw new Error('request failed');
@@ -58,6 +59,7 @@
     const rows = document.getElementById('listPickerRows');
     if (!rows) return;
     rows.textContent = '';
+    if (!isSignedIn()) { rows.append(el('p', 'muted', 'Sign in to use lists.')); return; }
     rows.append(el('p', 'muted', 'Loading lists…'));
     let data;
     try { data = await api('/api/lists'); } catch { rows.textContent = ''; rows.append(el('p', 'muted', 'Sign in to use lists.')); return; }
@@ -105,7 +107,7 @@
   }
 
   const likeBtn = document.querySelector('.js-like');
-  if (likeBtn) {
+  if (likeBtn && isSignedIn()) {
     api('/api/likes').then((d) => {
       if (Array.isArray(d.items) && d.items.includes(likeBtn.dataset.drama)) setLike(likeBtn, true, 0);
     }).catch(() => {});
@@ -237,6 +239,7 @@
     const box = document.getElementById('likesRows');
     if (!box) return;
     box.textContent = '';
+    if (!isSignedIn()) { box.append(el('p', 'muted', 'Sign in to see the dramas you liked.')); return; }
     box.append(el('p', 'muted', 'Loading liked dramas…'));
     let data;
     try { data = await api('/api/likes'); } catch { box.textContent = ''; box.append(el('p', 'muted', 'Sign in to see the dramas you liked.')); return; }
@@ -260,6 +263,7 @@
     const box = document.getElementById('listsRows');
     if (!box) return;
     box.textContent = '';
+    if (!isSignedIn()) { box.append(el('p', 'muted', 'Sign in to see your lists.')); return; }
     box.append(el('p', 'muted', 'Loading lists…'));
     let data;
     try { data = await api('/api/lists'); } catch { box.textContent = ''; box.append(el('p', 'muted', 'Sign in to see your lists.')); return; }

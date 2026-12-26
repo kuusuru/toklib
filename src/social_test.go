@@ -200,6 +200,26 @@ func TestHistoryGroupsByDrama(t *testing.T) {
 	}
 }
 
+func TestSignedInBodyAttribute(t *testing.T) {
+	anon := newStage2TestEnv(t, "active")
+	putDrama(t, anon.st, Drama{ID: "7715233405928641556", Title: "Gate Drama"}, "theme:1", 0)
+	for _, path := range []string{"/drama/7715233405928641556", "/mylist"} {
+		status, body := anon.get(t, path)
+		if status != http.StatusOK || !strings.Contains(body, `data-signed-in="0"`) {
+			t.Fatalf("anon %s status=%d missing data-signed-in=\"0\"", path, status)
+		}
+	}
+	signed := newStage2TestEnv(t, "active")
+	signed.signInProfile(t)
+	putDrama(t, signed.st, Drama{ID: "7715233405928641556", Title: "Gate Drama"}, "theme:1", 0)
+	for _, path := range []string{"/drama/7715233405928641556", "/mylist"} {
+		status, body := signed.get(t, path)
+		if status != http.StatusOK || !strings.Contains(body, `data-signed-in="1"`) {
+			t.Fatalf("signed-in %s status=%d missing data-signed-in=\"1\"", path, status)
+		}
+	}
+}
+
 func itoa(n int64) string {
 	return strconv.FormatInt(n, 10)
 }

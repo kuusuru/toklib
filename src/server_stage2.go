@@ -171,6 +171,7 @@ type MyListView struct {
 	Continue []ProgressView
 	Other    []BookmarkView
 	Empty    bool
+	SignedIn bool
 }
 
 func trimDecimal(v float64) string {
@@ -1158,6 +1159,7 @@ func (s *Server) handleMyListPage(w http.ResponseWriter, r *http.Request) {
 	var marks []Bookmark
 	var err error
 	if profile, ok := s.viewer(r).DataProfile(); ok {
+		v.SignedIn = true
 		marks, err = s.st.BookmarkList(profile)
 	}
 	if err != nil {

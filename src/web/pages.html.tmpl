@@ -1251,7 +1251,7 @@
 {{define "dramaHead"}}<!doctype html>
 <html lang="en">
 <head>{{template "head" .}}<link rel="stylesheet" href="{{asset "drama.css"}}"></head>
-<body class="dramapage tl-dramapage">
+<body class="dramapage tl-dramapage" data-signed-in="{{if .SignedIn}}1{{else}}0{{end}}">
   <header class="dramatop tl-dramatop">
     <a class="roundback" href="/" aria-label="Back to home">‹</a>
     <a class="brand dramatopbrand" href="/">TokLib</a>
@@ -1655,7 +1655,7 @@
 {{define "mylist"}}<!doctype html>
 <html lang="en">
 <head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
-<body class="mylistpage tl-mylistpage">
+<body class="mylistpage tl-mylistpage" data-signed-in="{{if .SignedIn}}1{{else}}0{{end}}">
   <header class="tl-listhead">
     <a class="brand discbrand" href="/" aria-label="TokLib home"><span class="brandmark" aria-hidden="true">▶</span>TokLib</a>
     <form class="tl-listsearchform" action="/discover" method="get" role="search">
