@@ -69,10 +69,10 @@ func TestWatchAutoAdvanceWiringAndServedSource(t *testing.T) {
 			t.Fatalf("served app.js missing %q", want)
 		}
 	}
-	// The episode sheet closes before navigating, and sign-out binds outside loadClerk.
+	// The episode sheet closes before navigating and stops propagation, and sign-out binds outside loadClerk.
 	sheetIdx := strings.Index(js, `if (sheet) sheet.addEventListener`)
-	if sheetIdx < 0 || !strings.Contains(js[sheetIdx:sheetIdx+300], "closeSheet();\n        go(") {
-		t.Fatalf("episode sheet must close on select")
+	if sheetIdx < 0 || !strings.Contains(js[sheetIdx:sheetIdx+300], "ev.stopPropagation();") || !strings.Contains(js[sheetIdx:sheetIdx+300], "closeSheet();\n        go(") {
+		t.Fatalf("episode sheet must stopPropagation and close on select")
 	}
 	if strings.Index(js, `const out = document.getElementById('signOutBtn')`) < strings.Index(js, `.catch(() => flash('Sign-in could not load`) {
 		t.Fatalf("sign-out buttons must bind outside loadClerk()")

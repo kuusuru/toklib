@@ -35,6 +35,21 @@ test('unlock primes only src-bearing elements, exactly once', async () => {
   assert.strictEqual(active.pauses, 1, 'primed then paused once');
 });
 
+test('unlock leaves an already-playing element untouched', async () => {
+  const active = fakeEl('active', '/s/v/1');
+  active.paused = false;
+  const standby = fakeEl('standby', '/s/v/2');
+  standby.paused = true;
+  const unlock = createWatchUnlock({ getElements: () => [active, standby] });
+  assert.strictEqual(unlock.unlock(), true);
+  assert.strictEqual(active.plays, 0, 'playing element must not be re-played');
+  assert.strictEqual(active.pauses, 0, 'playing element must not be paused');
+  assert.strictEqual(active.muted, false, 'playing element mute untouched');
+  assert.strictEqual(standby.plays, 1, 'paused standby still primed');
+  await Promise.resolve();
+  assert.strictEqual(standby.pauses, 1, 'paused standby paused after prime');
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {

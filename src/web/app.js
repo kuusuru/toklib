@@ -8,16 +8,17 @@
   const ADMIN = document.body.dataset.admin === '1';
 
   if ('serviceWorker' in navigator) {
+    const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       .then((reg) => { reg.update().catch(() => {}); })
       .catch(() => {});
     // A new worker taking control means a deploy finished: reload once so an installed PWA
     // or an open tab drops the old bundle at once. The timestamp guard makes it at most one
-    // reload per version bump, never a loop.
+    // reload per version bump, never a loop. Never reload on first install or mid-watch.
     const SW_RELOAD_KEY = 'toklibSwReloadAt';
     let swReloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (swReloading) return;
+      if (!hadController || swReloading || location.pathname.startsWith('/watch/')) return;
       const now = Date.now();
       let last = 0;
       try { last = Number(sessionStorage.getItem(SW_RELOAD_KEY)) || 0; } catch (_) {}
@@ -882,6 +883,7 @@
       unlocked = true;
       for (const el of (getElements() || []).filter(Boolean)) {
         if (!el.getAttribute || (!el.getAttribute('src') && !el.currentSrc)) continue;
+        if (el.paused === false) continue;
         const wasMuted = el.muted;
         try {
           el.muted = true;
@@ -928,7 +930,7 @@
     const reducedMotion = opts.reducedMotion || (() => false);
     const onSwap = opts.onSwap || (() => {});
     const onFail = opts.onFail || (() => {});
-    const push = opts.push || ((href) => { try { history.pushState({ toklibWatch: true }, '', href); } catch (e) {} });
+    const push = opts.push || ((href) => { try { if (typeof location !== 'undefined' && location.pathname === href && !location.search) return; history.pushState({ toklibWatch: true }, '', href); } catch (e) {} });
     const getSpinner = opts.getSpinner || (() => null);
     const getLiveList = opts.getLiveList || (() => (typeof document !== 'undefined' ? document.getElementById('episodeList') : null));
     let busy = false;
@@ -1369,7 +1371,7 @@
       }
       pending = { href: href, opt: opt };
       if (phase === 'ready') { promoteNow(); return true; }
-      if (phase === 'fetching' || phase === 'loading') { mark('waiting', true); return true; }
+      if (phase === 'fetching' || phase === 'loading' || phase === 'promoting' || phase === 'flipping') { mark('waiting', true); return true; }
       return false;
     }
     function flip() {
@@ -1986,7 +1988,7 @@
       togglePlay,
       seekBy,
       like: (ev) => doLike({ forceLike: true, clientX: ev && ev.clientX, clientY: ev && ev.clientY }),
-      isBlocked: () => !!(watchSwap.isBusy() || (sheet && !sheet.hidden) || (endCard && !endCard.hidden)),
+      isBlocked: () => !!(watchSwap.isBusy() || (sheet && !sheet.hidden && sheet.getAttribute('aria-modal') !== 'false') || (endCard && !endCard.hidden)),
     });
     const coarsePointer = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     if (stage) stage.addEventListener('click', (ev) => {
@@ -2131,6 +2133,8 @@
     // existing single-element swap runs unchanged.
     function go(href, opt) {
       opt = opt || {};
+      const m = !opt.pop && String(href || '').match(/^(?:https?:\/\/[^/]+)?\/watch\/([0-9]{5,25})(?:[?#].*)?$/);
+      if (m && m[1] === String(root.dataset.id || '')) return false;
       watchAutoAdv.reset();
       clearPreview();
       const took = watchContinuous.promote(href, opt);
@@ -2163,6 +2167,7 @@
     // buttons that used to be bound directly, so swapped-in rail/sheet markup keeps
     // working without re-binding or duplicating listeners.
     root.addEventListener('click', (ev) => {
+      if (ev.defaultPrevented) return;
       const t = ev.target.closest('a[data-act="prev"][href], a[data-act="next"][href], a.epbtn[href^="/watch/"], #endCard a.bigplay[href^="/watch/"]');
       if (t) {
         ev.preventDefault();
@@ -2207,6 +2212,7 @@
       const t = ev.target.closest('a.epbtn[href^="/watch/"]');
       if (t) {
         ev.preventDefault();
+        ev.stopPropagation();
         closeSheet();
         go(t.getAttribute('href'));
       }
