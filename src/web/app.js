@@ -384,7 +384,7 @@
     const WHEEL_THRESHOLD_PX = 80;
     const WHEEL_GESTURE_GAP_MS = 220;
     const LOCKED_COOLDOWN_MS = 450;
-    const EXCLUDE_SELECTOR = '#watchScrub, .watchbottom, .watchrail, .watchtop, #watchPlayBtn, .wctl, .railbtn, #episodeSheet, #episodeBackdrop, #sheetMore, #endCard, .endcard, button, a, input, select, textarea, [role="button"], [contenteditable="true"]';
+    const EXCLUDE_SELECTOR = '#watchScrub, .watchbottom, .watchrail, .watchtop, #watchPlayBtn, .wctl, .railbtn, #episodeSheet, #episodeBackdrop, #sheetMore, #endCard, .endcard, button, a, input, select, textarea, [role="button"], [contenteditable="true"], #playbackSettingsSheet, #saveSheet';
 
     const root = opts.root;
     const clock = opts.clock || (() => Date.now());
@@ -526,7 +526,7 @@
       }
       state.wheelLastAt = now;
       let dy = Number(ev.deltaY) || 0;
-      if (ev.deltaMode === 1) dy *= 16;
+      if (ev.deltaMode === 1) dy *= 34;
       else if (ev.deltaMode === 2) dy *= (root && root.clientHeight) || 800;
       if (dy === 0) return false;
       if (blocked() || now < armedAt || isExcludedTarget(ev.target)) {
@@ -546,6 +546,13 @@
       return trigger(dir);
     }
 
+    function release() {
+      if (state.releaseTimer) { cancel(state.releaseTimer); state.releaseTimer = 0; }
+      state.advancing = false;
+      state.touch = null;
+      state.wheelAccum = 0;
+    }
+
     function bind() {
       if (!root || typeof root.addEventListener !== 'function') return;
       root.addEventListener('touchstart', touchStart, { passive: true });
@@ -557,6 +564,7 @@
 
     return {
       bind,
+      release,
       handleTouchStart: touchStart,
       handleTouchMove: touchMove,
       handleTouchEnd: touchEnd,
@@ -1706,6 +1714,7 @@
     }
     // Swap/flip settle signal: player.js waits for it instead of a blind timeout.
     function announceSwapped() {
+      if (typeof watchGestures !== 'undefined') watchGestures.release();
       try { root.dispatchEvent(new CustomEvent('toklib:swapped')); } catch (e) {}
     }
     // The active element changes when continuous playback promotes its standby.
@@ -1965,14 +1974,8 @@
       }
       try { localStorage.setItem(LIKE_KEY, JSON.stringify(liked)); } catch (e) {}
       const on = !!liked[id];
-      if (on) {
-        let x = opts.clientX, y = opts.clientY;
-        if (!isFinite(x) || !isFinite(y)) {
-          const box = stage && stage.getBoundingClientRect ? stage.getBoundingClientRect() : null;
-          x = box ? box.left + box.width / 2 : 0;
-          y = box ? box.top + box.height / 2 : 0;
-        }
-        spawnHeartAt(x, y);
+      if (on && isFinite(opts.clientX) && isFinite(opts.clientY)) {
+        spawnHeartAt(opts.clientX, opts.clientY);
       }
       if (opts.toggle || !spam) flash(on ? 'Liked' : 'Removed from liked');
       paintLike();
@@ -2065,10 +2068,21 @@
       speedIdx = (speedIdx + 1) % speeds.length;
       applySpeed();
     });
+    const MUTE_OFF_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+    const MUTE_ON_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
     function setMuted(m) {
       muted = m;
       video.muted = m;
-      if (muteBtn) { muteBtn.textContent = m ? 'Unmute' : 'Mute'; muteBtn.setAttribute('aria-label', m ? 'Unmute' : 'Mute'); }
+      if (typeof watchUnlock !== 'undefined' && watchUnlock.isPriming && watchUnlock.isPriming(video)) {
+        video.addEventListener('pause', () => { if (video.muted !== muted) video.muted = muted; }, { once: true });
+      }
+      if (muteBtn) {
+        muteBtn.innerHTML = m ? MUTE_ON_SVG : MUTE_OFF_SVG;
+        muteBtn.classList.toggle('on', m);
+        muteBtn.setAttribute('aria-pressed', m ? 'true' : 'false');
+        muteBtn.setAttribute('aria-label', m ? 'Unmute' : 'Mute');
+        muteBtn.setAttribute('title', m ? 'Unmute' : 'Mute');
+      }
     }
     if (muteBtn) muteBtn.addEventListener('click', () => setMuted(!muted));
     let sheetTimer, backdropTimer;
@@ -2224,12 +2238,14 @@
       if (document.hidden) { saveProgress(); video.pause(); }
     });
     window.addEventListener('pagehide', saveProgress);
+    const pbSheet = document.getElementById('playbackSettingsSheet');
+    const saveSheet = document.getElementById('saveSheet');
     const watchGestures = createWatchNextGestures({
       root,
       getNextControl: () => root.querySelector('[data-act="next"]'),
       getPrevControl: () => root.querySelector('a[data-act="prev"][href]'),
-      isSheetOpen: () => !!((sheet && !sheet.hidden) || (backdrop && !backdrop.hidden)),
-      isOverlayOpen: () => !!(endCard && !endCard.hidden) || root.dataset.swiping === '1',
+      isSheetOpen: () => !!(sheet && !sheet.hidden && sheet.getAttribute('aria-modal') !== 'false'),
+      isOverlayOpen: () => !!(endCard && !endCard.hidden) || !!(pbSheet && pbSheet.classList.contains('is-open')) || !!(saveSheet && !saveSheet.hidden) || root.dataset.swiping === '1' || watchSwap.isBusy() || watchContinuous.isPromoting(),
       onPreview: (dir) => { if (!dir) clearPreview(); },
     });
     watchGestures.bind();

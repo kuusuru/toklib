@@ -387,6 +387,41 @@ test('touch cancel clears the swipe preview', () => {
   assert.deepStrictEqual(env.previews[env.previews.length - 1], [null, 0], 'cancel must clear the preview');
 });
 
+test('firefox line-mode wheel and sequential scroll with inertia absorption', () => {
+  const env = makeEnv({ start: 1000, control: fakeAnchor('/watch/ep2'), getPrevControl: () => fakeAnchor('/watch/ep1') });
+  env.arm();
+  const target = eligibleTarget();
+  // Firefox sends deltaMode === 1 with deltaY === 3 (~102px after x34 scaling).
+  let r = wheel(env.engine, target, 3, { deltaMode: 1 });
+  assert.strictEqual(r.fired, true, 'single Firefox line-mode wheel notch should trigger Next');
+  assert.strictEqual(env.getControl().clicks, 1);
+
+  // Swap completes: release() clears advancing but keeps consumed so inertia cannot double-skip.
+  env.engine.release();
+  const ep3 = fakeAnchor('/watch/ep3');
+  env.setControl(ep3);
+  for (let i = 0; i < 5; i++) {
+    env.advance(20);
+    r = wheel(env.engine, target, 120);
+    assert.strictEqual(r.fired, false, 'inertia event within gap must not double-skip');
+  }
+  assert.strictEqual(ep3.clicks, 0);
+
+  // After a >220ms quiet pause, scrolling down again advances to Ep 3.
+  env.advance(250);
+  r = wheel(env.engine, target, 120);
+  assert.strictEqual(r.fired, true, 'next deliberate wheel gesture after quiet gap should advance');
+  assert.strictEqual(ep3.clicks, 1);
+
+  // Release and scroll back up after quiet pause -> triggers Prev once.
+  const prev = fakeAnchor('/watch/ep2');
+  const upEnv = makeEnv({ start: 2000, control: fakeAnchor('/watch/ep4'), getPrevControl: () => prev });
+  upEnv.arm();
+  r = wheel(upEnv.engine, target, -120);
+  assert.strictEqual(r.fired, true, 'wheel up after quiet gap should trigger Prev');
+  assert.strictEqual(prev.clicks, 1);
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try {

@@ -537,3 +537,223 @@
 }
 .tl-notfound-actions { display: flex; flex-wrap: wrap; gap: .65rem; justify-content: center; margin-top: .4rem; }
 .watchgrid .epbtn.paid { cursor: pointer; }
+
+/* ============================================================
+   Player uniformity & overlap cleanup (desktop, mobile, landscape)
+   ============================================================ */
+
+/* Prevent Firefox's hover-triggered "Pop out this video" PiP box over the video;
+   context-menu PiP stays available per TestWatchPlayerFirefoxPiPToggleIsolation. */
+.watchstage .watchvideo { pointer-events: none; }
+
+/* Hide redundant floating pause glyph (Play transport clearly shows paused state). */
+.watchroot .pauseflash { display: none; }
+
+/* Subtle double-tap heart sits below the center transport so it never obscures Play. */
+.tapheart { z-index: 11; width: 2.6rem; height: 2.6rem; margin: -1.3rem 0 0 -1.3rem; animation-duration: .55s; }
+
+/* Watch toasts ("Liked", "Forward 5s") sit cleanly under the top bar, never over the scrubber. */
+body.watchpage .apptoast,
+body.watchpage .watchtoast {
+  top: calc(env(safe-area-inset-top, 0px) + 4.35rem);
+  bottom: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 11, 16, .84);
+  border: 1px solid rgba(255, 255, 255, .18);
+  backdrop-filter: blur(12px);
+  font-size: .78rem;
+  font-weight: 700;
+  padding: .42rem .9rem;
+}
+@media (min-width: 900px) {
+  body.watchpage:has(.watchroot.draweropen) .apptoast,
+  body.watchpage:has(.watchroot.draweropen) .watchtoast {
+    left: calc((100vw - 340px) / 2);
+  }
+}
+
+/* Shared frosted-glass surface for top back, center transport, rail, and bottom dock. */
+.watchtop .roundback {
+  width: 2.75rem; height: 2.75rem; min-width: 44px; min-height: 44px;
+  background: rgba(15, 11, 16, .62);
+  border: 1px solid rgba(255, 255, 255, .16);
+  backdrop-filter: blur(12px);
+  color: #fff;
+}
+.watchtop .roundback:hover,
+.watchcenter .centerplay:hover,
+.watchcenter .centerbtn:hover,
+.watchrail .railbtn:hover .railico,
+.watchdock .watcheppill:hover,
+.watchdock-right .dockbtn:hover {
+  background: rgba(255, 255, 255, .14);
+  border-color: rgba(255, 255, 255, .28);
+}
+
+/* Symmetric 3-slot center transport: Play is always dead-center even without Prev or Next. */
+.watchcenter {
+  display: grid;
+  grid-template-columns: 3rem 4rem 3rem;
+  align-items: center;
+  justify-items: center;
+  gap: 1rem;
+}
+.watchcenter [data-act="prev"] { grid-column: 1; }
+.watchcenter .centerplay {
+  grid-column: 2;
+  width: 4rem; height: 4rem; min-width: 4rem; min-height: 4rem;
+  background: rgba(15, 11, 16, .62);
+  border: 1px solid rgba(255, 255, 255, .2);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  padding-left: .12rem;
+}
+.watchcenter .centerplay svg { width: 1.5rem; height: 1.5rem; }
+.watchcenter .centerbtn {
+  width: 3rem; height: 3rem; min-width: 44px; min-height: 44px;
+  background: rgba(15, 11, 16, .62);
+  border: 1px solid rgba(255, 255, 255, .2);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .4);
+}
+.watchcenter [data-act="next"] { grid-column: 3; }
+.watchcenter .centerbtn svg { width: 1.25rem; height: 1.25rem; }
+
+/* Uniform right action rail: 44x44 frosted-glass circles stacked cleanly above .watchbottom. */
+.watchrail {
+  top: auto;
+  bottom: calc(8.4rem + env(safe-area-inset-bottom, 0px));
+  right: .65rem;
+  transform: none;
+  gap: .65rem;
+}
+.watchrail.collapsed { transform: translateX(calc(100% + 1.4rem)); }
+.watchrail .railbtn {
+  width: 3.25rem; min-width: 44px; height: auto; min-height: 44px;
+  flex: 0 0 auto; gap: .22rem;
+}
+.watchrail .railico {
+  width: 2.75rem; height: 2.75rem; flex: none;
+  border-radius: 50%;
+  background: rgba(15, 11, 16, .62);
+  border: 1px solid rgba(255, 255, 255, .16);
+  backdrop-filter: blur(12px);
+  filter: none;
+}
+.watchrail .railico svg { width: 1.15rem; height: 1.15rem; }
+.watchrail .raillabel {
+  font-size: .6875rem; font-weight: 700;
+  color: rgba(255, 255, 255, .92);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, .85);
+}
+.watchrail .railbtn.liked .railico {
+  background: rgba(214, 27, 65, .32);
+  border-color: rgba(254, 44, 85, .75);
+  color: #ff6b89;
+  animation: tl-like-pop .34s cubic-bezier(.22, 1, .36, 1);
+}
+.watchrail .railbtn.saved .railico {
+  background: rgba(245, 194, 107, .22);
+  border-color: rgba(245, 194, 107, .75);
+  color: var(--tl-festive-gold);
+}
+
+/* Uniform bottom scrubber + 44px frosted-glass dock pills. */
+.watchbottom {
+  padding: .35rem .75rem calc(env(safe-area-inset-bottom, 0px) + .55rem);
+  gap: .3rem;
+}
+.watchscrub {
+  height: 2.75rem; min-height: 44px; margin: -.5rem auto;
+  background: transparent; cursor: pointer;
+}
+.watchtime {
+  font-size: .75rem; font-weight: 600;
+  color: rgba(255, 255, 255, .88);
+}
+.watchdock {
+  display: flex; align-items: center; gap: .4rem; width: 100%;
+  max-width: min(100%, max(26rem, calc(100dvh * 9 / 16)));
+  margin: 0 auto; min-height: 2.75rem;
+}
+.watchdock .watcheppill {
+  flex: 1 1 0; min-width: 0; height: 2.75rem; min-height: 44px;
+  padding: 0 .85rem; gap: .45rem; border-radius: 999px;
+  background: rgba(15, 11, 16, .62);
+  border: 1px solid rgba(255, 255, 255, .16);
+  backdrop-filter: blur(12px);
+  color: #fff; font-size: .8rem; font-weight: 700;
+}
+.watchdock-right {
+  flex: none; display: flex; align-items: center; gap: .35rem;
+  padding: 0; border: 0; border-radius: 0;
+  background: transparent; backdrop-filter: none;
+}
+.watchdock-right .dockbtn {
+  height: 2.75rem; min-height: 44px; min-width: 2.75rem;
+  border-radius: 999px; padding: 0;
+  background: rgba(15, 11, 16, .62);
+  border: 1px solid rgba(255, 255, 255, .16);
+  backdrop-filter: blur(12px);
+  color: #fff; font-size: .78rem; font-weight: 800;
+}
+.watchdock-right .dockbtn-icon { width: 2.75rem; flex: 0 0 2.75rem; }
+.watchdock-right .dockbtn svg { width: 1.125rem; height: 1.125rem; display: block; }
+.watchdock #watchSpeed {
+  width: auto !important; min-width: 2.75rem !important;
+  flex: 0 0 auto !important; padding: 0 .65rem;
+  font-variant-numeric: tabular-nums;
+}
+.watchdock-right .dockbtn.on {
+  background: rgba(214, 27, 65, .32);
+  border-color: rgba(254, 44, 85, .75);
+  color: #fff;
+}
+
+@media (max-width: 420px) {
+  .watchbottom { padding-left: .5rem; padding-right: .5rem; }
+  .watchdock { gap: .3rem; }
+  .watchdock-right { gap: .25rem; }
+  .watchdock .watcheppill { padding: 0 .65rem; gap: .3rem; font-size: .76rem; }
+  .watchdock #watchSpeed { padding: 0 .5rem; }
+}
+
+@media (min-width: 900px) {
+  .watchrail {
+    top: 50%; bottom: auto; transform: translateY(-50%);
+    right: calc(50% - min(50%, 50dvh * 9 / 16) + .65rem);
+    gap: .75rem;
+  }
+  .watchrail.collapsed { transform: translateY(-50%) translateX(calc(100% + 1.4rem)); }
+  .watchscrub,
+  .watchtime,
+  .watchdock {
+    width: 100%;
+    max-width: min(100%, max(26rem, calc(100dvh * 9 / 16)));
+    margin-inline: auto;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .watchbottom {
+    padding: .2rem .75rem calc(env(safe-area-inset-bottom, 0px) + .35rem);
+    gap: .15rem;
+  }
+  .watchscrub { height: 2.75rem; margin: -.75rem auto; }
+  .watchdock { max-width: min(100%, 36rem); }
+  .watchrail {
+    top: auto; transform: none;
+    bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+    right: .65rem; gap: .35rem;
+  }
+  .watchrail.collapsed { transform: translateX(calc(100% + 1.4rem)); }
+  .watchrail .raillabel { display: none; }
+  .watchrail .railbtn {
+    width: 2.75rem; min-width: 44px;
+    height: 2.75rem; min-height: 44px;
+    flex: 0 0 2.75rem; padding: 0; gap: 0;
+  }
+  .watchrail .railico { width: 2.75rem; height: 2.75rem; }
+  .watchrail .railico svg { width: 1.15rem; height: 1.15rem; }
+}

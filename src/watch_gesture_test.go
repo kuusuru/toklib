@@ -117,7 +117,7 @@ func TestWatchNextGestureReusesExistingNextAndPaidStop(t *testing.T) {
 		`control.click();`, `createWatchNextGestures({`,
 		`getNextControl: () => root.querySelector('[data-act="next"]')`,
 		`getPrevControl: () => root.querySelector('a[data-act="prev"][href]')`,
-		`isSheetOpen: () => !!((sheet && !sheet.hidden) || (backdrop && !backdrop.hidden))`,
+		`isSheetOpen: () => !!(sheet && !sheet.hidden && sheet.getAttribute('aria-modal') !== 'false')`,
 		`watchGestures.bind();`,
 	} {
 		if !strings.Contains(js, want) {

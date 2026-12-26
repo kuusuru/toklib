@@ -3,14 +3,14 @@ import { Icon } from './icons.jsx';
 import { apiJSON, cx, initialsOf, setProfileCookie } from '../lib.js';
 
 export const NAV = [
-  ['/', 'Discover', 'home'],
-  ['/discover?tab=categories', 'Browse', 'browse'],
+  ['/', 'Home', 'home'],
+  ['/discover', 'Discover', 'discover'],
   ['/mylist', 'My List', 'mylist'],
 ];
 
 export const MOBILE_NAV = [
-  ['/', 'Discover', 'home'],
-  ['/discover?tab=categories', 'Browse', 'browse'],
+  ['/', 'Home', 'home'],
+  ['/discover', 'Discover', 'discover'],
   ['/mylist', 'My List', 'mylist'],
   ['/profile', 'Profile', 'profile'],
 ];
@@ -19,7 +19,7 @@ function NavGlyph({ name }) {
   if (name === 'home') {
     return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5" /><path d="M5.5 10.5V20h13v-9.5" /></svg>;
   }
-  if (name === 'browse') {
+  if (name === 'discover') {
     return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z" /></svg>;
   }
   if (name === 'profile') {
@@ -258,7 +258,7 @@ export function Header({ onSearch, active = 'home', onSession }) {
             aria-label="Search dramas"
           >
             <Icon name="search" className="h-4 w-4 shrink-0" />
-            <span className="flex-1 truncate">Search dramas…</span>
+            <span className="flex-1 truncate">Search dramas</span>
             <kbd className="rounded border border-white/10 bg-black/30 px-1.5 py-0.5 text-[.58rem] text-muted-foreground">⌘K</kbd>
           </button>
           <button

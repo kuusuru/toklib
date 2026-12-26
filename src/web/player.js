@@ -220,7 +220,7 @@
     stage.addEventListener('pointerdown', (ev) => {
       if (drag || animating || desktop.matches || ev.pointerType === 'mouse') return;
       if (api.isSwapping && api.isSwapping()) return;
-      if (ev.target.tagName !== 'VIDEO' || ev.target.closest(EXCLUDE)) return;
+      if ((ev.target !== stage && ev.target.tagName !== 'VIDEO') || ev.target.closest(EXCLUDE)) return;
       const endCard = document.getElementById('endCard');
       if (api.isSheetOpen() || (endCard && !endCard.hidden)) return;
       drag = { id: ev.pointerId, startY: ev.clientY, startX: ev.clientX, lastY: ev.clientY, lastT: performance.now(), vel: 0, locked: false, dy: 0 };

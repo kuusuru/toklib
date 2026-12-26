@@ -246,8 +246,11 @@
 }
 .herocontent {
   position: relative; z-index: 2; width: 100%; max-width: 80rem;
-  margin: 0 auto; padding: calc(env(safe-area-inset-top) + 5.5rem) var(--tl-gutter) 0;
+  margin: 0 auto; padding: 2.5rem var(--tl-gutter) 0;
   display: block;
+}
+@media (min-width: 640px) {
+  .herocontent { padding-top: 3.5rem; }
 }
 .heroinfo { display: grid; gap: var(--tl-space-3); max-width: 44rem; }
 .heroinfo h1 {

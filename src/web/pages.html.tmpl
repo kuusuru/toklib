@@ -25,42 +25,36 @@
 
 {{define "head"}}{{template "apphead" .}}{{end}}
 
-{{define "sitenav"}}
-  <header class="sitenav">
-    <a class="sitenav-brand" href="/"><span class="sitenav-mark" aria-hidden="true">TL</span><span>TokLib</span></a>
-    <nav class="sitenav-links" aria-label="Main">
-      <a href="/">Discover</a>
-      <a href="/discover?tab=categories">Browse</a>
-      <a href="/mylist">My List</a>
-    </nav>
-    <span class="spacer"></span>
-    <div id="siteProfileSlot"></div>
-  </header>
-{{end}}
+{{define "sitenav"}}{{template "appheader" ""}}{{end}}
 
 {{define "appheader"}}
   <header class="sitenav tl-header">
-    <a class="sitenav-brand" href="/"><span class="sitenav-mark" aria-hidden="true">TL</span><span>TokLib</span></a>
-    {{if ne . "auth"}}<nav class="sitenav-links" aria-label="Main">
-      <a href="/" {{if eq . "home"}}aria-current="page"{{end}}>Home</a>
-      <a href="/discover" {{if eq . "discover"}}aria-current="page"{{end}}>Discover</a>
-      <a href="/mylist" {{if eq . "mylist"}}aria-current="page"{{end}}>My List</a>
-    </nav>
-    <form class="tl-headsearch" action="/discover" method="get" role="search">
-      <span aria-hidden="true">⌕</span>
-      <input type="search" name="q" placeholder="Search dramas, genres, episodes…" aria-label="Search dramas" autocomplete="off">
-    </form>{{end}}
-    <span class="spacer"></span>
-    {{if eq . "auth"}}<a class="modeswitch" href="/">Browse</a>{{else}}<div id="siteProfileSlot"></div>{{end}}
+    <div class="tl-header-inner">
+      <a class="sitenav-brand tl-brand" href="/"><span class="sitenav-mark tl-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><polygon points="7 4 20 12 7 20 7 4"/></svg></span><span>TokLib</span></a>
+      {{if ne . "auth"}}<nav class="sitenav-links tl-nav" aria-label="Main">
+        <a href="/" {{if eq . "home"}}aria-current="page"{{end}}>Home</a>
+        <a href="/discover" {{if eq . "discover"}}aria-current="page"{{end}}>Discover</a>
+        <a href="/mylist" {{if eq . "mylist"}}aria-current="page"{{end}}>My List</a>
+      </nav>
+      <span class="spacer"></span>
+      <form class="tl-headsearch" action="/discover" method="get" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="search" name="q" placeholder="Search dramas" aria-label="Search dramas" autocomplete="off">
+      </form>
+      <a class="tl-headsearch-mob" href="/discover" aria-label="Search dramas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></a>
+      <div id="siteProfileSlot"></div>{{else}}<span class="spacer"></span><a class="modeswitch" href="/">Home</a>{{end}}
+    </div>
   </header>
 {{end}}
 
 {{define "appbottomnav"}}
   <nav class="bottomnav tl-bottomnav" aria-label="Main">
-    <a href="/" class="{{if eq . "home"}}active{{end}}" {{if eq . "home"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a>
-    <a href="/discover?tab=categories" class="{{if eq . "discover"}}active{{end}}" {{if eq . "discover"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a>
-    <a href="/mylist" class="{{if eq . "mylist"}}active{{end}}" {{if eq . "mylist"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
-    <a href="/profile" class="{{if or (eq . "profile") (eq . "profiles")}}active{{end}}" {{if or (eq . "profile") (eq . "profiles")}}aria-current="page"{{end}}><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a>
+    <div class="tl-bottomnav-inner">
+      <a href="/" class="{{if eq . "home"}}active{{end}}" {{if eq . "home"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10.5V20h13v-9.5"/></svg></span><span>Home</span></a>
+      <a href="/discover" class="{{if eq . "discover"}}active{{end}}" {{if eq . "discover"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg></span><span>Discover</span></a>
+      <a href="/mylist" class="{{if eq . "mylist"}}active{{end}}" {{if eq . "mylist"}}aria-current="page"{{end}}><span class="navico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 5.8c-2.1-1.4-4.6-1.4-6.6 0L12 7.5l-2.2-1.7c-2-1.4-4.5-1.4-6.6 0C.5 7.8.5 11.2 2.7 13.5L12 22l9.3-8.5c2.2-2.3 2.2-5.7-.5-7.7Z"/></svg></span><span>My List</span></a>
+      <a href="/profile" class="{{if or (eq . "profile") (eq . "profiles")}}active{{end}}" {{if or (eq . "profile") (eq . "profiles")}}aria-current="page"{{end}}><span class="navico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span><span>Profile</span></a>
+    </div>
   </nav>
 {{end}}
 
@@ -910,11 +904,7 @@
     </div>
   </section>
 
-  <nav class="bottomnav tl-prof-bottomnav" aria-label="Main">
-    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
-    <a href="/discover"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a>
-    <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My list</span></a>
-  </nav>
+  {{template "appbottomnav" "profile"}}
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "playback-settings.js"}}" defer></script>
   <script src="{{asset "profile.js"}}" defer></script>
@@ -951,17 +941,20 @@
 <head>{{template "head" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
 <body class="discoverpage tl-discover">
   <header class="sitenav tl-header tl-disc-header">
-    <a class="sitenav-brand" href="/"><span class="sitenav-mark" aria-hidden="true">TL</span><span>TokLib</span></a>
-    <nav class="sitenav-links" aria-label="Main">
-      <a href="/">Home</a>
-      <a href="/discover" aria-current="page">Discover</a>
-      <a href="/mylist">My List</a>
-    </nav>
-    <form class="tl-headsearch tl-disc-search" action="/discover" method="get" role="search" autocomplete="off">
-      <span aria-hidden="true">⌕</span>
-      <input id="dishSearch" name="q" type="search" value="{{.Query}}" placeholder="Search dramas" aria-label="Search dramas" autocomplete="off">
-    </form>
-    <div id="siteProfileSlot" class="tl-disc-profslot"></div>
+    <div class="tl-header-inner">
+      <a class="sitenav-brand tl-brand" href="/"><span class="sitenav-mark tl-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><polygon points="7 4 20 12 7 20 7 4"/></svg></span><span>TokLib</span></a>
+      <nav class="sitenav-links tl-nav" aria-label="Main">
+        <a href="/">Home</a>
+        <a href="/discover" aria-current="page">Discover</a>
+        <a href="/mylist">My List</a>
+      </nav>
+      <span class="spacer"></span>
+      <form class="tl-headsearch tl-disc-search" action="/discover" method="get" role="search" autocomplete="off">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="dishSearch" name="q" type="search" value="{{.Query}}" placeholder="Search dramas" aria-label="Search dramas" autocomplete="off">
+      </form>
+      <div id="siteProfileSlot" class="tl-disc-profslot"></div>
+    </div>
   </header>
 
   <main id="discoverPage" class="discwrap tl-disc-shell{{if .SearchMode}} is-search{{end}}{{if and (eq .Tab "categories") (not .GenreSlug) (not .SearchMode)}} is-catview{{end}}">
@@ -1048,12 +1041,7 @@
     </div>
   </main>
 
-  <nav class="bottomnav" aria-label="Main">
-    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
-    <a class="active" href="/discover" aria-current="page"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a>
-    <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
-    <a href="/profile"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a>
-  </nav>
+  {{template "appbottomnav" "discover"}}
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "discover.js"}}" defer></script>
   <script src="{{asset "pwa.js"}}" defer></script>
@@ -1207,11 +1195,7 @@
     <p class="discnotice">Nothing to rank yet. The trending list fills as the catalog loads.</p>
     {{end}}
   </main>
-  <nav class="bottomnav" aria-label="Main">
-    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
-    <a href="/discover"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a>
-    <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
-  </nav>
+  {{template "appbottomnav" "discover"}}
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "pwa.js"}}" defer></script>
 </body>
@@ -1258,11 +1242,7 @@
       {{if .HasMore}}<p class="discnotice"><a class="pillbtn" href="/genre/{{.Genre.Slug}}?offset={{.NextOffset}}">Load more</a></p>{{end}}
     {{end}}
   </main>
-  <nav class="bottomnav" aria-label="Main">
-    <a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Home</span></a>
-    <a href="/discover"><span class="navico" aria-hidden="true">◎</span><span>Discover</span></a>
-    <a href="/mylist"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a>
-  </nav>
+  {{template "appbottomnav" "discover"}}
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "pwa.js"}}" defer></script>
 </body>
@@ -1274,18 +1254,7 @@
 <html lang="en">
 <head>{{template "head" .}}<link rel="stylesheet" href="{{asset "drama.css"}}"></head>
 <body class="dramapage tl-dramapage" data-signed-in="{{if .SignedIn}}1{{else}}0{{end}}">
-  <header class="dramatop tl-dramatop">
-    <a class="roundback" href="/" aria-label="Back to home">‹</a>
-    <a class="brand dramatopbrand" href="/">TokLib</a>
-    <nav class="dramatopnav" aria-label="Main">
-      <a href="/">Home</a>
-      <a href="/discover">Discover</a>
-      <a href="/mylist">My List</a>
-    </nav>
-    <span class="spacer"></span>
-    <div id="siteProfileSlot"></div>
-    <a class="dramatoplink" href="/mylist">My List</a>
-  </header>
+  {{template "appheader" "drama"}}
   {{if .Error}}
   {{if .NotFound}}
   <main class="dramaerr">
@@ -1610,7 +1579,7 @@
         {{if .Episodes}}<button id="watchEpDock" class="watcheppill" type="button" data-act="episodes" aria-label="Open episodes"><span class="eppillico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><polygon points="10 9 15 12 10 15" fill="currentColor" stroke="none"/></svg></span><span class="eppilltext">Episode {{.Episode}}{{if .EpisodeTotal}} · {{.EpisodeTotal}} eps{{end}}</span><span class="eppillchev" aria-hidden="true">⌃</span></button>{{else}}<span class="spacer"></span>{{end}}
         <div class="watchdock-right">
           <button id="watchSpeed" class="dockbtn" type="button" data-act="speed" aria-label="Playback speed">1x</button>
-          <button id="watchMute" class="dockbtn dockbtn-text" type="button" aria-label="Mute">Mute</button>
+          <button id="watchMute" class="dockbtn dockbtn-icon" type="button" aria-label="Mute" aria-pressed="false" title="Mute"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
           <button id="watchContinuous" class="dockbtn dockbtn-icon on" type="button" data-act="continuous" aria-pressed="true" aria-label="Autoplay next episode" title="Autoplay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>
           <button id="watchSettingsBtn" class="dockbtn dockbtn-icon" type="button" data-act="settings" aria-label="Playback settings" aria-haspopup="dialog" aria-controls="playbackSettingsSheet" title="Playback settings"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
           <button id="watchFullscreen" class="dockbtn dockbtn-icon" type="button" data-act="fullscreen" aria-label="Fullscreen" title="Fullscreen"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
@@ -1723,14 +1692,7 @@
 <html lang="en">
 <head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
 <body class="mylistpage tl-mylistpage" data-signed-in="{{if .SignedIn}}1{{else}}0{{end}}">
-  <header class="tl-listhead">
-    <a class="brand discbrand" href="/" aria-label="TokLib home"><span class="brandmark" aria-hidden="true">▶</span>TokLib</a>
-    <form class="tl-listsearchform" action="/discover" method="get" role="search">
-      <span aria-hidden="true">⌕</span>
-      <input type="search" name="q" placeholder="Search dramas…" aria-label="Search dramas" autocomplete="off">
-    </form>
-    <div id="siteProfileSlot"></div>
-  </header>
+  {{template "appheader" "mylist"}}
   <main class="listwrap">
     <h1 class="tl-pagehead">My List</h1>
     <div role="tablist" aria-label="My List views" class="tl-tabs">
@@ -1769,7 +1731,7 @@
     <section id="likesPanel" hidden aria-label="Liked dramas"><div class="secheadrow"><h2>Liked dramas</h2><span class="sub smallnote">Every heart you tapped</span></div><div id="likesRows"></div></section>
     <section id="listsPanel" hidden aria-label="Your lists"><div class="secheadrow"><h2>My lists</h2><span class="sub smallnote">Your custom lists</span></div><div id="listsRows"></div></section>
   </main>
-  <nav class="bottomnav" aria-label="Main"><a href="/"><span class="navico" aria-hidden="true">⌂</span><span>Discover</span></a><a href="/discover?tab=categories"><span class="navico" aria-hidden="true">◎</span><span>Browse</span></a><a class="active" href="/mylist" aria-current="page"><span class="navico" aria-hidden="true">♡</span><span>My List</span></a><a href="/profile"><span class="navico" aria-hidden="true">◉</span><span>Profile</span></a></nav>
+  {{template "appbottomnav" "mylist"}}
   <script src="{{asset "app.js"}}" defer></script>
   <script src="{{asset "pwa.js"}}" defer></script>
   <script src="{{asset "social.js"}}" defer></script>
