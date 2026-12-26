@@ -72,7 +72,7 @@ export function DramaCard({ item, index = 0, rank = 0, compact = false }) {
               </span>
             ) : null}
             {badges[0] ? (
-              <span className={cx('rounded-full px-2 py-0.5 text-[.56rem] font-extrabold tracking-wide shadow-sm', badges[0][1])}>
+              <span className={cx('rounded-full px-2 py-0.5 text-[11px] font-extrabold tracking-wide shadow-sm', badges[0][1])}>
                 {badges[0][0]}
               </span>
             ) : null}

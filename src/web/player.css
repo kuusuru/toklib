@@ -54,7 +54,7 @@
 .watchupnext-label, .watchupnext-count { grid-column: 1 / -1; }
 .watchupnext-count { font-variant-numeric: tabular-nums; }
 .watchupnext-cancel { grid-column: 1; }
-.watchupnext-play { grid-column: 2; min-height: 2.75rem; border: 0; border-radius: 999px; background: var(--rose); color: #fff; font: inherit; font-size: .85rem; font-weight: 800; cursor: pointer; }
+.watchupnext-play { grid-column: 2; min-height: 2.75rem; border: 0; border-radius: 999px; background: var(--tl-accent-fill, #d61b41); color: #fff; font: inherit; font-size: .85rem; font-weight: 800; cursor: pointer; }
 .watchupnext-play:active, .watchupnext-cancel:active { transform: scale(.97); }
 
 /* Watch episode sheet: bottom sheet on mobile, right drawer on desktop.
@@ -93,7 +93,7 @@
   background: transparent; color: #eadde2; font: inherit; font-size: .78rem; font-weight: 700;
   font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.watchranges .eprange[aria-pressed="true"] { background: var(--rose); color: #fff; }
+.watchranges .eprange[aria-pressed="true"] { background: var(--tl-accent-fill, #d61b41); color: #fff; }
 .watchranges .eprange:active { transform: scale(.96); }
 /* Episode grid: 6 columns of near-square number cells, like the reference sheet. */
 .watchgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .4rem; padding-top: .15rem; }
@@ -101,7 +101,7 @@
   min-height: 3.5rem; border-radius: .85rem; background: rgba(255,255,255,.055);
   border: 1px solid rgba(255,255,255,.08); color: #fff; text-decoration: none; font-size: 1.05rem;
 }
-.watchgrid .epbtn.current { background: var(--rose); border-color: var(--rose); color: #fff; box-shadow: 0 0 0 2px rgba(254,44,85,.3); }
+.watchgrid .epbtn.current { background: var(--tl-accent-fill, #d61b41); border-color: var(--rose); color: #fff; box-shadow: 0 0 0 2px rgba(254,44,85,.3); }
 .watchgrid .epbtn[hidden] { display: none; }
 .watchsheet-back { flex: none; justify-self: center; font-size: .74rem; padding: .45rem .9rem; }
 
@@ -166,8 +166,8 @@
 .watchmore .wctl { min-height: 44px; }
 .watchmorebtn { appearance: none; border: 0; background: none; color: #fff; font-size: 1rem; font-weight: 800; letter-spacing: .1em; padding: .4rem .7rem; min-width: 44px; min-height: 44px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 /* Watched ticks: gold badge on normal cells, white badge on the rose current cell. */
-.watchgrid .epbtn .epdone { position: absolute; top: .3rem; right: .3rem; padding: .05rem .35rem; border-radius: 999px; background: var(--rose); color: #fff; font-size: .62rem; line-height: 1.4; }
-.watchgrid .epbtn.current .epdone { background: #fff; color: var(--rose); }
+.watchgrid .epbtn .epdone { position: absolute; top: .3rem; right: .3rem; padding: .05rem .35rem; border-radius: 999px; background: rgba(52,211,153,.16); color: var(--tl-ok); font-size: .6875rem; line-height: 1.4; }
+.watchgrid .epbtn.current .epdone { background: #fff; color: var(--tl-accent-fill, #d61b41); }
 /* Captions (when a text track is present) sit above the progress bar, clear of it. */
 .watchvideo::cue { bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); }
 
@@ -371,7 +371,7 @@
 .listpicker-new { display: flex; gap: .5rem; }
 .listpicker-new[hidden] { display: none; }
 .listpicker-new input { flex: 1; min-width: 0; min-height: var(--tl-tap, 44px); padding: .5rem .7rem; border-radius: .65rem; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); color: inherit; }
-.listpicker-new button { min-height: var(--tl-tap, 44px); padding: .5rem .9rem; border: 0; border-radius: .65rem; background: var(--tl-accent); color: #fff; font-weight: 700; cursor: pointer; }
+.listpicker-new button { min-height: var(--tl-tap, 44px); padding: .5rem .9rem; border: 0; border-radius: .65rem; background: var(--tl-accent-fill, #d61b41); color: #fff; font-weight: 700; cursor: pointer; }
 .listpicker-status { margin: 0; font-size: .8rem; color: var(--tl-accent-text); min-height: 1em; }
 .watchsheet-scroll .episodelist { overflow: visible; }
 .watchsheet-back { align-self: center; margin: .35rem 0 0; }
@@ -417,32 +417,33 @@
 /* Bottom dock: episode pill on the left, one grouped pill of playback options. */
 .watchbottom { padding: .4rem .7rem calc(env(safe-area-inset-bottom, 0px) + .55rem); gap: .35rem; }
 .watchtime { font-size: .72rem; color: rgba(255,255,255,.85); }
-.watchscrub { height: 1.4rem; accent-color: var(--tl-accent); }
-.watchdock { gap: .4rem; align-items: center; }
+.watchscrub { height: 2.75rem; min-height: 44px; accent-color: var(--tl-accent); }
+.watchroot .watchdock { height: auto; min-height: 2.75rem; }
+.watchdock { gap: .25rem; align-items: center; }
 .watchdock .watcheppill {
-  flex: 1 1 auto; min-width: 0; min-height: 2.6rem; padding: 0 .8rem;
+  flex: 1 1 auto; min-width: 0; min-height: 2.75rem; height: 2.75rem; padding: 0 .55rem; gap: .3rem;
   background: rgba(20,12,17,.55); border: 1px solid rgba(255,255,255,.2);
   backdrop-filter: blur(14px); font-size: .78rem; font-weight: 700;
 }
 .watchdock-right {
-  flex: none; display: flex; align-items: center; gap: .1rem;
-  padding: .12rem .22rem; border-radius: 999px;
+  flex: none; display: flex; align-items: center; gap: 0;
+  padding: 0 .1rem; border-radius: 999px;
   background: rgba(20,12,17,.55); border: 1px solid rgba(255,255,255,.2);
   backdrop-filter: blur(14px);
 }
 .watchdock-right .dockbtn {
-  min-width: 2.3rem; height: 2.3rem; padding: 0 .45rem;
+  min-width: 2.75rem; min-height: 2.75rem; height: 2.75rem; padding: 0 .25rem;
   border: 0; background: transparent; backdrop-filter: none;
   font-size: .74rem; font-weight: 800;
 }
 .watchdock-right .dockbtn.on { background: rgba(254,44,85,.28); color: #fff; }
-.watchdock-right .dockbtn-icon { width: 2.3rem; }
+.watchdock-right .dockbtn-icon { width: 2.75rem; flex: 0 0 2.75rem; padding: 0; }
 .watchdock-right .dockbtn-text { font-size: .68rem; }
 .watchdock .dockbtn:active { transform: scale(.94); }
 
 /* Up-next countdown: the same pill language, rose primary action. */
 .watchupnext { border-radius: var(--tl-radius-hero); background: rgba(24,18,24,.96); border-color: var(--tl-border-strong); }
-.watchupnext-play { background: var(--tl-accent); }
+.watchupnext-play { background: var(--tl-accent-fill, #d61b41); }
 
 /* Episode drawer: the design's sheet, with a handle, title block and range pills. */
 .watchsheet {
@@ -452,35 +453,37 @@
 .watchsheet-title strong { font-size: 1.25rem; font-weight: 900; letter-spacing: -.02em; }
 .watchsheet-title .smallnote { font-size: .8rem; color: var(--tl-fg-muted); }
 .watchsheet-close {
-  width: 2.4rem; height: 2.4rem; background: rgba(255,255,255,.08);
+  width: 2.75rem; height: 2.75rem; background: rgba(255,255,255,.08);
   border-color: var(--tl-border-strong); font-size: .95rem;
 }
+.watchsheet .watchranges { height: auto; min-height: 2.75rem; }
 .watchranges { border: 0; background: none; padding: 0; gap: .45rem; }
 .watchranges .eprange {
-  height: 2.2rem; padding: 0 .95rem; border: 1px solid var(--tl-border-strong);
+  min-height: 2.75rem; height: 2.75rem; padding: 0 .95rem; border: 1px solid var(--tl-border-strong);
   border-radius: var(--tl-radius-pill); background: transparent; color: var(--tl-fg-secondary);
   font-size: .8rem;
 }
-.watchranges .eprange[aria-pressed="true"] { background: var(--tl-accent); border-color: var(--tl-accent); color: #fff; }
+.watchranges .eprange[aria-pressed="true"] { background: var(--tl-accent-fill, #d61b41); border-color: var(--tl-accent); color: #fff; }
 .watchgrid { gap: .45rem; }
 .watchgrid .epbtn {
   height: auto; aspect-ratio: 1; min-height: var(--tl-tap);
   border-radius: .8rem; background: var(--tl-surface-2); border: 1px solid var(--tl-border);
   font-size: 1.05rem; font-weight: 700;
 }
-.watchgrid .epbtn.current { background: var(--tl-accent); border-color: var(--tl-accent); box-shadow: 0 8px 20px rgba(254,44,85,.32); }
+.watchgrid .epbtn.current { background: var(--tl-accent-fill, #d61b41); border-color: var(--tl-accent); box-shadow: 0 8px 20px rgba(254,44,85,.32); }
 .watchgrid .epbtn.current .epprog { display: block; left: .45rem; right: .45rem; bottom: .35rem; height: 3px; background: rgba(255,255,255,.35); }
 .watchgrid .epbtn.current .epprog::after { background: #fff; }
 .watchgrid .epbtn.done { border-color: rgba(52,211,153,.35); }
-.watchgrid .epbtn .epdone { color: var(--tl-ok); }
-.watchgrid .epbtn.current .epdone { color: #fff; }
+.watchgrid .epbtn .epdone { background: rgba(52,211,153,.16); color: var(--tl-ok); }
+.watchgrid .epbtn.current .epdone { background: #fff; color: var(--tl-accent-fill, #d61b41); }
 .watchsheet-back { color: var(--tl-fg-secondary); }
+.watchedopts button { min-height: var(--tl-tap); display: flex; align-items: center; }
 
 /* Locked / paid episode page */
 .tl-locked { min-height: 100dvh; background: radial-gradient(80% 60% at 50% 0%, rgba(254,44,85,.14), transparent 70%), var(--tl-bg); }
 .tl-locked-card { width: min(92vw, 28rem); display: grid; justify-items: center; gap: var(--tl-space-4); text-align: center; }
 .tl-locked-title { margin: 0; font-size: 1.4rem; font-weight: 900; letter-spacing: -.02em; }
-.tl-locked .lockedbadge { margin: 0; }
+.tl-locked .lockedbadge { width: auto; height: auto; min-height: 2.2rem; margin: 0; padding: .45rem 1.05rem; border-radius: 999px; white-space: nowrap; }
 .tl-locked .sub { margin: 0; }
 
 @media (min-width: 900px) {
@@ -492,7 +495,10 @@
 .watchdock { min-width: 0; }
 .watchdock .watcheppill { flex: 1 1 0; min-width: 0; }
 .watchdock-right { min-width: 0; }
-.watchdock #watchSpeed { flex: 0 0 auto; width: auto; min-width: 2.3rem; padding: 0 .45rem; }
+.watchdock #watchSpeed { flex: 0 0 auto; width: auto; min-width: 2.75rem; padding: 0 .3rem; }
+@media (max-width: 480px) {
+  .watchbottom { padding-left: .45rem; padding-right: .45rem; }
+}
 
 /* Polish batch 24 Dec: fixed-size spaced controls, no overlap, no resize. */
 .watchstage.playing .watchcenter .centerbtn { opacity: 0; pointer-events: none; }
@@ -502,7 +508,7 @@
 .watchrail { gap: .9rem; }
 .watchrail .railbtn { width: 3rem; min-width: 3rem; height: 4rem; flex: 0 0 3rem; gap: .2rem; }
 .watchrail .railico { width: 2.75rem; height: 2.75rem; flex: none; }
-.watchdock #watchSpeed { flex: 0 0 3.6rem !important; width: 3.6rem !important; min-width: 3.6rem !important; height: 2.3rem; padding: 0; text-align: center; }
+.watchdock #watchSpeed { flex: 0 0 3.15rem !important; width: 3.15rem !important; min-width: 3.15rem !important; height: 2.75rem; min-height: 2.75rem; padding: 0; text-align: center; }
 .watchdock-right .dockbtn { flex: 0 0 auto; }
 
 /* Mobile landscape (e.g. 844x390): keep action rail strictly above .watchbottom and within viewport. */
@@ -511,11 +517,12 @@
     padding: .25rem .7rem calc(env(safe-area-inset-bottom, 0px) + .35rem);
     gap: .2rem;
   }
-  .watchscrub { height: 1.1rem; }
+  .watchscrub { height: 2.75rem; margin: -0.65rem 0; }
+  .watchdock { max-width: min(100%, 34rem); }
   .watchrail {
     top: auto;
     transform: none;
-    bottom: calc(6.2rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(6.8rem + env(safe-area-inset-bottom, 0px));
     gap: .3rem;
   }
   .watchrail.collapsed { transform: translateX(calc(100% + 1.4rem)); }

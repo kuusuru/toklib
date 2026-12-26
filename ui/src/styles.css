@@ -15,6 +15,8 @@
     --tl-fg-muted: #a79aa2;
     --tl-muted: var(--tl-fg-muted);
     --tl-accent: #fe2c55;
+    --tl-accent-fill: #d61b41;
+    --tl-accent-fill-hover: #be1639;
     --tl-accent-hover: #ff4d6d;
     --tl-accent-soft: rgba(254, 44, 85, 0.16);
     --tl-festive-gold: #f5c26b;
@@ -27,7 +29,7 @@
     --tl-radius-hero: 24px;
     --tl-shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35);
     --tl-shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.5);
-    --tl-text-2xs: 10px;
+    --tl-text-2xs: 11px;
     --tl-text-xs: 12px;
     --tl-text-sm: 14px;
     --tl-text-base: 16px;
@@ -46,7 +48,7 @@
     --card-foreground: 0 0% 100%;
     --popover: 290 13% 9%;
     --popover-foreground: 0 0% 100%;
-    --primary: 348 99% 58%;
+    --primary: 348 77.6% 47.3%;
     --primary-foreground: 0 0% 100%;
     --secondary: 308 12% 13%;
     --secondary-foreground: 0 0% 100%;

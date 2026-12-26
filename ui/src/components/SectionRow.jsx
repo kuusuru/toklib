@@ -8,7 +8,7 @@ export function SectionHead({ title, subtitle, href, action = 'Show all', id }) 
         <h2 id={id} className="text-[1.05rem] font-bold normal-case leading-tight tracking-tight md:text-xl">{title}</h2>
         {subtitle ? <p className="text-xs normal-case text-muted-foreground">{subtitle}</p> : null}
       </div>
-      {href ? <a href={href} className="flex-none rounded-full px-2.5 py-1 text-xs font-bold text-primary no-underline hover:bg-primary/10">{action}</a> : null}
+      {href ? <a href={href} className="inline-flex min-h-11 flex-none items-center rounded-full px-3 text-xs font-bold text-accent no-underline hover:bg-accent/10">{action}</a> : null}
     </div>
   );
 }

@@ -135,7 +135,7 @@ function SeasonalShelf({ shelf }) {
             <h2 id="seasonal-heading" className="text-base font-bold normal-case leading-tight md:text-lg">{shelf.label}</h2>
           </div>
         </div>
-        <a href={showAll} className="flex-none rounded-full px-2.5 py-1 text-[.72rem] font-bold text-rose-100 no-underline hover:bg-rose-200/10">Show all</a>
+        <a href={showAll} className="inline-flex min-h-11 flex-none items-center rounded-full px-3 text-[.72rem] font-bold text-rose-100 no-underline hover:bg-rose-200/10">Show all</a>
       </div>
       <ScrollRow label={shelf.label}>
         {shelf.items.map((item, i) => <DramaCard key={item.id} item={item} index={i} rank={item.rank} compact />)}
@@ -151,7 +151,7 @@ function ChristmasShelf({ shelf }) {
     <section aria-labelledby="christmas-heading" className="christmas-shelf rounded-2xl p-3.5 md:p-5">
       <div className="mb-3 flex items-end justify-between gap-3">
         <div>
-          <span className="mb-1 inline-flex items-center gap-1 rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-0.5 text-[.64rem] font-extrabold uppercase tracking-wider text-amber-200">
+          <span className="mb-1 inline-flex items-center gap-1 rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-200">
             Holiday Collection
           </span>
           <h2 id="christmas-heading" className="text-base font-extrabold tracking-tight text-white md:text-xl">
@@ -159,7 +159,7 @@ function ChristmasShelf({ shelf }) {
           </h2>
           <p className="text-xs text-white/65">Festive romances, winter twists &amp; holiday favorites</p>
         </div>
-        <a href={showAll} className="flex-none rounded-full border border-amber-200/20 bg-white/5 px-3 py-1.5 text-xs font-bold text-amber-100 no-underline hover:bg-white/10">
+        <a href={showAll} className="inline-flex min-h-11 flex-none items-center rounded-full border border-amber-200/20 bg-white/5 px-3.5 text-xs font-bold text-amber-100 no-underline hover:bg-white/10">
           See all
         </a>
       </div>
@@ -182,7 +182,7 @@ function CategoryPills({ genres, seasonal, onJump }) {
     }, 0);
   };
   const named = genres.filter((g) => g.slug && g.name).slice(0, 12);
-  const pill = 'flex-none rounded-full px-3.5 py-2 text-xs no-underline transition-colors';
+  const pill = 'inline-flex min-h-11 min-w-11 flex-none items-center justify-center rounded-full px-3.5 text-xs no-underline transition-colors';
   const on = 'bg-primary font-bold text-white';
   const off = 'border border-white/[.12] bg-white/[.04] font-semibold text-muted-foreground hover:text-white';
   return (
@@ -248,7 +248,7 @@ export function Home() {
         <Header onSearch={() => setSearchOpen(true)} onSession={setSession} />
         <main className="mx-auto max-w-[1280px] px-4 py-16 text-center md:px-6">
           <p role="alert" className="text-rose-300">{error}</p>
-          <a href="/" className="mt-4 inline-block rounded-full bg-primary px-5 py-2 text-sm font-bold no-underline text-primary-foreground">Retry</a>
+          <a href="/" className="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-bold no-underline text-primary-foreground">Retry</a>
         </main>
         {searchLoaded ? <Suspense fallback={null}><SearchDialog open={searchOpen} onOpenChange={setSearchOpen} /></Suspense> : null}
       </div>
@@ -341,12 +341,12 @@ export function Home() {
             {isEmpty ? (
               <section className="rounded-2xl border-2 border-dashed border-white/5 bg-card/20 py-16 text-center">
                 <p className="text-sm text-muted-foreground">The catalog is still loading. Try again in a moment.</p>
-                <a href="/discover" className="mt-3 inline-block rounded-full bg-primary px-5 py-2 text-sm font-bold no-underline text-primary-foreground">Open Discover</a>
+                <a href="/discover" className="mt-3 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-bold no-underline text-primary-foreground">Open Discover</a>
               </section>
             ) : null}
             <section aria-label="Browse all" className="flex flex-wrap gap-2">
-              <a href="/discover" className="rounded-full bg-white px-4 py-2 text-xs font-extrabold text-neutral-950 no-underline">Browse Discover</a>
-              <a href="/mylist" className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold no-underline">My List</a>
+              <a href="/discover" className="inline-flex min-h-11 items-center rounded-full bg-white px-4 text-xs font-extrabold text-neutral-950 no-underline">Browse Discover</a>
+              <a href="/mylist" className="inline-flex min-h-11 items-center rounded-full border border-white/15 bg-white/5 px-4 text-xs font-bold no-underline">My List</a>
             </section>
           </>
         )}

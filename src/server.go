@@ -145,7 +145,7 @@ func (s *Server) Handler() http.Handler {
 		// same-origin no referrer leaves this origin, and same-origin posts keep a real
 		// Origin header.
 		w.Header().Set("Referrer-Policy", "same-origin")
-		s.mux.ServeHTTP(w, withViewerCache(r))
+		s.serveMux(w, withViewerCache(r))
 	})
 }
 
@@ -320,7 +320,7 @@ func (s *Server) routes() {
 	f("DELETE /api/history", s.handleClearHistory)
 	f("DELETE /api/history/{video}", s.handleDeleteHistoryItem)
 	f("GET /s/a/{id}", s.adminOnly(s.handleMedia))
-	f("GET /s/{kind}/{id}", s.handleMedia)
+	f("/s/{kind}/{id}", s.handleMedia)
 	f("GET /static/{name}", s.handleStatic)
 	f("GET /static/hub/{name}", s.handleHubStatic)
 	f("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
@@ -352,7 +352,54 @@ func (s *Server) routes() {
 		}
 		s.serveEmbedded(w, r, "splash/"+n, "image/png")
 	})
-	f("GET /", s.handleNotFound)
+}
+
+type statusProbe struct {
+	hdr  http.Header
+	code int
+	body []byte
+}
+
+func (p *statusProbe) Header() http.Header         { return p.hdr }
+func (p *statusProbe) WriteHeader(code int)        { p.code = code }
+func (p *statusProbe) Write(b []byte) (int, error) {
+	if p.code == 0 {
+		p.code = http.StatusOK
+	}
+	p.body = append(p.body, b...)
+	return len(b), nil
+}
+
+// serveMux intercepts only true ServeMux 404s so 405 Method Not Allowed,
+// trailing-slash redirects, and methodless routes keep Go's exact semantics.
+func (s *Server) serveMux(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Path
+	if (r.Method != http.MethodGet && r.Method != http.MethodHead) ||
+		strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/s/") ||
+		strings.HasPrefix(p, "/icons/") || strings.HasPrefix(p, "/splash/") {
+		s.mux.ServeHTTP(w, r)
+		return
+	}
+	h, pattern := s.mux.Handler(r)
+	if pattern != "" {
+		s.mux.ServeHTTP(w, r)
+		return
+	}
+	probe := &statusProbe{hdr: make(http.Header)}
+	h.ServeHTTP(probe, r)
+	if probe.code == http.StatusNotFound {
+		s.handleNotFound(w, r)
+		return
+	}
+	for k, vals := range probe.hdr {
+		for _, v := range vals {
+			w.Header().Add(k, v)
+		}
+	}
+	if probe.code != 0 {
+		w.WriteHeader(probe.code)
+	}
+	_, _ = w.Write(probe.body)
 }
 
 func (s *Server) handleNotFound(w http.ResponseWriter, r *http.Request) {

@@ -31,12 +31,12 @@ export function SocialShelf() {
       <SectionHead title="Your social" subtitle="Likes and custom lists" href="/mylist" icon="heart" id="social-heading" />
       <div className="flex flex-wrap gap-2">
         {state.likes > 0 ? (
-          <a href="/mylist" className="rounded-full border border-white/10 bg-white/[.06] px-3 py-1.5 text-xs font-semibold no-underline hover:bg-white/10">
+          <a href="/mylist" className="inline-flex min-h-11 items-center rounded-full border border-white/10 bg-white/[.06] px-3 text-xs font-semibold no-underline hover:bg-white/10">
             ♥ {state.likes} liked {state.likes === 1 ? 'drama' : 'dramas'}
           </a>
         ) : null}
         {state.lists.slice(0, 8).map((l) => (
-          <a key={l.id} href="/mylist" className="rounded-full border border-white/10 bg-white/[.06] px-3 py-1.5 text-xs font-semibold no-underline hover:bg-white/10">
+          <a key={l.id} href="/mylist" className="inline-flex min-h-11 items-center rounded-full border border-white/10 bg-white/[.06] px-3 text-xs font-semibold no-underline hover:bg-white/10">
             ☰ {l.name} · {Number(l.count) || 0} items
           </a>
         ))}

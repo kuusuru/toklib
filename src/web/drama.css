@@ -32,7 +32,7 @@
 .herometa { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .8rem; color: #eadde2; }
 .herometa .dotsep { color: var(--tl-muted); }
 .badgerow { min-height: 0; }
-.badge { letter-spacing: .01em; font-size: .68rem; font-weight: 700; }
+.badge { letter-spacing: .01em; font-size: .6875rem; font-weight: 700; }
 .heroinfo .taglist { gap: .4rem; }
 .taglist { display: flex; flex-wrap: wrap; gap: .4rem; }
 .tag, .heroinfo .tag {
@@ -71,7 +71,7 @@
 .epranges[hidden] { display: none; }
 .dramapage .epranges { flex-wrap: wrap; overflow: visible; }
 .eprange { flex: 1 0 auto; min-height: var(--tl-tap); padding: .4rem .95rem; border-radius: var(--tl-radius-pill); border: 0; background: transparent; color: #eadde2; font: inherit; font-size: .78rem; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.eprange[aria-pressed="true"] { background: var(--tl-accent); color: #fff; }
+.eprange[aria-pressed="true"] { background: var(--tl-accent-fill, #d61b41); color: #fff; }
 .eprange:active { transform: scale(.96); }
 .epgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.2rem, 1fr)); gap: .5rem; }
 .epcard { min-height: 3.4rem; overflow: hidden; }
@@ -172,7 +172,7 @@
 .listpicker-new { display: flex; gap: .5rem; }
 .listpicker-new[hidden] { display: none; }
 .listpicker-new input { flex: 1; min-width: 0; min-height: var(--tl-tap); padding: .5rem .7rem; border-radius: .65rem; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); color: inherit; }
-.listpicker-new button { min-height: var(--tl-tap); padding: .5rem .9rem; border: 0; border-radius: .65rem; background: var(--tl-accent); color: #fff; font-weight: 700; cursor: pointer; }
+.listpicker-new button { min-height: var(--tl-tap); padding: .5rem .9rem; border: 0; border-radius: .65rem; background: var(--tl-accent-fill, #d61b41); color: #fff; font-weight: 700; cursor: pointer; }
 .listpicker-status { margin: 0; font-size: .8rem; color: var(--tl-accent-text); min-height: 1em; }
 
 /* Batch 2 polish: Netflix/Instagram episode cards & 2:3 recommendations */
@@ -214,7 +214,7 @@
 .dramatopnav a { padding: .4rem .8rem; border-radius: var(--tl-radius-pill); color: var(--tl-fg-secondary); font-size: .86rem; font-weight: 600; text-decoration: none; }
 .dramatopnav a:hover { background: rgba(255,255,255,.08); color: #fff; }
 .dramatoplink {
-  min-height: 36px; padding: 0 .85rem; border-radius: var(--tl-radius-pill);
+  min-height: var(--tl-tap); padding: 0 .85rem; border-radius: var(--tl-radius-pill);
   border: 1px solid var(--tl-border-strong); background: rgba(13,8,12,.4);
   color: var(--tl-fg); font-size: .78rem; font-weight: 700; text-decoration: none;
 }
@@ -258,9 +258,10 @@
 .herometa { color: var(--tl-fg-secondary); font-size: .84rem; font-weight: 600; gap: .4rem; }
 .herometa .herostars { color: var(--tl-festive-gold); font-weight: 800; }
 .heroinfo .badgerow .badge { background: rgba(255,255,255,.12); backdrop-filter: blur(8px); }
+.heroinfo .badgerow .badge.hot, .heroinfo .badgerow .badge.new { background: var(--tl-accent-fill, #d61b41); color: #fff; }
 .heroinfo .taglist { gap: .45rem; }
 .heroinfo .tag {
-  min-height: 34px; padding: .25rem .85rem; background: rgba(255,255,255,.06);
+  min-height: var(--tl-tap); padding: .25rem .85rem; background: rgba(255,255,255,.06);
   border-color: var(--tl-border-strong); color: var(--tl-fg-secondary);
   font-size: .78rem; font-weight: 600; backdrop-filter: blur(8px);
 }
@@ -274,11 +275,11 @@
 .heroactions { display: grid; gap: var(--tl-space-3); margin-top: var(--tl-space-4); max-width: 44rem; }
 .heroactions .bigplay {
   width: 100%; min-height: 52px; padding: .9rem 1.2rem;
-  background: var(--tl-accent); color: #fff; border-radius: var(--tl-radius-pill);
+  background: var(--tl-accent-fill, #d61b41); color: #fff; border-radius: var(--tl-radius-pill);
   font-size: 1rem; font-weight: 800; letter-spacing: -.01em;
   box-shadow: 0 10px 30px rgba(254,44,85,.32);
 }
-.heroactions .bigplay:hover { background: var(--tl-accent-hover); }
+.heroactions .bigplay:hover { background: var(--tl-accent-fill-hover, #be1639); }
 .heroactions .bigplay.disabled { box-shadow: none; }
 .playglyph { display: grid; place-items: center; }
 .playglyph svg { width: 1.1rem; height: 1.1rem; }
@@ -324,7 +325,7 @@
 }
 .epcard.watched { color: var(--tl-fg-muted); background: rgba(255,255,255,.03); }
 .epcard .epdone { top: .2rem; right: .25rem; font-size: .58rem; color: var(--tl-ok); }
-.epcard.current { background: var(--tl-accent); border-color: var(--tl-accent); color: #fff; box-shadow: 0 6px 18px rgba(254,44,85,.35); }
+.epcard.current { background: var(--tl-accent-fill, #d61b41); border-color: var(--tl-accent); color: #fff; box-shadow: 0 6px 18px rgba(254,44,85,.35); }
 .epcard.current .epdone { color: #fff; }
 .epcard .epprog { left: .3rem; right: .3rem; bottom: .28rem; height: 2px; }
 .epcard .epstate { font-size: .48rem; letter-spacing: .02em; }
@@ -387,7 +388,7 @@
 .reviewform .staropt:hover, .reviewform .staropt:focus-within, .reviewform .staropt:has(input:checked) { color: var(--tl-festive-gold); }
 .reviewbody-label { font-size: .82rem; font-weight: 700; color: var(--tl-fg-secondary); }
 .reviewactions { display: flex; flex-wrap: wrap; gap: var(--tl-space-2); }
-.reviewactions .tl-btn { min-height: 40px; padding-inline: var(--tl-space-4); font-size: .84rem; }
+.reviewactions .tl-btn { min-height: var(--tl-tap); padding-inline: var(--tl-space-4); font-size: .84rem; }
 .tl-reviewsignin {
   display: grid; gap: var(--tl-space-3); justify-items: start;
   margin-top: var(--tl-space-2); padding: var(--tl-space-4);
@@ -404,4 +405,5 @@
 .reviewwho strong { font-size: .86rem; font-weight: 700; }
 .reviewwho .stars { font-size: .8rem; }
 .reviewbody { overflow-wrap: anywhere; }
+.watchedopts button { min-height: var(--tl-tap); display: flex; align-items: center; }
 .tl-notfound-actions { display: flex; flex-wrap: wrap; gap: .65rem; justify-content: center; margin-top: .4rem; }

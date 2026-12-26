@@ -21,6 +21,8 @@
 
   /* Brand */
   --tl-accent: #fe2c55;
+  --tl-accent-fill: #d61b41;
+  --tl-accent-fill-hover: #be1639;
   --tl-primary: var(--tl-accent);
   --tl-accent-hover: #ff4d6d;
   --tl-accent-soft: rgba(254, 44, 85, .16);
@@ -61,7 +63,7 @@
 
   /* Type scale */
   --tl-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --tl-text-2xs: 10px;
+  --tl-text-2xs: 11px;
   --tl-text-xs: 12px;
   --tl-text-sm: 14px;
   --tl-text-base: 16px;

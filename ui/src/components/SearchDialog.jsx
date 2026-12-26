@@ -94,7 +94,7 @@ export function SearchDialog({ open, onOpenChange }) {
               type="search"
               placeholder="Search dramas"
               aria-label="Search dramas"
-              className="h-11 w-full rounded-xl border-0 bg-muted/40 pl-10 pr-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-primary"
+              className="h-11 w-full rounded-xl border-0 bg-muted/40 pl-10 pr-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-accent"
             />
           </form>
           <p aria-live="polite" className="sr-only">{loading ? 'Searching the catalog' : failed ? 'Search is unavailable' : query.trim() ? (items.length ? items.length + ' result' + (items.length === 1 ? '' : 's') + ' for ' + query.trim() : 'No matches for ' + query.trim()) : ''}</p>
@@ -110,7 +110,7 @@ export function SearchDialog({ open, onOpenChange }) {
                     {it.cover ? <img src={it.cover} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span aria-hidden="true" className="absolute inset-0 grid place-items-center text-white/40">▶</span>}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold group-hover:text-primary">{it.title}</span>
+                    <span className="block truncate text-sm font-bold group-hover:text-accent">{it.title}</span>
                     <span className="block truncate text-xs text-muted-foreground">{[it.ep_label, it.views_label].filter(Boolean).join(' · ')}</span>
                   </span>
                 </a>

@@ -111,7 +111,7 @@ export function HeroCarousel({ items }) {
               onClick={() => setIndex(i)}
               className="grid h-11 w-11 place-items-center"
             >
-              <span className={cx('block h-1.5 rounded-full transition-all', i === index ? 'w-6 bg-primary' : 'w-1.5 bg-white/25 hover:bg-white/50')} />
+              <span className={cx('block h-1.5 rounded-full transition-all', i === index ? 'w-6 bg-accent' : 'w-1.5 bg-white/25 hover:bg-white/50')} />
             </button>
           ))}
         </div>

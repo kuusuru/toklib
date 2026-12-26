@@ -50,10 +50,10 @@ export function BottomNav({ active = 'home' }) {
             aria-current={active === key ? 'page' : undefined}
             className={cx(
               'flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[.66rem] font-semibold no-underline transition-colors',
-              active === key ? 'text-primary' : 'text-muted-foreground hover:text-white/80'
+              active === key ? 'text-accent' : 'text-muted-foreground hover:text-white/80'
             )}
           >
-            <span aria-hidden="true" className={cx('h-[18px] w-[18px] [&_svg]:h-full [&_svg]:w-full', active === key ? 'text-primary' : '')}>
+            <span aria-hidden="true" className={cx('h-[18px] w-[18px] [&_svg]:h-full [&_svg]:w-full', active === key ? 'text-accent' : '')}>
               <NavGlyph name={key} />
             </span>
             <span>{label}</span>
@@ -89,8 +89,8 @@ function ProfileMenu({ session }) {
   if (!session.signed_in) {
     return (
       <span className="flex items-center gap-1.5">
-        <a href="/signin" className="rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-bold no-underline transition-colors hover:bg-white/10">Sign in</a>
-        <a href="/signup" className="hidden rounded-full bg-primary px-3.5 py-1.5 text-xs font-extrabold text-primary-foreground no-underline transition-opacity hover:opacity-90 sm:inline-flex">Sign up</a>
+        <a href="/signin" className="inline-flex min-h-11 items-center rounded-full border border-white/15 bg-white/5 px-3.5 text-xs font-bold no-underline transition-colors hover:bg-white/10">Sign in</a>
+        <a href="/signup" className="hidden min-h-11 items-center rounded-full bg-primary px-3.5 text-xs font-extrabold text-primary-foreground no-underline transition-opacity hover:opacity-90 sm:inline-flex">Sign up</a>
       </span>
     );
   }
@@ -120,7 +120,7 @@ function ProfileMenu({ session }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-9 items-center gap-1.5 rounded-full border border-white/12 bg-white/[.06] py-1 pl-1 pr-2.5 text-xs font-bold transition-colors hover:bg-white/12"
+        className="flex min-h-11 items-center gap-1.5 rounded-full border border-white/12 bg-white/[.06] py-1 pl-1 pr-2.5 text-xs font-bold transition-colors hover:bg-white/12"
       >
         <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-primary to-rose-700 text-[.64rem] font-black text-white">
           {initialsOf(name)}
@@ -158,7 +158,7 @@ function ProfileMenu({ session }) {
                       {initialsOf(p.name)}
                     </span>
                     <span className="flex-1 truncate">{p.name}</span>
-                    {active ? <span className="text-[.65rem] font-bold text-primary">✓</span> : null}
+                    {active ? <span className="text-[.65rem] font-bold text-accent">✓</span> : null}
                   </button>
                 );
               })}
@@ -229,8 +229,8 @@ export function Header({ onSearch, active = 'home', onSession }) {
     <>
       <header className="sticky top-0 z-30 border-b border-white/[.06] bg-[#0d080c]/88 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-[1320px] items-center gap-2 px-4 md:gap-4 md:px-6">
-          <a href="/" className="flex items-center gap-2 no-underline">
-            <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-white shadow-sm">
+          <a href="/" className="flex min-h-11 items-center gap-2 no-underline">
+            <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-white shadow-sm">
               <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5"><polygon points="7 4 20 12 7 20 7 4" /></svg>
             </span>
             <span className="text-[1.08rem] font-extrabold tracking-tight">TokLib</span>
@@ -265,7 +265,7 @@ export function Header({ onSearch, active = 'home', onSession }) {
             type="button"
             aria-label="Search dramas"
             onClick={onSearch}
-            className="grid h-10 w-10 place-items-center rounded-full border border-white/10 bg-white/[.06] transition-colors hover:bg-white/12 md:hidden"
+            className="grid h-11 w-11 place-items-center rounded-full border border-white/10 bg-white/[.06] transition-colors hover:bg-white/12 md:hidden"
           >
             <Icon name="search" />
           </button>

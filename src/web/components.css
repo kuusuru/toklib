@@ -72,8 +72,8 @@
 .tl-btn:hover { background: var(--tl-surface-3); }
 .tl-btn:active { transform: scale(.97); }
 .tl-btn:disabled, .tl-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
-.tl-btn-primary { border-color: transparent; background: var(--tl-accent); color: #fff; }
-.tl-btn-primary:hover { background: var(--tl-accent-hover); }
+.tl-btn-primary { border-color: transparent; background: var(--tl-accent-fill); color: #fff; }
+.tl-btn-primary:hover { background: var(--tl-accent-fill-hover); }
 .tl-btn-ghost { border-color: var(--tl-border); background: transparent; }
 .tl-btn-danger { border-color: rgba(251, 113, 133, .35); background: transparent; color: var(--tl-danger); }
 .tl-btn-block { width: 100%; }
@@ -130,7 +130,7 @@
   line-height: 1.45;
   white-space: nowrap;
 }
-.tl-badge-hot { background: var(--tl-accent); color: #fff; }
+.tl-badge-hot { background: var(--tl-accent-fill); color: #fff; }
 .tl-badge-new { background: var(--tl-ok); color: #041415; }
 .tl-badge-warn { background: rgba(251, 191, 36, .16); color: var(--tl-warn); }
 .tl-badge-danger { background: rgba(251, 113, 133, .16); color: var(--tl-danger); }
@@ -163,7 +163,7 @@
   text-decoration: none;
   cursor: pointer;
 }
-.tl-segment > [aria-selected="true"], .tl-segment > .active { background: var(--tl-accent); color: #fff; }
+.tl-segment > [aria-selected="true"], .tl-segment > .active { background: var(--tl-accent-fill); color: #fff; }
 
 /* ---------- Cards ---------- */
 .tl-card {
@@ -423,8 +423,8 @@
 .tl-pbs-close {
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2.75rem;
+  height: 2.75rem;
   border: 0;
   border-radius: 999px;
   background: rgba(255, 255, 255, .08);
@@ -450,7 +450,7 @@
   gap: .45rem;
 }
 .tl-pbs-pill {
-  min-height: 2.65rem;
+  min-height: 2.75rem;
   padding: 0 .3rem;
   border: 1px solid var(--tl-border-strong);
   border-radius: 999px;
@@ -465,7 +465,7 @@
 .tl-pbs-pill:hover { background: rgba(255, 255, 255, .1); }
 .tl-pbs-pill.is-active, .tl-pbs-pill[aria-checked="true"] {
   border-color: transparent;
-  background: var(--tl-accent);
+  background: var(--tl-accent-fill);
   color: #fff;
 }
 .tl-pbs-row {

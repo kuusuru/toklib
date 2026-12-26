@@ -91,7 +91,7 @@ export function initialsOf(title) {
 export function labelsOf(item) {
   const out = [];
   if (item.label_hot) out.push(['HOT', 'bg-primary text-primary-foreground']);
-  if (item.label_new) out.push(['NEW', 'bg-accent text-accent-foreground']);
+  if (item.label_new) out.push(['NEW', 'bg-primary text-primary-foreground']);
   if (item.is_limited_free) out.push(['LIMITED FREE', 'border border-white/25 bg-white/10 text-white/85']);
   return out;
 }
