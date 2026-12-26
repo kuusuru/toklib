@@ -476,7 +476,7 @@
 .watchgrid .epbtn.done { border-color: rgba(52,211,153,.35); }
 .watchgrid .epbtn .epdone { background: rgba(52,211,153,.16); color: var(--tl-ok); }
 .watchgrid .epbtn.current .epdone { background: #fff; color: var(--tl-accent-fill, #d61b41); }
-.watchsheet-back { color: var(--tl-fg-secondary); }
+.watchsheet-back { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tl-tap, 44px); padding: .5rem 1.1rem; color: var(--tl-fg-secondary); }
 .watchedopts button { min-height: var(--tl-tap); display: flex; align-items: center; }
 
 /* Locked / paid episode page */

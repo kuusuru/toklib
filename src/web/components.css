@@ -340,6 +340,7 @@
   background: linear-gradient(160deg, var(--tl-surface-2), var(--tl-bg));
 }
 .unlockbanner h2, .paywallsheet h2 { margin: 0; font-size: 1.05rem; }
+.paywall-dismiss { align-self: center; min-height: var(--tl-tap); }
 .miniplans, .paywallplans {
   display: grid;
   gap: var(--tl-space-2);

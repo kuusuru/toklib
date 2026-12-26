@@ -320,7 +320,7 @@ func (s *Server) routes() {
 	f("DELETE /api/history", s.handleClearHistory)
 	f("DELETE /api/history/{video}", s.handleDeleteHistoryItem)
 	f("GET /s/a/{id}", s.adminOnly(s.handleMedia))
-	f("/s/{kind}/{id}", s.handleMedia)
+	f("GET /s/{kind}/{id}", s.handleMedia)
 	f("GET /static/{name}", s.handleStatic)
 	f("GET /static/hub/{name}", s.handleHubStatic)
 	f("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {

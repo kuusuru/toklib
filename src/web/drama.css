@@ -76,9 +76,9 @@
 .epgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.2rem, 1fr)); gap: .5rem; }
 .epcard { min-height: 3.4rem; overflow: hidden; }
 .epcard[hidden] { display: none; }
-.epcard .epstate { font-size: .5rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.epcard .epstate { font-size: .6875rem; font-weight: 700; letter-spacing: 0; text-transform: none; }
 .epcard.watched { background: rgba(255,255,255,.035); border-color: rgba(255,255,255,.07); color: #9d8a91; }
-.epcard .epdone { position: absolute; top: .3rem; right: .35rem; font-size: .62rem; color: #34d399; }
+.epcard .epdone { position: absolute; top: .3rem; right: .35rem; font-size: .6875rem; color: #34d399; }
 .epcard .epprog { position: absolute; left: .4rem; right: .4rem; bottom: .32rem; height: 3px; border-radius: 2px; background: rgba(255,255,255,.16); overflow: hidden; }
 .epcard .epprog::after { content: ""; display: block; height: 100%; width: var(--p, 0%); border-radius: 2px; background: var(--tl-accent); }
 .epcard.current .epprog { background: rgba(0,0,0,.25); }
@@ -316,19 +316,20 @@
 }
 .dramapage .eprange[aria-pressed="true"] { background: none; color: #fff; border-bottom-color: var(--tl-accent); }
 
-/* Episode grid: 8 columns on a phone, square-ish cells. */
-.epgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .45rem; }
+/* Episode grid: 5 columns on a phone so cards are >=44px and 11px labels fit cleanly. */
+.epgrid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .45rem; }
 .epcard {
   min-height: var(--tl-tap); aspect-ratio: 1; border-radius: .7rem;
   background: var(--tl-surface-1); border: 1px solid var(--tl-border);
   font-size: .95rem;
 }
 .epcard.watched { color: var(--tl-fg-muted); background: rgba(255,255,255,.03); }
-.epcard .epdone { top: .2rem; right: .25rem; font-size: .58rem; color: var(--tl-ok); }
+.epcard .epdone { top: .2rem; right: .25rem; font-size: .6875rem; color: var(--tl-ok); }
 .epcard.current { background: var(--tl-accent-fill, #d61b41); border-color: var(--tl-accent); color: #fff; box-shadow: 0 6px 18px rgba(254,44,85,.35); }
 .epcard.current .epdone { color: #fff; }
 .epcard .epprog { left: .3rem; right: .3rem; bottom: .28rem; height: 2px; }
-.epcard .epstate { font-size: .48rem; letter-spacing: .02em; }
+.epcard .epstate { font-size: .6875rem; letter-spacing: 0; text-transform: none; }
+.epcard.locked small { font-size: .6875rem; letter-spacing: .03em; }
 @media (min-width: 768px) {
   .epgrid { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: .55rem; }
   .epcard { font-size: 1.05rem; }

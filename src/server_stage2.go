@@ -111,33 +111,33 @@ type WatchView struct {
 	Paid              bool
 	EntitlementLocked bool
 	LockedMsg         string
-	Video            Video
-	DramaID          string
-	DramaTitle       string
-	SeriesID         string
-	EpisodeLabel     string
-	TopTitle         string
-	BackHref         string
-	BackLabel        string
-	Episode          int
-	EpisodeTotal     int
-	DurationLabel    string
-	StartMs          int64
-	Saved            bool
-	BookmarkKind     string
-	BookmarkKey      string
-	BookmarkLabel    string
-	BookmarkSubtitle string
-	NextHref         string
-	NextPlay         string
-	NextLocked       int
-	RangeSize        int
-	PrevHref         string
-	EpisodeSeries    *DramaSeries
-	Episodes         []EpisodeView
-	UpNextMs         int
-	AutoplayDefault  string
-	Suggestions      []DramaItemView
+	Video             Video
+	DramaID           string
+	DramaTitle        string
+	SeriesID          string
+	EpisodeLabel      string
+	TopTitle          string
+	BackHref          string
+	BackLabel         string
+	Episode           int
+	EpisodeTotal      int
+	DurationLabel     string
+	StartMs           int64
+	Saved             bool
+	BookmarkKind      string
+	BookmarkKey       string
+	BookmarkLabel     string
+	BookmarkSubtitle  string
+	NextHref          string
+	NextPlay          string
+	NextLocked        int
+	RangeSize         int
+	PrevHref          string
+	EpisodeSeries     *DramaSeries
+	Episodes          []EpisodeView
+	UpNextMs          int
+	AutoplayDefault   string
+	Suggestions       []DramaItemView
 	// Paywall backs the locked-episode sheet.
 	Paywall PaywallView
 }

@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -135,6 +139,93 @@ func TestGate1PublicSurfaceLock(t *testing.T) {
 		t.Fatalf("/resolve with admin cookie = %d", resp.StatusCode)
 	}
 	_ = url.Values{}
+}
+
+func TestAdminAvatarMediaBlocksNonGETBypass(t *testing.T) {
+	var jpgBuf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	img.Set(0, 0, color.RGBA{R: 254, G: 44, B: 85, A: 255})
+	if err := jpeg.Encode(&jpgBuf, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	jpgBytes := jpgBuf.Bytes()
+	imgSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write(jpgBytes)
+	}))
+	defer imgSrv.Close()
+
+	env := newStage2TestEnv(t, "active")
+	t.Setenv("TOKLIB_ADMIN_TOKEN", "correct-horse")
+	if err := env.st.MediaPut(ProxyStream{
+		Key:         "a:skybridgetv_ca_01",
+		URL:         imgSrv.URL + "/avatar.jpg",
+		Kind:        "image",
+		ContentType: "image/jpeg",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	target := env.app.URL + "/s/a/skybridgetv_ca_01"
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		req, err := http.NewRequest(method, target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("anonymous %s /s/a/skybridgetv_ca_01 = %d, want 404", method, resp.StatusCode)
+		}
+		if strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "image/") || bytes.HasPrefix(body, []byte{0xff, 0xd8}) {
+			t.Fatalf("anonymous %s /s/a/skybridgetv_ca_01 leaked image content (ct=%q)", method, resp.Header.Get("Content-Type"))
+		}
+	}
+
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions} {
+		req, err := http.NewRequest(method, target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			t.Fatalf("anonymous %s /s/a/skybridgetv_ca_01 bypassed admin gate and returned 200", method)
+		}
+		if resp.StatusCode != http.StatusMethodNotAllowed {
+			t.Fatalf("anonymous %s /s/a/skybridgetv_ca_01 = %d, want 405", method, resp.StatusCode)
+		}
+		if strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "image/") || bytes.HasPrefix(body, []byte{0xff, 0xd8}) {
+			t.Fatalf("anonymous %s /s/a/skybridgetv_ca_01 leaked image content (ct=%q)", method, resp.Header.Get("Content-Type"))
+		}
+	}
+
+	// Verify the seeded avatar is genuinely servable to an authenticated admin.
+	req, err := http.NewRequest(http.MethodGet, target, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Cookie", adminCookie+"=correct-horse")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin GET /s/a/skybridgetv_ca_01 = %d, want 200", resp.StatusCode)
+	}
+	if !strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "image/") || len(body) == 0 {
+		t.Fatalf("admin GET /s/a/skybridgetv_ca_01 ct=%q len=%d, want non-empty image", resp.Header.Get("Content-Type"), len(body))
+	}
 }
 
 func TestGate1AdminParamOnly(t *testing.T) {

@@ -162,7 +162,17 @@ func serveImageCached(w http.ResponseWriter, r *http.Request, kind string, resp 
 }
 
 func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	kind, id, ok := r.PathValue("kind"), r.PathValue("id"), false
+	if kind == "a" {
+		// Admin avatars are served exclusively via GET /s/a/{id} (adminOnly, where PathValue("kind") == "").
+		mediaNotFound(w)
+		return
+	}
 	if kind == "" {
 		kind = "a" // registered as GET /s/a/{id}
 	}
