@@ -404,3 +404,4 @@
 .reviewwho strong { font-size: .86rem; font-weight: 700; }
 .reviewwho .stars { font-size: .8rem; }
 .reviewbody { overflow-wrap: anywhere; }
+.tl-notfound-actions { display: flex; flex-wrap: wrap; gap: .65rem; justify-content: center; margin-top: .4rem; }

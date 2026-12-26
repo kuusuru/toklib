@@ -1024,5 +1024,16 @@ body.editing-profiles .profilecard .profileedit { display: block; }
   }
 }
 
-
-
+/* ---------- Styled 404 page ---------- */
+.tl-notfound {
+  min-height: calc(100dvh - 8rem);
+  display: grid;
+  place-items: center;
+}
+.tl-notfound-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+  justify-content: center;
+  margin-top: .4rem;
+}

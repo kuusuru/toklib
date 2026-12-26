@@ -74,6 +74,10 @@ func (u *Upstream) callDramaWorker(ctx context.Context, req map[string]any) (map
 			}
 			continue
 		}
+		lower := strings.ToLower(msg)
+		if req["op"] == "detail" && (strings.Contains(lower, "returned no drama detail") || strings.Contains(lower, "not found")) {
+			return nil, fmt.Errorf("%w: signed-in drama collector: %s", ErrNoItems, CleanText(msg, 200))
+		}
 		return nil, fmt.Errorf("signed-in drama collector: %s", CleanText(msg, 200))
 	}
 }

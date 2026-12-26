@@ -399,13 +399,32 @@ func TestPhase5PaywallBannerSheetAndKidsRule(t *testing.T) {
 		t.Fatal("kids banner shows a buy link")
 	}
 
-	// The locked player sheet carries the same plans.
+	// Entitlement-locked episode (> free_episode_limit, not upstream-paid) carries plans and /plans.
 	env.signInMedia(t)
-	status, watch := env.get(t, "/watch/"+fakeEpisodeID(2))
+	status, watch := env.get(t, "/watch/"+fakeEpisodeID(10))
 	if status != http.StatusOK || !strings.Contains(watch, "paywallsheet") || !strings.Contains(watch, "Unlock now") {
-		t.Fatalf("locked watch sheet = %d sheet=%v unlock=%v", status, strings.Contains(watch, "paywallsheet"), strings.Contains(watch, "Unlock now"))
+		t.Fatalf("entitlement-locked watch sheet = %d sheet=%v unlock=%v", status, strings.Contains(watch, "paywallsheet"), strings.Contains(watch, "Unlock now"))
 	}
 	if !strings.Contains(watch, fmt.Sprintf("/checkout?plan=%s", "monthly")) {
-		t.Fatal("locked watch sheet has no checkout link")
+		t.Fatal("entitlement-locked watch sheet has no checkout link")
+	}
+	if !strings.Contains(watch, `href="/plans"`) {
+		t.Fatal("entitlement-locked watch page has no /plans link")
+	}
+
+	// Upstream-paid episode stays honestly unavailable with no paywall CTA.
+	status, upstreamWatch := env.get(t, "/watch/"+fakeEpisodeID(2))
+	if status != http.StatusOK {
+		t.Fatalf("upstream-paid watch = %d", status)
+	}
+	for _, want := range []string{"Unavailable to stream", "Paid episode — skipped"} {
+		if !strings.Contains(upstreamWatch, want) {
+			t.Fatalf("upstream-paid watch missing %q", want)
+		}
+	}
+	for _, forbid := range []string{"paywallsheet", "/plans", "/checkout"} {
+		if strings.Contains(upstreamWatch, forbid) {
+			t.Fatalf("upstream-paid watch must not contain %q", forbid)
+		}
 	}
 }

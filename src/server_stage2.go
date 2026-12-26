@@ -70,6 +70,7 @@ type DiscoverView struct {
 type DramaPageView struct {
 	Title           string
 	Error           string
+	NotFound        bool
 	Drama           Drama
 	ViewsLabel      string
 	EPLabel         string
@@ -104,10 +105,12 @@ type DramaPageView struct {
 }
 
 type WatchView struct {
-	Title            string
-	Error            string
-	Paid             bool
-	LockedMsg        string
+	Title             string
+	Error             string
+	NotFound          bool
+	Paid              bool
+	EntitlementLocked bool
+	LockedMsg         string
 	Video            Video
 	DramaID          string
 	DramaTitle       string
@@ -415,6 +418,20 @@ func friendlyDramaError(err error) string {
 	}
 }
 
+func isCatalogNotFound(err error, st *Store) bool {
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrNoItems) || errors.Is(err, ErrBadInput) {
+		return true
+	}
+	if errors.Is(err, ErrLoginUnavailable) || errors.Is(err, ErrNotLoggedIn) || errors.Is(err, ErrSessionExpired) {
+		if st != nil {
+			if counts, cerr := st.CatalogCounts(); cerr == nil && counts.Total > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (s *Server) dramaSaved(id string, profile int64) bool {
 	if profile <= 0 {
 		return false
@@ -670,7 +687,9 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 	defer cancelSeries()
 	id, ok := CanonicalVideoID(r.PathValue("id"))
 	if !ok {
-		s.render(w, "drama", DramaPageView{Title: "Drama", Error: "That drama was not found."}, http.StatusNotFound)
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
+		s.render(w, "drama", DramaPageView{Title: "Drama not found", NotFound: true, Error: "Drama not found."}, http.StatusNotFound)
 		return
 	}
 	force := s.adminParam(r, "refresh")
@@ -776,6 +795,15 @@ func (s *Server) handleDramaPage(w http.ResponseWriter, r *http.Request) {
 		got, derr := s.svc.DramaByID(seriesCtx, id, force)
 		if derr != nil {
 			log.Printf("drama detail %s: %v", id, derr)
+			if isCatalogNotFound(derr, s.st) {
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
+				v.Title = "Drama not found"
+				v.NotFound = true
+				v.Error = "Drama not found."
+				s.render(w, "drama", v, http.StatusNotFound)
+				return
+			}
 			v.Error = friendlyDramaError(derr)
 			s.render(w, "drama", v, http.StatusOK)
 			return
@@ -941,7 +969,9 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id, ok := CanonicalVideoID(r.PathValue("id"))
 	if !ok {
-		s.render(w, "watch", WatchView{Title: "Watch", Error: "That video was not found."}, http.StatusNotFound)
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
+		s.render(w, "watch", WatchView{Title: "Video not found", NotFound: true, Error: "Video not found."}, http.StatusNotFound)
 		return
 	}
 	// Playback is per-viewer now: the media link is signed for one profile, so a
@@ -960,6 +990,15 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 	video, err := s.svc.ResolveVideo(ctx, id, false)
 	if err != nil {
 		log.Printf("watch resolve %s: %v", id, err)
+		if isCatalogNotFound(err, s.st) {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
+			v.Title = "Video not found"
+			v.NotFound = true
+			v.Error = "Video not found."
+			s.render(w, "watch", v, http.StatusNotFound)
+			return
+		}
 		v.Error = friendlyError(err)
 		s.render(w, "watch", v, http.StatusOK)
 		return
@@ -973,10 +1012,10 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		v.StartMs = resumePositionMs(Progress{PositionMs: v.StartMs}, video.Duration)
 	}
 	v.DurationLabel = formatDuration(video.Duration)
-	v.Paywall = s.paywallFor(r, video.DramaID, video.EpisodeNumber, video.EpisodeTotal, video.DramaTitle)
 	v.Title = "Watch"
 	if video.Paid {
 		v.Paid = true
+		v.EntitlementLocked = false
 		v.LockedMsg = "Paid episode — skipped. Paid or locked episodes are never streamed."
 		if video.DramaID != "" {
 			v.DramaID = video.DramaID
@@ -989,9 +1028,11 @@ func (s *Server) handleWatchPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if v.Video.Play == "" {
-		// Signed in, but no entitlement for this episode: reuse the locked page.
+		// Signed in, but no entitlement for this episode: reuse the locked page with paywall/plans CTA.
 		v.Paid = true
+		v.EntitlementLocked = true
 		v.LockedMsg = "This episode is not included in your plan yet."
+		v.Paywall = s.paywallFor(r, video.DramaID, video.EpisodeNumber, video.EpisodeTotal, video.DramaTitle)
 		if video.DramaID != "" {
 			v.DramaID = video.DramaID
 			v.DramaTitle = video.DramaTitle

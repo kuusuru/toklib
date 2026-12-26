@@ -61,6 +61,14 @@ type FeedView struct {
 	More  string
 }
 
+// NotFoundView backs the styled 404 fallback page for unmatched routes.
+type NotFoundView struct {
+	Title   string
+	Heading string
+	Message string
+	Path    string
+}
+
 func userPageOffset(r *http.Request) int {
 	return parsePageParam(r, "users_offset", 0, 100000)
 }
@@ -312,7 +320,7 @@ func (s *Server) routes() {
 	f("DELETE /api/history", s.handleClearHistory)
 	f("DELETE /api/history/{video}", s.handleDeleteHistoryItem)
 	f("GET /s/a/{id}", s.adminOnly(s.handleMedia))
-	f("/s/{kind}/{id}", s.handleMedia)
+	f("GET /s/{kind}/{id}", s.handleMedia)
 	f("GET /static/{name}", s.handleStatic)
 	f("GET /static/hub/{name}", s.handleHubStatic)
 	f("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
@@ -344,6 +352,27 @@ func (s *Server) routes() {
 		}
 		s.serveEmbedded(w, r, "splash/"+n, "image/png")
 	})
+	f("GET /", s.handleNotFound)
+}
+
+func (s *Server) handleNotFound(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Path
+	if strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/s/") || strings.HasPrefix(p, "/icons/") || strings.HasPrefix(p, "/splash/") {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cloudflare-CDN-Cache-Control", "no-store")
+	if strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/admin/api/") {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	s.render(w, "notfound", NotFoundView{
+		Title:   "Page not found",
+		Heading: "Page not found",
+		Message: "The page you're looking for doesn't exist or may have moved.",
+		Path:    p,
+	}, http.StatusNotFound)
 }
 
 func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {

@@ -82,6 +82,28 @@
 </aside>
 {{end}}
 
+{{define "notfound"}}<!doctype html>
+<html lang="en">
+<head>{{template "apphead" .}}<link rel="stylesheet" href="{{asset "pages.css"}}"></head>
+<body class="tl-notfound-page">
+  {{template "appheader" ""}}
+  <main class="tl-main tl-notfound">
+    <section class="tl-empty" aria-labelledby="notFoundTitle">
+      <span class="tl-empty-icon" aria-hidden="true">404</span>
+      <h1 id="notFoundTitle" class="tl-h1">{{.Heading}}</h1>
+      <p>{{.Message}}</p>
+      <div class="tl-notfound-actions">
+        <a class="tl-btn tl-btn-primary" href="/discover">Browse Discover</a>
+        <a class="tl-btn tl-btn-ghost" href="/">Back to home</a>
+      </div>
+    </section>
+  </main>
+  {{template "appbottomnav" ""}}
+  <script src="{{asset "app.js"}}" defer></script>
+  <script src="{{asset "pwa.js"}}" defer></script>
+</body>
+</html>{{end}}
+
 {{define "index"}}<!doctype html>
 <html lang="en" class="dark">
 <head>{{template "headmeta" .}}
@@ -1265,7 +1287,18 @@
     <a class="dramatoplink" href="/mylist">My List</a>
   </header>
   {{if .Error}}
+  {{if .NotFound}}
+  <main class="dramaerr">
+    <h1>Drama not found</h1>
+    <p class="sub">This drama doesn't exist in TokLib or may have been removed.</p>
+    <div class="tl-notfound-actions">
+      <a class="tl-btn tl-btn-primary" href="/discover">Browse Discover</a>
+      <a class="tl-btn tl-btn-ghost" href="/">Back to home</a>
+    </div>
+  </main>
+  {{else}}
   <main class="dramaerr"><p class="error" role="alert">{{.Error}}</p><a class="pillbtn" href="/">Back to home</a></main>
+  {{end}}
   {{else}}
   <main class="dramawrap">
     <section class="dramahero" aria-labelledby="dramaTitle">
@@ -1475,16 +1508,35 @@
 <body class="watchpage">
   {{if .Error}}
   <header class="dramatop"><a class="roundback" href="/discover" aria-label="Discover">‹</a><span class="spacer"></span></header>
+  {{if .NotFound}}
+  <main class="dramaerr">
+    <h1>Video not found</h1>
+    <p class="sub">This episode doesn't exist in TokLib or may have been removed.</p>
+    <div class="tl-notfound-actions">
+      <a class="tl-btn tl-btn-primary" href="/discover">Browse Discover</a>
+      <a class="tl-btn tl-btn-ghost" href="/">Back to home</a>
+    </div>
+  </main>
+  {{else}}
   <main class="dramaerr"><p class="error" role="alert">{{.Error}}</p><a class="pillbtn" href="/discover">Discover</a></main>
+  {{end}}
   {{else if .Paid}}
-  <header class="dramatop"><a class="roundback" href="{{.BackHref}}" aria-label="Back">‹</a><div class="watchtoptext"><strong>{{if .DramaTitle}}{{.DramaTitle}}{{else}}Paid episode{{end}}</strong><small>Paid episode</small></div><span class="spacer"></span></header>
+  {{if .EntitlementLocked}}
+  <header class="dramatop"><a class="roundback" href="{{.BackHref}}" aria-label="Back">‹</a><div class="watchtoptext"><strong>{{if .DramaTitle}}{{.DramaTitle}}{{else}}Plan required{{end}}</strong><small>Plan required</small></div><span class="spacer"></span></header>
   <main class="dramaerr lockedpage tl-locked">
     <section class="tl-card tl-card-pad tl-locked-card" aria-labelledby="lockedTitle">
-      <div class="lockedbadge">Paid</div>
-      <h1 id="lockedTitle" class="tl-locked-title">{{if .DramaTitle}}{{.DramaTitle}}{{else}}Paid episode{{end}}</h1>
+      <div class="lockedbadge">Plan required</div>
+      <h1 id="lockedTitle" class="tl-locked-title">{{if .DramaTitle}}{{.DramaTitle}}{{else}}Plan required{{end}}</h1>
       <p class="error" role="alert">{{.LockedMsg}}</p>
-      <p class="sub">Paid or locked episodes are skipped in TokLib and never streamed.</p>
+      {{if .Paywall.Kids}}
+      <p class="sub">This is a kids profile. Ask a parent to unlock more episodes.</p>
       <a class="tl-btn tl-btn-primary" href="{{.BackHref}}">Back to {{.BackLabel}}</a>
+      {{else}}
+      <div class="tl-notfound-actions">
+        <a class="tl-btn tl-btn-primary" href="/plans">See plans</a>
+        <a class="tl-btn tl-btn-ghost" href="{{.BackHref}}">Back to {{.BackLabel}}</a>
+      </div>
+      {{end}}
     </section>
     {{if .Paywall.Locked}}
     <section class="paywallsheet" aria-label="Unlock episodes" data-paywall="1">
@@ -1502,7 +1554,10 @@
         </a>
         {{end}}
       </div>
-      <a class="tl-btn tl-btn-primary" href="/checkout?plan={{with index .Paywall.Plans 0}}{{.Slug}}{{end}}">Unlock now</a>
+      <div class="tl-notfound-actions">
+        <a class="tl-btn tl-btn-primary" href="/checkout?plan={{with index .Paywall.Plans 0}}{{.Slug}}{{end}}">Unlock now</a>
+        <a class="tl-btn tl-btn-ghost" href="/plans">See all plans</a>
+      </div>
       {{else}}
       <p class="sub">Plans are not available right now.</p>
       {{end}}
@@ -1510,6 +1565,18 @@
     </section>
     {{end}}
   </main>
+  {{else}}
+  <header class="dramatop"><a class="roundback" href="{{.BackHref}}" aria-label="Back">‹</a><div class="watchtoptext"><strong>{{if .DramaTitle}}{{.DramaTitle}}{{else}}Unavailable to stream{{end}}</strong><small>Unavailable to stream</small></div><span class="spacer"></span></header>
+  <main class="dramaerr lockedpage tl-locked">
+    <section class="tl-card tl-card-pad tl-locked-card" aria-labelledby="lockedTitle">
+      <div class="lockedbadge">Unavailable</div>
+      <h1 id="lockedTitle" class="tl-locked-title">{{if .DramaTitle}}{{.DramaTitle}}{{else}}Paid episode{{end}}</h1>
+      <p class="error" role="alert">{{.LockedMsg}}</p>
+      <p class="sub">Unavailable to stream. Paid or locked episodes from the source are skipped in TokLib and never streamed.</p>
+      <a class="tl-btn tl-btn-primary" href="{{.BackHref}}">Back to {{.BackLabel}}</a>
+    </section>
+  </main>
+  {{end}}
   {{else}}
   <main id="watchRoot" class="watchroot" data-id="{{.Video.ID}}" data-drama="{{.DramaID}}" data-series="{{.SeriesID}}" data-episode="{{.Episode}}" data-total="{{.EpisodeTotal}}" data-prev-href="{{.PrevHref}}" data-title="{{.DramaTitle}}" data-caption="{{.Video.Caption}}" data-duration="{{.Video.Duration}}" data-start-ms="{{.StartMs}}" data-saved="{{.Saved}}" data-bookmark-kind="{{.BookmarkKind}}" data-bookmark-key="{{.BookmarkKey}}" data-bookmark-label="{{.BookmarkLabel}}" data-bookmark-subtitle="{{.BookmarkSubtitle}}" data-up-next-ms="{{.UpNextMs}}" data-autoplay-default="{{.AutoplayDefault}}" data-next-play="{{.NextPlay}}">
     <header class="watchtop overlay">

@@ -80,6 +80,26 @@
     if (desktop.addEventListener) desktop.addEventListener('change', onDesktopChange);
     else if (desktop.addListener) desktop.addListener(onDesktopChange);
     syncDrawer();
+
+    // Upstream-paid / locked tiles are not playable and carry no paywall CTA.
+    let statusTimer = 0;
+    sheet.addEventListener('click', (ev) => {
+      const paidEl = ev.target && ev.target.closest ? ev.target.closest('.epbtn.paid') : null;
+      if (!paidEl) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const num = paidEl.getAttribute('data-episode');
+      const msg = num ? 'Episode ' + num + ' is unavailable to stream.' : 'This episode is unavailable to stream.';
+      const note = document.getElementById('episodeSheetNote');
+      if (note) note.textContent = msg;
+      const status = document.getElementById('watchStatus');
+      if (status) {
+        status.textContent = msg;
+        status.hidden = false;
+        clearTimeout(statusTimer);
+        statusTimer = setTimeout(() => { status.hidden = true; }, 3000);
+      }
+    });
   }
 
   // Episode range tabs inside the drawer or sheet: the shared component (episodes.js)
